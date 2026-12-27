@@ -1,10 +1,12 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 //! Glide, a video player. mpv plays, Slint draws the controls over its picture.
+mod awake;
 mod folder;
 mod gl;
 mod glass;
 mod keys;
 mod lang;
+mod media_keys;
 mod memory;
 mod mpv;
 mod panel;
@@ -18,8 +20,10 @@ mod title_bar;
 mod video;
 mod window_state;
 
+use awake::Awake;
 use glass::{Area, Kind, Pane};
 use lang::{say, tr};
+use media_keys::{MediaKeys, Press, Shown};
 use memory::{Memory, Unfinished, resume_point};
 use mpv::{Event, Mpv, Value};
 use preview::{Picture, Previews, Request};
@@ -55,6 +59,7 @@ const CHAPTER_ROOM: (f64, f64) = (84., 47.);
 const SHOWN_UNFINISHED: usize = 2;
 /// How often the state is kept while playing, in case Glide does not end properly.
 const SAVE: Duration = Duration::from_secs(30);
+const MEDIA_KEYS_AFTER: Duration = Duration::from_millis(500);
 const SUBTITLES: [&str; 8] = ["srt", "ass", "ssa", "vtt", "sub", "sup", "smi", "idx"];
 const VIDEOS: [&str; 12] = [
     "mkv", "mp4", "m4v", "webm", "mov", "avi", "wmv", "flv", "ts", "m2ts", "mpg", "mpeg",
@@ -147,6 +152,8 @@ pub struct Player {
     /// The file that played when the history was cleared.
     forgotten: Cell<u32>,
     window: window_state::Tracker,
+    awake: Awake,
+    media_keys: RefCell<Option<MediaKeys>>,
     chapters: RefCell<Vec<Chapter>>,
     idle: Timer,
     pointer: Cell<Option<(f64, f64)>>,
@@ -316,6 +323,64 @@ impl Player {
         if let Some(ui) = self.ui.upgrade() {
             ui.set_has_previous(self.neighbor(-1).is_some());
             ui.set_has_next(self.neighbor(1).is_some());
+            self.tell_windows(&ui);
+        }
+    }
+
+    /// Keeps the screen on while a film plays, and tells the media keys what they can do.
+    fn tell_windows(&self, ui: &AppWindow) {
+        let playing = ui.get_loaded() && ui.get_playing() && !ui.get_ended();
+        self.awake.keep(playing);
+        if let Some(keys) = &mut *self.media_keys.borrow_mut() {
+            let shown = Shown {
+                title: ui.get_name().into(),
+                playing,
+                next: ui.get_has_next(),
+                previous: ui.get_has_previous(),
+            };
+            let _ = keys.show(shown);
+        }
+    }
+
+    /// Takes the media keys once a film plays, so that this holds up neither window nor picture.
+    fn take_media_keys(&self) {
+        // Tests leave the keys to the user's own player, but for the one about them.
+        if self.media_keys.borrow().is_some()
+            || cfg!(feature = "self-test") && std::env::var_os("GLIDE_TEST_MEDIA").is_none()
+        {
+            return;
+        }
+        Timer::single_shot(MEDIA_KEYS_AFTER, || {
+            with_player(|player| {
+                let Some(ui) = player.ui.upgrade() else {
+                    return;
+                };
+                if player.media_keys.borrow().is_some() {
+                    return;
+                }
+                let pressed = |press| {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        with_player(|player| player.media_key(press));
+                    });
+                };
+                // Glide works without them.
+                let keys = title_bar::handle(&ui).and_then(|w| MediaKeys::new(w, pressed).ok());
+                player.media_keys.replace(keys);
+                player.tell_windows(&ui);
+            });
+        });
+    }
+
+    fn media_key(&self, press: Press) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let playing = ui.get_playing() && !ui.get_ended();
+        // The numbers are those of `src/keys.rs`.
+        match press {
+            Press::Play if !playing => ui.invoke_run_action(0),
+            Press::Pause if playing => ui.invoke_run_action(0),
+            Press::Previous => ui.invoke_run_action(5),
+            Press::Next => ui.invoke_run_action(6),
+            _ => {}
         }
     }
 
@@ -359,6 +424,7 @@ impl Player {
                     self.show_neighbors();
                     self.look_around();
                     self.wake();
+                    self.take_media_keys();
                 }
                 Event::Failed(reason) => {
                     ui.set_loaded(false);
@@ -386,6 +452,7 @@ impl Player {
                 Event::Changed(name, value) => self.changed(&ui, &name, &value),
             }
         }
+        self.tell_windows(&ui);
     }
 
     fn changed(&self, ui: &AppWindow, name: &str, value: &Value) {
@@ -811,13 +878,10 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
         }]);
     });
     on!(on_set_level, |player, ui, volume| {
-        player.mpv.set(
-            "volume",
-            &format!(
-                "{:.0}",
-                volume.clamp(0., player.memory.borrow().loudest() as f32)
-            ),
-        );
+        let volume = volume.clamp(0., player.memory.borrow().loudest() as f32);
+        player.mpv.set("volume", &format!("{volume:.0}"));
+        // The next step may come before mpv answers, and starts from here.
+        ui.set_volume(volume.round());
         player.mpv.set("mute", "no");
         player.wake();
     });
@@ -1032,6 +1096,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         usual_speed: Cell::new(1.),
         forgotten: Cell::new(u32::MAX),
         window,
+        awake: Awake::default(),
+        media_keys: RefCell::default(),
         chapters: RefCell::default(),
         idle: Timer::default(),
         pointer: Cell::new(None),

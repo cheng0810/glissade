@@ -9,6 +9,8 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - Opening a video by argument, drag and drop, or the file dialog
 - Hardware decoding, where mpv supports it
 - Play, pause, seeking, frame steps, speed, volume and full screen
+- The mouse wheel for the volume, and the media keys of keyboards and headphones
+- The screen stays on while a film plays
 - A timeline with chapter marks, and a picture, the time and the chapter under the pointer
 - A list of chapters with pictures, to go on from any of them
 - Subtitles in a file beside the video, dropped on the window, or chosen in the menu, with their size and delay
@@ -42,8 +44,9 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | `.\build.cmd test` | Unit tests |
 | `.\build.cmd gui-test` | Plays generated videos on an isolated desktop and checks the picture. Needs Python and FFmpeg |
 | `.\package.cmd` | An installer and a portable ZIP in `dist/`. Needs Inno Setup 7 and Python |
-| `python package_test.py dist\0.1.0` | Installs, opens, updates and removes the package on an isolated desktop, under a name of its own |
+| `python package_test.py dist\0.2.0` | Installs, opens, updates and removes the package on an isolated desktop, under a name of its own |
 | `python third_party_notices.py` | Writes the notices again after dependencies change |
+| `python media_keys_test.py` | After `gui-test`: presses the media keys through Windows. A window shows for some seconds |
 | `python launch_test.py` | After `gui-test`: how long the first frame and the first picture take |
 
 `fetch-mpv.ps1` downloads a pinned libmpv build into `.tools/mpv` and checks its hash. It needs 7-Zip or MSYS2's `bsdtar`.
@@ -69,6 +72,8 @@ The installer is for the current user and needs no administrator. It adds Glide 
 | `src/single.rs`, `src/window_state.rs` | One window for all videos, and its place |
 | `src/folder.rs` | The videos beside the one that plays |
 | `src/memory.rs` | What is kept between launches |
+| `src/awake.rs` | Keeping the screen on |
+| `src/media_keys.rs` | Media keys, and the title that Windows shows for them |
 | `src/pictures.rs` | The folder for screenshots, `Glide` among the user's pictures |
 | `src/title_bar.rs`, `vendor/` | From Glint |
 | `src/self_test.rs`, `gui_test.py` | The integration test |
@@ -94,6 +99,7 @@ HDR video is shown in SDR, because the window has an ordinary OpenGL surface.
 | Key | Action |
 | --- | --- |
 | `Space` | Play or pause |
+| Mouse wheel | Volume |
 | `←` `→` | 10 seconds back or forward |
 | `↑` `↓` | Volume |
 | `,` `.` | One frame back or forward |

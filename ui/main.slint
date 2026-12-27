@@ -211,7 +211,7 @@ export component AppWindow inherits Window {
         root.toggle-play();
     }
     // The order is the one in `src/keys.rs`.
-    function run-action(action: int) {
+    public function run-action(action: int) {
         if (action == 10) { root.toggle-fullscreen(); }
         if (action == 12) { root.toggle-pinned(); }
         if (!root.loaded) { return; }
@@ -277,6 +277,18 @@ export component AppWindow inherits Window {
             if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.loaded) { root.play-or-pause(); }
         }
         double-clicked => { root.toggle-fullscreen(); }
+        // Also gets what the controls do not use. Touchpads send parts of a notch, which add up.
+        property <float> turned;
+        scroll-event(event) => {
+            if (!root.loaded || root.menu != 0 || root.settings-open || root.context-open) { return reject; }
+            self.turned += event.delta-y / 60px;
+            if (abs(self.turned) >= 0.99) {
+                root.show-hint(3, "");
+                root.set-level(root.volume + 5 * round(self.turned));
+                self.turned = 0;
+            }
+            return accept;
+        }
         pointer-event(event) => {
             if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) { root.open-context(self.mouse-x, self.mouse-y); }
         }

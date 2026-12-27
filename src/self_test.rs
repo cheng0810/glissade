@@ -388,6 +388,52 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         advance(test, steps);
         return;
     }
+    if std::env::var_os("GLIDE_TEST_MEDIA").is_some() {
+        // Another program presses the media keys meanwhile, and closes the window.
+        return;
+    }
+    if std::env::var_os("GLIDE_TEST_WHEEL").is_some() {
+        let turn = |t: &Test, y: f32, delta_y: f32| {
+            let position = LogicalPosition::new(300., y);
+            let delta_x = 0.;
+            t.ui.window().dispatch_event(WindowEvent::PointerScrolled {
+                position,
+                delta_x,
+                delta_y,
+            });
+        };
+        let steps = steps! {
+            300 => move |t| {
+                for _ in 0..3 {
+                    turn(t, 200., -60.);
+                }
+                // A touchpad, in small parts.
+                for _ in 0..8 {
+                    turn(t, 200., -15.);
+                }
+            };
+            200 => move |t| {
+                t.note("wheel", t.player.mpv.read("volume"));
+                t.picture("wheel");
+                turn(t, t.ui.get_panel_y() + 60., 60.);
+            };
+            200 => move |t| {
+                t.note("wheel-bar", t.player.mpv.read("volume"));
+                t.ui.set_settings_open(true);
+                turn(t, 200., -60.);
+            };
+            200 => |t| {
+                t.note("wheel-settings", t.player.mpv.read("volume"));
+                t.ui.set_settings_open(false);
+                t.note("awake.playing", crate::awake::held());
+                t.key(" ");
+            };
+            300 => |t| { t.note("awake.paused", crate::awake::held()); t.key(" "); };
+            300 => |t| t.note("awake.resumed", crate::awake::held());
+        };
+        wait_until_loaded(test, steps);
+        return;
+    }
     if std::env::var_os("GLIDE_TEST_SINGLE").is_some() {
         let steps = steps! {
             0 => |t| {

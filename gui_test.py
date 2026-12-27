@@ -218,13 +218,14 @@ def main():
         f'{at}\t0.0\t{MEDIA / place}{length}\n' for at, place, length in ((20.0, 'srt/film.mkv', '\t60.0'), (15.0, 'halves.mkv', '')))
     # As Glide writes them, whichever Python this is.
     films = films.replace('/', '\\')
-    with ThreadPoolExecutor(6) as pool:
+    with ThreadPoolExecutor(7) as pool:
         parts = pool.submit(play, 'chapters', MEDIA / 'parts.mkv', mode='CHAPTERS')
         dialog = pool.submit(play, 'dialog', MEDIA / 'plain.mkv', mode='DIALOG')
         start = pool.submit(play, 'start', None, mode='START', films=films)
         series = pool.submit(play, 'series', MEDIA / 'series/ep 1.mkv', mode='SERIES', window='60 50 1100 700 1\n')
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
         single = pool.submit(hand_over)
+        wheel = pool.submit(play, 'wheel', MEDIA / 'halves.mkv', mode='WHEEL')
         again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
     parts = parts.result()
     check(parts['colors'] == 'r' * 6 + 'g' * 6 and parts['second'] in ('第 2 章', 'Chapter 2'), f"every chapter has its own picture {parts['colors']}", failures)
@@ -246,6 +247,10 @@ def main():
     single, seconds = single.result()
     check(single['size'] == '1100x700', f"the window opens as it was left {single['size']}", failures)
     check(single['name'] == 'ep 2.mkv', f"a second video opens in the same window, handed over in {seconds * 1000:.0f} ms", failures)
+    wheel = wheel.result()
+    level = [round(float(wheel[key])) for key in ('wheel', 'wheel-bar', 'wheel-settings')]
+    check(level == [75, 80, 80], f'the wheel turns the volume, but not behind the settings {level}', failures)
+    check([wheel[f'awake.{key}'] for key in ('playing', 'paused', 'resumed')] == ['true', 'false', 'true'], 'the screen stays on only while a film plays', failures)
     chosen = chosen.result()
     number = lambda key: float(chosen[key])
     check(chosen['opened'] == 'true' and chosen['tab'] == '1' and chosen['closed'] == 'true', 'the gear opens the settings and Escape closes them', failures)

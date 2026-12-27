@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-type Handle = *mut std::ffi::c_void;
+pub type Handle = *mut std::ffi::c_void;
 
 const SM_CXDOUBLECLK: i32 = 36;
 const SM_CYDOUBLECLK: i32 = 37;
@@ -92,6 +92,16 @@ impl Presses {
 }
 
 /// The window opens without an animation, which would only delay the video. Later ones are kept.
+/// The window, once Windows has made it.
+pub fn handle(ui: &AppWindow) -> Option<Handle> {
+    ui.window()
+        .with_winit_window(|window| match window.window_handle().ok()?.as_raw() {
+            RawWindowHandle::Win32(handle) => Some(handle.hwnd.get() as Handle),
+            _ => None,
+        })
+        .flatten()
+}
+
 pub fn animate_after_launch(ui: &AppWindow) {
     let weak = ui.as_weak();
     slint::Timer::single_shot(Duration::from_millis(500), move || {
