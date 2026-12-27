@@ -1,6 +1,6 @@
-Glide third-party notices
+Glissade third-party notices
 
-Glide is licensed under GPL-3.0-only; see LICENSE.txt. It includes the components below.
+Glissade is licensed under GPL-3.0-only; see LICENSE.txt. It includes the components below.
 Where a component offers several licenses, the one listed is used.
 Slint is used under GPL-3.0-only. mpv/libmpv-2.dll is described in mpv/READ-ME.txt.
 This software is based in part on the work of the Independent JPEG Group.

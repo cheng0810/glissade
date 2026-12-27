@@ -20,7 +20,7 @@ export struct Place { x: length, y: length, width: length, height: length, radiu
 
 export component AppWindow inherits Window {
     icon: @image-url("../assets/icons/app-64.png");
-    title: root.name == "" ? "Glide" : root.name + " — Glide";
+    title: root.name == "" ? "Glissade" : root.name + " — Glissade";
     // Leaves 16:9 for the video between the title bar and the docked controls.
     preferred-width: 1152px;
     preferred-height: 756px;
@@ -34,7 +34,7 @@ export component AppWindow inherits Window {
     in property <string> name;
     in property <string> notice;
     in property <bool> loaded;
-    // Glide was started with a video, which is about to show.
+    // Glissade was started with a video, which is about to show.
     in property <bool> opening;
     // The first picture is there, but the film does not play yet.
     in property <bool> covered;

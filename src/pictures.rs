@@ -1,4 +1,4 @@
-//! Where screenshots go: a folder of Glide's own among the user's pictures.
+//! Where screenshots go: a folder of Glissade's own among the user's pictures.
 use std::{ffi::OsString, os::windows::ffi::OsStringExt, path::PathBuf};
 
 const PICTURES: Guid = Guid(
@@ -26,7 +26,7 @@ unsafe extern "system" {
 }
 
 pub fn folder() -> Option<PathBuf> {
-    if let Some(folder) = std::env::var_os("GLIDE_DATA") {
+    if let Some(folder) = std::env::var_os("GLISSADE_DATA") {
         return Some(PathBuf::from(folder).join("pictures"));
     }
     let mut path = std::ptr::null_mut();
@@ -38,6 +38,6 @@ pub fn folder() -> Option<PathBuf> {
             OsString::from_wide(std::slice::from_raw_parts(path, length))
         });
         CoTaskMemFree(path.cast());
-        folder.map(|folder| PathBuf::from(folder).join("Glide"))
+        folder.map(|folder| PathBuf::from(folder).join("Glissade"))
     }
 }

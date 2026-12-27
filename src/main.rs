@@ -1,5 +1,5 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
-//! Glide, a video player. mpv plays, Slint draws the controls over its picture.
+//! Glissade, a video player. mpv plays, Slint draws the controls over its picture.
 mod awake;
 mod folder;
 mod gl;
@@ -68,7 +68,7 @@ const KEPT_PREVIEWS: usize = 128;
 const CHAPTER_ROOM: (f64, f64) = (84., 47.);
 /// How many films the start screen offers to go on with.
 const SHOWN_UNFINISHED: usize = 2;
-/// How often the state is kept while playing, in case Glide does not end properly.
+/// How often the state is kept while playing, in case Glissade does not end properly.
 const SAVE: Duration = Duration::from_secs(30);
 const MEDIA_KEYS_AFTER: Duration = Duration::from_millis(500);
 const SUBTITLES: [&str; 8] = ["srt", "ass", "ssa", "vtt", "sub", "sup", "smi", "idx"];
@@ -418,7 +418,7 @@ impl Player {
     fn take_media_keys(&self) {
         // Tests leave the keys to the user's own player, but for the one about them.
         if self.media_keys.borrow().is_some()
-            || cfg!(feature = "self-test") && std::env::var_os("GLIDE_TEST_MEDIA").is_none()
+            || cfg!(feature = "self-test") && std::env::var_os("GLISSADE_TEST_MEDIA").is_none()
         {
             return;
         }
@@ -435,7 +435,7 @@ impl Player {
                         with_player(|player| player.media_key(press));
                     });
                 };
-                // Glide works without them.
+                // Glissade works without them.
                 let keys = title_bar::handle(&ui).and_then(|w| MediaKeys::new(w, pressed).ok());
                 player.media_keys.replace(keys);
                 player.tell_windows(&ui);
@@ -1340,7 +1340,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Ok(mpv) => Rc::new(mpv),
         Err(error) => {
             rfd::MessageDialog::new()
-                .set_title("Glide")
+                .set_title("Glissade")
                 .set_description(say!(
                     "無法載入 mpv：{error}\n{}",
                     "Unable to load mpv: {error}\n{}",

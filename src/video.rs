@@ -250,7 +250,7 @@ impl Video {
         }
         self.cover(layout.still.as_deref());
         #[cfg(feature = "self-test")]
-        if !whole && std::env::var_os("GLIDE_TEST_LAUNCH").is_some() {
+        if !whole && std::env::var_os("GLISSADE_TEST_LAUNCH").is_some() {
             self.look(layout.still.is_some());
         }
         if let Some(glass) = dusk {

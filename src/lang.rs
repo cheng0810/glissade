@@ -59,7 +59,7 @@ mod tests {
 
     #[test]
     fn every_text_in_the_window_has_an_english_one() {
-        let catalog = include_str!("../lang/en/LC_MESSAGES/glide.po").replace("\r\n", "\n");
+        let catalog = include_str!("../lang/en/LC_MESSAGES/glissade.po").replace("\r\n", "\n");
         let quoted = |line: &str, key: &str| {
             let text = line.strip_prefix(key)?.trim();
             Some(text.strip_prefix('"')?.strip_suffix('"')?.to_owned())

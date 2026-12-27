@@ -246,8 +246,8 @@ mod tests {
     #[test]
     fn folders_are_shortened_to_their_end() {
         assert_eq!(
-            short(Path::new("C:\\Users\\a\\Pictures\\Glide")),
-            "Pictures\\Glide"
+            short(Path::new("C:\\Users\\a\\Pictures\\Glissade")),
+            "Pictures\\Glissade"
         );
         assert_eq!(short(Path::new("D:\\")), "D:");
     }

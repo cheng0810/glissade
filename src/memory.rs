@@ -1,4 +1,4 @@
-//! What Glide keeps between launches: `settings.txt`, and where each film stopped in `films.txt`.
+//! What Glissade keeps between launches: `settings.txt`, and where each film stopped in `films.txt`.
 use crate::{Settings, View, keys::Keys, settings, view};
 use std::{fmt::Write, path::PathBuf};
 
@@ -32,9 +32,9 @@ pub struct Memory {
 
 /// Tests keep theirs apart from the user's.
 pub fn folder() -> Option<PathBuf> {
-    match std::env::var_os("GLIDE_DATA") {
+    match std::env::var_os("GLISSADE_DATA") {
         Some(folder) => Some(folder.into()),
-        None => Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Glide")),
+        None => Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Glissade")),
     }
 }
 

@@ -1,4 +1,4 @@
-"""Write or check the notices for code compiled into glide.exe.
+"""Write or check the notices for code compiled into glissade.exe.
 
 Usage: python third_party_notices.py [--check]
 """
@@ -81,7 +81,7 @@ def shipped_packages():
         names |= {tuple(line.split()[:2]) for line in tree.splitlines() if line.strip()}
     metadata = json.loads(cargo('metadata', '--format-version', '1'))
     packages = {(p['name'], 'v' + p['version']): p for p in metadata['packages']}
-    return sorted((packages[n] for n in names if n[0] != 'glide'), key=lambda p: (p['name'], p['version']))
+    return sorted((packages[n] for n in names if n[0] != 'glissade'), key=lambda p: (p['name'], p['version']))
 
 
 def alternatives(expression):
@@ -196,9 +196,9 @@ def build():
             if found:
                 statements += ['', f'{package["name"]} {package["version"]}', *found]
     lines = [
-        'Glide third-party notices',
+        'Glissade third-party notices',
         '',
-        'Glide is licensed under GPL-3.0-only; see LICENSE.txt. It includes the components below.',
+        'Glissade is licensed under GPL-3.0-only; see LICENSE.txt. It includes the components below.',
         'Where a component offers several licenses, the one listed is used.',
         'Slint is used under GPL-3.0-only. mpv/libmpv-2.dll is described in mpv/READ-ME.txt.',
         'This software is based in part on the work of the Independent JPEG Group.',

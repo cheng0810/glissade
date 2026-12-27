@@ -813,10 +813,11 @@ fn volume(t: &Test) -> f32 {
 }
 
 pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Video>>>) {
-    if std::env::var_os("GLIDE_TEST_LAUNCH").is_some() {
+    if std::env::var_os("GLISSADE_TEST_LAUNCH").is_some() {
         return;
     }
-    let folder = PathBuf::from(std::env::var_os("GLIDE_TEST_OUTPUT").expect("GLIDE_TEST_OUTPUT"));
+    let folder =
+        PathBuf::from(std::env::var_os("GLISSADE_TEST_OUTPUT").expect("GLISSADE_TEST_OUTPUT"));
     let test = Rc::new(Test {
         ui: ui.clone_strong(),
         player: player.clone(),
@@ -824,7 +825,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         folder,
         report: RefCell::default(),
     });
-    if std::env::var_os("GLIDE_TEST_RESUME").is_some() {
+    if std::env::var_os("GLISSADE_TEST_RESUME").is_some() {
         let steps = steps! {
             300 => |t| {
                 t.state("resumed");
@@ -840,19 +841,19 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         return;
     }
     for (name, steps) in [
-        ("GLIDE_TEST_VIEW", view_steps as fn() -> VecDeque<Step>),
-        ("GLIDE_TEST_MINI", mini_steps),
-        ("GLIDE_TEST_LIST", || list_steps(false)),
-        ("GLIDE_TEST_LISTED", || list_steps(true)),
-        ("GLIDE_TEST_FOLDER", folder_steps),
-        ("GLIDE_TEST_LONG", long_list_steps),
+        ("GLISSADE_TEST_VIEW", view_steps as fn() -> VecDeque<Step>),
+        ("GLISSADE_TEST_MINI", mini_steps),
+        ("GLISSADE_TEST_LIST", || list_steps(false)),
+        ("GLISSADE_TEST_LISTED", || list_steps(true)),
+        ("GLISSADE_TEST_FOLDER", folder_steps),
+        ("GLISSADE_TEST_LONG", long_list_steps),
     ] {
         if std::env::var_os(name).is_some() {
             wait_until_loaded(test, steps());
             return;
         }
     }
-    if std::env::var_os("GLIDE_TEST_PHONE").is_some() {
+    if std::env::var_os("GLISSADE_TEST_PHONE").is_some() {
         let steps = steps! {
             0 => |t| {
                 let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
@@ -872,11 +873,11 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         wait_until_loaded(test, steps);
         return;
     }
-    if std::env::var_os("GLIDE_TEST_SETTINGS").is_some() {
+    if std::env::var_os("GLISSADE_TEST_SETTINGS").is_some() {
         wait_until_loaded(test, settings_steps());
         return;
     }
-    if std::env::var_os("GLIDE_TEST_START").is_some() {
+    if std::env::var_os("GLISSADE_TEST_START").is_some() {
         let steps = steps! {
             600 => |_| ();
             // Counted from the first frame, which comes late on a busy computer.
@@ -913,11 +914,11 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         advance(test, steps);
         return;
     }
-    if std::env::var_os("GLIDE_TEST_MEDIA").is_some() {
+    if std::env::var_os("GLISSADE_TEST_MEDIA").is_some() {
         // Another program presses the media keys meanwhile, and closes the window.
         return;
     }
-    if std::env::var_os("GLIDE_TEST_WHEEL").is_some() {
+    if std::env::var_os("GLISSADE_TEST_WHEEL").is_some() {
         let turn = |t: &Test, y: f32, delta_y: f32| {
             let position = LogicalPosition::new(300., y);
             let delta_x = 0.;
@@ -959,7 +960,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         wait_until_loaded(test, steps);
         return;
     }
-    if std::env::var_os("GLIDE_TEST_SINGLE").is_some() {
+    if std::env::var_os("GLISSADE_TEST_SINGLE").is_some() {
         let steps = steps! {
             0 => |t| {
                 let size = t.ui.window().size();
@@ -971,7 +972,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         wait_until_loaded(test, steps);
         return;
     }
-    if std::env::var_os("GLIDE_TEST_CHAPTERS").is_some() {
+    if std::env::var_os("GLISSADE_TEST_CHAPTERS").is_some() {
         let steps = steps! {
             0 => |t| t.ui.invoke_seek_to(0.6, true);
             500 => |t| t.ui.set_menu(4);
@@ -997,7 +998,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         wait_until_loaded(test, steps);
         return;
     }
-    if std::env::var_os("GLIDE_TEST_DIALOG").is_some() {
+    if std::env::var_os("GLISSADE_TEST_DIALOG").is_some() {
         let watch = Rc::new(RefCell::new(None));
         let watched = watch.clone();
         let steps = steps! {
@@ -1014,15 +1015,15 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         wait_until_loaded(test, steps);
         return;
     }
-    if std::env::var_os("GLIDE_TEST_KEYBOARD").is_some() {
+    if std::env::var_os("GLISSADE_TEST_KEYBOARD").is_some() {
         wait_until_loaded(test, keyboard_steps());
         return;
     }
-    if std::env::var_os("GLIDE_TEST_UPDATE").is_some() {
+    if std::env::var_os("GLISSADE_TEST_UPDATE").is_some() {
         wait_until_loaded(test, update_steps());
         return;
     }
-    if std::env::var_os("GLIDE_TEST_NAMES").is_some() {
+    if std::env::var_os("GLISSADE_TEST_NAMES").is_some() {
         let steps = steps! {
             0 => |t| t.right_click(400., 150.);
             300 => |t| t.hover_row(1);
@@ -1047,7 +1048,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         wait_until_loaded(test, steps);
         return;
     }
-    if std::env::var_os("GLIDE_TEST_LONE").is_some() {
+    if std::env::var_os("GLISSADE_TEST_LONE").is_some() {
         let steps = steps! {
             900 => |t| {
                 use slint::Model;
@@ -1060,7 +1061,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         wait_until_loaded(test, steps);
         return;
     }
-    if std::env::var_os("GLIDE_TEST_FORMATS").is_some() {
+    if std::env::var_os("GLISSADE_TEST_FORMATS").is_some() {
         let state = |t: &Test, number: usize| {
             let decoded = t.player.mpv.read("video-codec");
             let text = format!("{} {}", t.ui.get_name(), decoded);
@@ -1080,7 +1081,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         wait_until_loaded(test, steps);
         return;
     }
-    if std::env::var_os("GLIDE_TEST_SERIES").is_some() {
+    if std::env::var_os("GLISSADE_TEST_SERIES").is_some() {
         let around = |t: &Test, name: &str| {
             let ui = &t.ui;
             let found = (ui.get_name(), ui.get_has_previous(), ui.get_has_next());
@@ -1116,7 +1117,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         wait_until_loaded(test, steps);
         return;
     }
-    let speed_only = std::env::var_os("GLIDE_TEST_SPEED").is_some();
+    let speed_only = std::env::var_os("GLISSADE_TEST_SPEED").is_some();
     let mut steps = VecDeque::new();
     if !speed_only {
         steps = steps! {
@@ -1338,7 +1339,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             300 => |t| t.note("subtitles-off", !t.ui.get_subtitled());
         };
     }
-    if std::env::var_os("GLIDE_TEST_PREVIEW").is_some() {
+    if std::env::var_os("GLISSADE_TEST_PREVIEW").is_some() {
         // Up to where the pointer leaves the timeline.
         steps.truncate(3);
         wait_until_loaded(test, steps);
@@ -1374,7 +1375,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
 
 /// Keeps the first picture of each kind next to the result of `note_launch`.
 pub fn keep_canvas(still: bool, (width, height): (i32, i32), pixels: &[u8]) {
-    let Some(folder) = std::env::var_os("GLIDE_TEST_CANVAS") else {
+    let Some(folder) = std::env::var_os("GLISSADE_TEST_CANVAS") else {
         return;
     };
     let mut image = format!("P6\n{width} {height}\n255\n").into_bytes();
@@ -1387,7 +1388,7 @@ pub fn keep_canvas(still: bool, (width, height): (i32, i32), pixels: &[u8]) {
 }
 
 /// How long after the process began the window had its first frame, the video its first picture,
-/// and the film began to play. Called after every frame when `GLIDE_TEST_LAUNCH` names a file.
+/// and the film began to play. Called after every frame when `GLISSADE_TEST_LAUNCH` names a file.
 pub fn note_launch(seen: Seen) {
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -1402,7 +1403,7 @@ pub fn note_launch(seen: Seen) {
         fn GetSystemTimePreciseAsFileTime(now: *mut u64);
     }
     thread_local!(static FIRST: std::cell::Cell<[Option<f64>; 2]> = const { std::cell::Cell::new([None; 2]) });
-    let Some(result) = std::env::var_os("GLIDE_TEST_LAUNCH") else {
+    let Some(result) = std::env::var_os("GLISSADE_TEST_LAUNCH") else {
         return;
     };
     let (mut created, mut now, mut other) = (0, 0, [0; 3]);

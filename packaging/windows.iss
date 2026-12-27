@@ -2,37 +2,37 @@
   #error AppVersion is required
 #endif
 #ifndef AppIdentity
-  #define AppIdentity "Glide.6E0C1F52-8D3B-4B7A-9A41-D25F7C60E913"
+  #define AppIdentity "Glissade.6E0C1F52-8D3B-4B7A-9A41-D25F7C60E913"
 #endif
 
-; Registry names are unique because uninstalling deletes them. Users see only "Glide".
+; Registry names are unique because uninstalling deletes them. Users see only "Glissade".
 #ifndef RegistryName
-  #define RegistryName "Glide.6E0C1F52"
+  #define RegistryName "Glissade.6E0C1F52"
 #endif
 ; Uninstalling deletes the saved settings here, so tests use a folder of their own.
 #ifndef SettingsFolder
-  #define SettingsFolder "{localappdata}\Glide"
+  #define SettingsFolder "{localappdata}\Glissade"
 #endif
 ; Tests pack faster.
 #ifndef GroupName
-  #define GroupName "Glide"
+  #define GroupName "Glissade"
 #endif
 #ifndef Packing
   #define Packing "lzma2"
 #endif
 #define ProgId RegistryName + ".Video"
-; Not .ts and .mts: most files with those names are TypeScript, and Windows might offer Glide for them.
+; Not .ts and .mts: most files with those names are TypeScript, and Windows might offer Glissade for them.
 #dim Extensions[17] {"mkv", "mp4", "m4v", "webm", "mov", "avi", "wmv", "flv", "m2ts", "mpg", "mpeg", "asf", "rmvb", "rm", "3gp", "ogv", "vob"}
 #define Capabilities "Software\" + RegistryName + "\Capabilities"
 
 [Setup]
 AppId={#AppIdentity}
-AppName=Glide
+AppName=Glissade
 AppVersion={#AppVersion}
 VersionInfoVersion={#NumericVersion}
-AppPublisher=Glide contributors
-AppPublisherURL=https://github.com/cheng0810/glide
-DefaultDirName={localappdata}\Programs\Glide
+AppPublisher=Glissade contributors
+AppPublisherURL=https://github.com/cheng0810/glissade
+DefaultDirName={localappdata}\Programs\Glissade
 DefaultGroupName={#GroupName}
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
@@ -41,9 +41,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir={#OutputDir}
-OutputBaseFilename=Glide-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=Glissade-{#AppVersion}-windows-x64-setup
 SetupIconFile=..\assets\icons\app.ico
-UninstallDisplayIcon={app}\glide.exe
+UninstallDisplayIcon={app}\glissade.exe
 Compression={#Packing}
 SolidCompression=yes
 WizardStyle=modern
@@ -56,8 +56,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "chinesetraditional"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"
 
 [CustomMessages]
-english.GlideIsOpen=Glide is open. Close it, then try again.
-chinesetraditional.GlideIsOpen=Glide 還開著，請先關閉再試一次。
+english.GlissadeIsOpen=Glissade is open. Close it, then try again.
+chinesetraditional.GlissadeIsOpen=Glissade 還開著，請先關閉再試一次。
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -75,19 +75,19 @@ Type: dirifempty; Name: "{#SettingsFolder}"
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Glide"; Filename: "{app}\glide.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\Glide"; Filename: "{app}\glide.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Glissade"; Filename: "{app}\glissade.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\Glissade"; Filename: "{app}\glissade.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
-; Offers Glide in Open with and Default apps. Nothing here sets a default handler:
+; Offers Glissade in Open with and Default apps. Nothing here sets a default handler:
 ; the extensions' own default values and the user's UserChoice are never written.
-Root: HKCU; Subkey: "Software\Classes\{#ProgId}"; ValueType: string; ValueData: "Glide"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\{#ProgId}\DefaultIcon"; ValueType: string; ValueData: "{app}\glide.exe,0"
-Root: HKCU; Subkey: "Software\Classes\{#ProgId}\shell\open\command"; ValueType: string; ValueData: """{app}\glide.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\{#ProgId}"; ValueType: string; ValueData: "Glissade"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProgId}\DefaultIcon"; ValueType: string; ValueData: "{app}\glissade.exe,0"
+Root: HKCU; Subkey: "Software\Classes\{#ProgId}\shell\open\command"; ValueType: string; ValueData: """{app}\glissade.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\{#RegistryName}"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Glide"
+Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Glissade"
 Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Video player"
-Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\glide.exe,0"
+Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\glissade.exe,0"
 #define I
 #sub RegisterExtension
 Root: HKCU; Subkey: "{#Capabilities}\FileAssociations"; ValueType: string; ValueName: ".{#Extensions[I]}"; ValueData: "{#ProgId}"
@@ -98,10 +98,10 @@ Root: HKCU; Subkey: "Software\Classes\.{#Extensions[I]}\OpenWithProgids"; ValueT
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#RegistryName}"; ValueData: "{#Capabilities}"; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\glide.exe"; Description: "{cm:LaunchProgram,Glide}"; Flags: nowait postinstall skipifsilent unchecked
-; After an update that Glide started with its own button.
-Filename: "{app}\glide.exe"; Flags: nowait; Check: OpenAgain(False)
-Filename: "{app}\glide.exe"; Parameters: """{param:film}"""; Flags: nowait; Check: OpenAgain(True)
+Filename: "{app}\glissade.exe"; Description: "{cm:LaunchProgram,Glissade}"; Flags: nowait postinstall skipifsilent unchecked
+; After an update that Glissade started with its own button.
+Filename: "{app}\glissade.exe"; Flags: nowait; Check: OpenAgain(False)
+Filename: "{app}\glissade.exe"; Parameters: """{param:film}"""; Flags: nowait; Check: OpenAgain(True)
 
 [Code]
 function OpenAgain(WithFilm: Boolean): Boolean;
@@ -124,17 +124,17 @@ begin
     end;
 end;
 
-{ Glide is still closing when it starts its own update. Otherwise nothing is changed. }
+{ Glissade is still closing when it starts its own update. Otherwise nothing is changed. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Tries: Integer;
 begin
   Tries := 0;
-  while IsOpen(ExpandConstant('{app}\glide.exe')) and (Tries < 50) do
+  while IsOpen(ExpandConstant('{app}\glissade.exe')) and (Tries < 50) do
   begin
     Sleep(200);
     Tries := Tries + 1;
   end;
-  if IsOpen(ExpandConstant('{app}\glide.exe')) then
-    Result := ExpandConstant('{cm:GlideIsOpen}');
+  if IsOpen(ExpandConstant('{app}\glissade.exe')) then
+    Result := ExpandConstant('{cm:GlissadeIsOpen}');
 end;

@@ -21,7 +21,7 @@ try {
     $cargoFolder = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
     $rustFlags = @(if ($originalRustFlags) { $originalRustFlags -split [char]0x1f }
         elseif ($env:RUSTFLAGS) { -split $env:RUSTFLAGS })
-    $rustFlags += "--remap-path-prefix=$PSScriptRoot=glide", "--remap-path-prefix=$cargoFolder=cargo"
+    $rustFlags += "--remap-path-prefix=$PSScriptRoot=glissade", "--remap-path-prefix=$cargoFolder=cargo"
     $env:CARGO_ENCODED_RUSTFLAGS = $rustFlags -join [char]0x1f
     switch ($Task) {
         'build' {

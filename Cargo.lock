@@ -1375,8 +1375,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "glide"
-version = "0.2.9"
+name = "glissade"
+version = "0.3.0"
 dependencies = [
  "libloading",
  "rfd",

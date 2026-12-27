@@ -14,7 +14,7 @@ $mediaType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMed
 $manager = Wait-Operation ($managerType::RequestAsync()) $managerType
 function Get-Number($session) {
     try { $title = (Wait-Operation ($session.TryGetMediaPropertiesAsync()) $mediaType).Title } catch { return }
-    if ($title -match '^glide media keys (\d)\.mkv$') { $Matches[1] }
+    if ($title -match '^glissade media keys (\d)\.mkv$') { $Matches[1] }
 }
 $session = $null
 for ($try = 0; $try -lt 50 -and -not $session; $try++) {

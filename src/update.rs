@@ -16,7 +16,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-const RELEASES: &str = "https://github.com/cheng0810/glide/releases";
+const RELEASES: &str = "https://github.com/cheng0810/glissade/releases";
 /// Long after the film began, which matters more.
 const DELAY: Duration = Duration::from_secs(if cfg!(feature = "self-test") { 1 } else { 10 });
 const DAY: u64 = 24 * 60 * 60;
@@ -73,7 +73,7 @@ fn is_newer(text: &str) -> bool {
 /// `None` in tests that bring no server of their own.
 fn source() -> Option<String> {
     if cfg!(feature = "self-test") {
-        return std::env::var("GLIDE_TEST_RELEASES").ok();
+        return std::env::var("GLISSADE_TEST_RELEASES").ok();
     }
     Some(RELEASES.into())
 }
@@ -86,7 +86,7 @@ fn latest(source: &str) -> Option<String> {
 }
 
 fn setup_name(version: &str) -> String {
-    format!("Glide-{version}-windows-x64-setup.exe")
+    format!("Glissade-{version}-windows-x64-setup.exe")
 }
 
 /// The hash of the file in the list that comes with a release.
@@ -117,9 +117,9 @@ fn fetch(source: &str, version: &str, step: impl FnMut(f32) -> bool) -> Option<(
     std::fs::rename(part, folder.join(name)).ok()
 }
 
-/// Whether the installer put Glide here. The portable edition is replaced by hand.
+/// Whether the installer put Glissade here. The portable edition is replaced by hand.
 fn is_installed() -> bool {
-    std::env::current_exe().is_ok_and(|glide| glide.with_file_name("unins000.exe").exists())
+    std::env::current_exe().is_ok_and(|glissade| glissade.with_file_name("unins000.exe").exists())
 }
 
 fn now() -> u64 {
@@ -128,7 +128,7 @@ fn now() -> u64 {
         .map_or(0, |time| time.as_secs())
 }
 
-/// When Glide last looked, and the version it saw.
+/// When Glissade last looked, and the version it saw.
 fn read_seen(text: &str) -> Option<(u64, &str)> {
     let (time, version) = text.trim_end().split_once('\t')?;
     Some((time.parse().ok()?, version))
@@ -314,8 +314,8 @@ impl Player {
             let version = self.updates.version.borrow();
             self.announce_update(
                 &say!(
-                    "{version} 會在關閉 Glide 時安裝",
-                    "{version} is installed when Glide closes"
+                    "{version} 會在關閉 Glissade 時安裝",
+                    "{version} is installed when Glissade closes"
                 ),
                 tr("立即重新啟動", "Restart now"),
             );
@@ -383,15 +383,14 @@ mod tests {
 
     #[test]
     fn hashes_belong_to_their_file() {
-        let list =
-            "aa  Glide-1.0.0-windows-x64-portable.zip\r\nbb  Glide-1.0.0-windows-x64-setup.exe\r\n";
+        let list = "aa  Glissade-1.0.0-windows-x64-portable.zip\r\nbb  Glissade-1.0.0-windows-x64-setup.exe\r\n";
         assert_eq!(listed(list, &setup_name("1.0.0")), Some("bb"));
         assert_eq!(listed(list, &setup_name("1.0.1")), None);
     }
 
     #[test]
     fn old_installers_are_removed() {
-        let folder = std::env::temp_dir().join(format!("glide-clean-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("glissade-clean-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         for name in [
             &setup_name("1.0.0"),

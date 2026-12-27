@@ -163,7 +163,7 @@ impl Player {
         }
     }
 
-    /// From now on this is a list of its own, which stays when Glide is closed.
+    /// From now on this is a list of its own, which stays when Glissade is closed.
     fn arrange(&self, change: impl FnOnce(&mut Vec<PathBuf>) -> bool) {
         if change(&mut self.files.borrow_mut()) {
             self.own_list.set(true);

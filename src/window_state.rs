@@ -159,7 +159,7 @@ impl Tracker {
     }
 }
 
-/// Where the window was when Glide was last closed, if that is still on a screen.
+/// Where the window was when Glissade was last closed, if that is still on a screen.
 pub(crate) fn saved() -> Option<Placement> {
     // Saved in physical pixels. winit asks for the same, but only once it starts.
     // SAFETY: a plain value. It fails harmlessly if the process has chosen already.

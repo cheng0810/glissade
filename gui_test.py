@@ -1,4 +1,4 @@
-"""Play generated videos in Glide on an isolated desktop and check what it shows."""
+"""Play generated videos in Glissade on an isolated desktop and check what it shows."""
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
@@ -128,12 +128,12 @@ def play(name, video, speed_only=False, resume=None, mode=None, window=None, fil
     folder = OUTPUT / name
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
-    # What Glide remembers stays out of the user's own data.
-    env = dict(os.environ, GLIDE_TEST_OUTPUT=str(folder), GLIDE_DATA=str(OUTPUT / (resume or data or name) / 'data'))
+    # What Glissade remembers stays out of the user's own data.
+    env = dict(os.environ, GLISSADE_TEST_OUTPUT=str(folder), GLISSADE_DATA=str(OUTPUT / (resume or data or name) / 'data'))
     if resume:
-        env['GLIDE_TEST_RESUME'] = '1'
+        env['GLISSADE_TEST_RESUME'] = '1'
     if mode:
-        env[f'GLIDE_TEST_{mode}'] = '1'
+        env[f'GLISSADE_TEST_{mode}'] = '1'
     if window:
         (folder / 'data').mkdir()
         (folder / 'data/window.txt').write_text(window)
@@ -141,8 +141,8 @@ def play(name, video, speed_only=False, resume=None, mode=None, window=None, fil
         (folder / 'data').mkdir(exist_ok=True)
         (folder / 'data/films.txt').write_text(films, encoding='utf-8')
     if speed_only:
-        env['GLIDE_TEST_SPEED'] = '1'
-    executable = ROOT / 'target/self-test/release/glide.exe'
+        env['GLISSADE_TEST_SPEED'] = '1'
+    executable = ROOT / 'target/self-test/release/glissade.exe'
     background_run.run([executable, *([video] if video else [])], cwd=ROOT, env=env, timeout=40)
     lines = (folder / 'report.txt').read_text(encoding='utf-8').splitlines()
     return dict(line.split('=', 1) for line in lines)
@@ -156,9 +156,9 @@ def hand_over():
         first = pool.submit(play, 'single', MEDIA / 'series/ep 1.mkv', mode='SINGLE', window='60 50 1100 700 0\n')
         while not ready.exists() and not first.done():
             time.sleep(.05)
-        env = dict(os.environ, GLIDE_DATA=str(OUTPUT / 'single/data'))
+        env = dict(os.environ, GLISSADE_DATA=str(OUTPUT / 'single/data'))
         start = time.perf_counter()
-        background_run.run([ROOT / 'target/self-test/release/glide.exe', MEDIA / 'series/ep 2.mkv'], cwd=ROOT, env=env, timeout=4)
+        background_run.run([ROOT / 'target/self-test/release/glissade.exe', MEDIA / 'series/ep 2.mkv'], cwd=ROOT, env=env, timeout=4)
         seconds = time.perf_counter() - start
         return first.result(), seconds
 
@@ -169,8 +169,8 @@ def first_picture(name, film, films=''):
     shutil.rmtree(folder, ignore_errors=True)
     (folder / 'data').mkdir(parents=True)
     (folder / 'data/films.txt').write_text(films, encoding='utf-8')
-    env = dict(os.environ, GLIDE_TEST_LAUNCH=str(folder / 'times.txt'), GLIDE_TEST_CANVAS=str(folder), GLIDE_DATA=str(folder / 'data'))
-    background_run.run([ROOT / 'target/self-test/release/glide.exe', film], cwd=ROOT, env=env, timeout=40)
+    env = dict(os.environ, GLISSADE_TEST_LAUNCH=str(folder / 'times.txt'), GLISSADE_TEST_CANVAS=str(folder), GLISSADE_DATA=str(folder / 'data'))
+    background_run.run([ROOT / 'target/self-test/release/glissade.exe', film], cwd=ROOT, env=env, timeout=40)
     canvas = lambda kind: (folder / f'{kind}.ppm').read_bytes().split(b'\n', 3)[1:] if (folder / f'{kind}.ppm').exists() else None
     return canvas('still'), canvas('film')
 
@@ -264,7 +264,7 @@ def main():
     # Of three films, the latest is gone. The second was written before lengths were kept.
     films = '30.0\t0.0\tC:\\gone.mkv\t60.0\n' + ''.join(
         f'{at}\t0.0\t{MEDIA / place}{length}\n' for at, place, length in ((20.0, 'srt/film.mkv', '\t60.0'), (15.0, 'halves.mkv', '')))
-    # As Glide writes them, whichever Python this is.
+    # As Glissade writes them, whichever Python this is.
     films = films.replace('/', '\\')
     slow = MEDIA / 'slow.mkv'
 

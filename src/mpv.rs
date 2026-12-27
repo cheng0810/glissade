@@ -1,4 +1,4 @@
-//! The part of libmpv's client API that Glide uses, loaded from beside the executable.
+//! The part of libmpv's client API that Glissade uses, loaded from beside the executable.
 //!
 //! Changes are sent without waiting: the UI thread also draws the video, and mpv may
 //! be waiting for that while it holds its core lock.

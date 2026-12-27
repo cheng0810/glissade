@@ -114,7 +114,7 @@ fn parts(address: &str) -> Option<(bool, &str, u16, &str)> {
 
 fn ask(address: &str, follow: bool) -> Option<Answer> {
     let (secure, server, port, path) = parts(address)?;
-    let (agent, server, path) = (wide("Glide"), wide(server), wide(path));
+    let (agent, server, path) = (wide("Glissade"), wide(server), wide(path));
     let none = std::ptr::null();
     // SAFETY: all texts end with NUL and outlive the calls, and every handle is checked.
     unsafe {

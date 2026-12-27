@@ -1,8 +1,8 @@
-# Glide 流光
+# Glissade 流光
 
 A video player for Windows, and a sibling of [Glint](https://github.com/cheng0810/glint). mpv plays the video, and Rust and Slint draw the controls over it.
 
-**This is a prototype.** The name is provisional: a discontinued GStreamer player is also called Glide.
+**This is a prototype.** Up to 0.2.9 it was called Glide.
 
 ## What works
 
@@ -20,7 +20,7 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - A settings panel for playing, picture, sound, subtitles, keys and the app itself, in Chinese and English
 - One window for all videos, which opens where it was left
 - A short hint for what a key did, such as the seconds skipped
-- **Updates**: a message when a new version is out. One press downloads it, and it is installed when Glide closes
+- **Updates**: a message when a new version is out. One press downloads it, and it is installed when Glissade closes
 - A right-click menu, screenshots, and keeping the window on top
 - Picture adjustments for each film: proportions, filling the window, zoom and rotation, remembered for the next time
 - A playlist (`L`) that shows the folder, until films are dragged into another order or added from elsewhere
@@ -40,7 +40,7 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 ```powershell
 .\fetch-mpv.ps1
 .\build.cmd
-.\target\release\glide.exe "C:\Videos\film.mkv"
+.\target\release\glissade.exe "C:\Videos\film.mkv"
 ```
 
 | Command | Result |
@@ -48,7 +48,7 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | `.\build.cmd test` | Unit tests |
 | `.\build.cmd gui-test` | Plays generated videos on an isolated desktop and checks the picture. Needs Python and FFmpeg |
 | `.\package.cmd` | An installer and a portable ZIP in `dist/`. Needs Inno Setup 7 and Python |
-| `python package_test.py dist\0.2.9` | Installs, opens, updates and removes the package on an isolated desktop, under a name of its own |
+| `python package_test.py dist\0.3.0` | Installs, opens, updates and removes the package on an isolated desktop, under a name of its own |
 | `python third_party_notices.py` | Writes the notices again after dependencies change |
 | `python update_test.py` | After `gui-test`: updates an installed test copy from a server on this computer |
 | `python media_keys_test.py` | After `gui-test`: presses the media keys through Windows. A window shows for some seconds |
@@ -58,7 +58,7 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 
 ## Packages
 
-The installer is for the current user and needs no administrator. It adds Glide to **Open with** and Default apps for the videos it plays, and never changes a default. `.ts` is left out, because those files are mostly TypeScript. Uninstalling also deletes the settings and the positions of films. The packages are unsigned.
+The installer is for the current user and needs no administrator. It adds Glissade to **Open with** and Default apps for the videos it plays, and never changes a default. `.ts` is left out, because those files are mostly TypeScript. Uninstalling also deletes the settings and the positions of films. The packages are unsigned.
 
 `packaging/mpv-READ-ME.txt` names the libmpv build. Change it together with `fetch-mpv.ps1`.
 
@@ -81,7 +81,7 @@ The installer is for the current user and needs no administrator. It adds Glide 
 | `src/update.rs`, `src/web.rs` | Looking for a new version, downloading and installing it |
 | `src/awake.rs` | Keeping the screen on |
 | `src/media_keys.rs` | Media keys, and the title that Windows shows for them |
-| `src/pictures.rs` | The folder for screenshots, `Glide` among the user's pictures |
+| `src/pictures.rs` | The folder for screenshots, `Glissade` among the user's pictures |
 | `src/title_bar.rs`, `vendor/` | From Glint |
 | `src/self_test.rs`, `gui_test.py` | The integration test |
 | `ui/main.slint` | The window, the controls and how far subtitles move |
@@ -97,9 +97,9 @@ Slint clears the window, `BeforeRendering` lets mpv draw, and Slint then draws t
 
 Timeline pictures come from the nearest keyframe, so they can be a few seconds off. The second mpv starts with the first one and leaves after 30 unused seconds.
 
-`%LOCALAPPDATA%\Glide` holds `settings.txt`, and `films.txt` with the paths and positions of the last 300 films, and whether they were seen to the end. `playlist.txt` has the paths of a playlist that was arranged. `window.txt` and `mini.txt` have the places of the window and the mini window. All are plain text, and deleting them forgets everything. `GLIDE_DATA` names another folder.
+`%LOCALAPPDATA%\Glissade` holds `settings.txt`, and `films.txt` with the paths and positions of the last 300 films, and whether they were seen to the end. `playlist.txt` has the paths of a playlist that was arranged. `window.txt` and `mini.txt` have the places of the window and the mini window. All are plain text, and deleting them forgets everything. `GLISSADE_DATA` names another folder.
 
-Once a day, ten seconds after the start, Glide asks `github.com` for the latest release. It sends nothing about the user or the films, and **Look for updates** in the settings turns it off. An installer is kept only when its hash is the one in the `SHA256SUMS.txt` of the release. The hash comes from the same place as the installer, so it finds broken downloads, not a release that someone else changed. The portable edition opens the page of the release instead. A release needs the tag `v<version>` with the files of `dist/<version>`, in a public repository. Until then Glide finds nothing and stays silent.
+Once a day, ten seconds after the start, Glissade asks `github.com` for the latest release. It sends nothing about the user or the films, and **Look for updates** in the settings turns it off. An installer is kept only when its hash is the one in the `SHA256SUMS.txt` of the release. The hash comes from the same place as the installer, so it finds broken downloads, not a release that someone else changed. The portable edition opens the page of the release instead. A release needs the tag `v<version>` with the files of `dist/<version>`, in a public repository. Until then Glissade finds nothing and stays silent.
 
 HDR video is shown in SDR, because the window has an ordinary OpenGL surface.
 

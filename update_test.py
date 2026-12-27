@@ -1,4 +1,4 @@
-"""Update an installed Glide from a server on this computer, all the way to the opened new version.
+"""Update an installed Glissade from a server on this computer, all the way to the opened new version.
 
 Uses the build of `gui-test`, a unique AppId, folders of its own and a background desktop, so an
 existing installation is untouched. Requires Python 3.9+ on Windows and Inno Setup.
@@ -53,7 +53,7 @@ def serve(setup):
             elif self.path == f'/releases/download/v{NEW}/SHA256SUMS.txt':
                 lists.append(1)
                 digest = '0' * 64 if len(lists) == 1 else hashlib.sha256(data).hexdigest()
-                self.send(200, f'{"1" * 64}  Glide-{NEW}-windows-x64-portable.zip\r\n{digest}  {setup.name}\r\n'.encode())
+                self.send(200, f'{"1" * 64}  Glissade-{NEW}-windows-x64-portable.zip\r\n{digest}  {setup.name}\r\n'.encode())
             elif self.path == f'/releases/download/v{NEW}/{setup.name}':
                 self.send(200, data)
             else:
@@ -68,13 +68,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--iscc', type=Path, default=ROOT.parent / 'glint/.tools/inno/ISCC.exe')
     args = parser.parse_args()
-    identity = 'GlideTest.' + uuid.uuid4().hex
+    identity = 'GlissadeTest.' + uuid.uuid4().hex
     scratch = ROOT / 'target/update-test'
     shutil.rmtree(scratch, ignore_errors=True)
     payload, out, data, installed = (scratch / name for name in ('payload', 'report', 'data', 'installed'))
     for folder in (payload / 'mpv', out, data):
         folder.mkdir(parents=True)
-    shutil.copy(ROOT / 'target/self-test/release/glide.exe', payload)
+    shutil.copy(ROOT / 'target/self-test/release/glissade.exe', payload)
     shutil.copy(ROOT / '.tools/mpv/libmpv-2.dll', payload / 'mpv')
     film = scratch / FILM
     shutil.copy(gui_test.MEDIA / 'plain.mkv', film)
@@ -86,7 +86,7 @@ def main():
                         f'/DNumericVersion={version}', f'/DAppIdentity={identity}', f'/DRegistryName={identity}',
                         f'/DSettingsFolder={data}', f'/DGroupName={identity}', '/DPacking=zip/1',
                         str(ROOT / 'packaging/windows.iss')], check=True)
-        return scratch / f'Glide-{version}-windows-x64-setup.exe'
+        return scratch / f'Glissade-{version}-windows-x64-setup.exe'
 
     with ThreadPoolExecutor(2) as pool:
         old, new = pool.map(build, (OLD, NEW))
@@ -97,13 +97,13 @@ def main():
         run([old, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS', '/TASKS=', f'/DIR={installed}'],
             cwd=scratch, env=dict(os.environ), timeout=60)
         assert package.registry_value(uninstall, 'DisplayVersion') == OLD
-        env = dict(os.environ, GLIDE_DATA=str(data), GLIDE_TEST_OUTPUT=str(out), GLIDE_TEST_UPDATE='1',
-                   GLIDE_TEST_RELEASES=f'http://127.0.0.1:{server.server_port}/releases')
-        run([installed / 'glide.exe', film], cwd=scratch, env=env, timeout=60, until=(out / 'again.txt').exists)
+        env = dict(os.environ, GLISSADE_DATA=str(data), GLISSADE_TEST_OUTPUT=str(out), GLISSADE_TEST_UPDATE='1',
+                   GLISSADE_TEST_RELEASES=f'http://127.0.0.1:{server.server_port}/releases')
+        run([installed / 'glissade.exe', film], cwd=scratch, env=env, timeout=60, until=(out / 'again.txt').exists)
         report = dict(line.split('=', 1) for line in (out / 'report.txt').read_text(encoding='utf-8').splitlines())
         print(report)
         assert (out / 'again.txt').exists(), 'The new version did not open'
-        # The installer writes its last lines after it opened Glide.
+        # The installer writes its last lines after it opened Glissade.
         time.sleep(1)
         name, position = (out / 'again.txt').read_text(encoding='utf-8').split('|')
         print(f'opened again with {name} at {position}')
@@ -123,7 +123,7 @@ def main():
             package.remove_test_registration(identity, uninstall, keys)
     assert not leftovers, leftovers
     assert not data.exists(), 'Uninstall left data behind'
-    assert not (installed / 'glide.exe').exists()
+    assert not (installed / 'glissade.exe').exists()
     print('PASS: found, refused with a wrong hash, stopped, downloaded, installed and opened again with the film.')
 
 

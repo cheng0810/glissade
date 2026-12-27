@@ -43,7 +43,7 @@ fn name() -> Option<String> {
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { '-' })
         .collect();
-    Some(format!(r"\\.\pipe\glide-{safe}"))
+    Some(format!(r"\\.\pipe\glissade-{safe}"))
 }
 
 /// Returns whether another window took the video.

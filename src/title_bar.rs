@@ -1,4 +1,4 @@
-//! The title bar Glide draws in place of the system one, so the window reads as one surface.
+//! The title bar Glissade draws in place of the system one, so the window reads as one surface.
 use crate::AppWindow;
 use slint::{
     ComponentHandle,

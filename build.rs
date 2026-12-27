@@ -12,7 +12,7 @@ fn main() {
         .join("mpv");
     if library.exists() {
         std::fs::create_dir_all(&folder).expect("Unable to create the mpv folder");
-        // A Glide that is running keeps the file from being replaced, which it rarely needs.
+        // A Glissade that is running keeps the file from being replaced, which it rarely needs.
         let copy = folder.join("libmpv-2.dll");
         let state = |file: &Path| {
             let data = file.metadata().ok()?;
@@ -29,13 +29,13 @@ fn main() {
         .with_bundled_translations("lang")
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
     slint_build::compile_with_config("ui/main.slint", configuration)
-        .expect("Unable to compile the Glide UI");
+        .expect("Unable to compile the Glissade UI");
     println!("cargo:rerun-if-changed=assets/icons/app.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         winresource::WindowsResource::new()
             .set_icon("assets/icons/app.ico")
-            .set("ProductName", "Glide")
-            .set("FileDescription", "Glide")
+            .set("ProductName", "Glissade")
+            .set("FileDescription", "Glissade")
             .compile()
             .expect("Unable to embed the icon. Install the MinGW-w64 resource tools.");
     }

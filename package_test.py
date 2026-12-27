@@ -63,8 +63,8 @@ def smoke_launch(command, scratch, label):
     (data / 'settings.txt').write_text('volume=0\n')
     if film:
         (data / 'films.txt').write_text(f'20.0\t0.0\t{film}\t60.0\n', encoding='utf-8')
-    run(command, cwd=scratch, env=dict(clean_env(), GLIDE_DATA=str(data)), timeout=20, close_after=4)
-    assert (data / 'window.txt').exists(), 'Glide did not close by itself'
+    run(command, cwd=scratch, env=dict(clean_env(), GLISSADE_DATA=str(data)), timeout=20, close_after=4)
+    assert (data / 'window.txt').exists(), 'Glissade did not close by itself'
     if film:
         position = float((data / 'films.txt').read_text(encoding='utf-8').split('\t')[0])
         assert 21 < position < 26, f'The film stopped at {position}'
@@ -87,7 +87,7 @@ def registry_value(key, name=''):
 
 
 def supported_extensions():
-    """All that Glide plays but .ts and .mts, which are TypeScript more often."""
+    """All that Glissade plays but .ts and .mts, which are TypeScript more often."""
     source = (ROOT / 'src/main.rs').read_text(encoding='utf-8')
     videos = re.search(r'const VIDEOS: [^=]*= \[(.*?)\];', source, re.S)[1]
     return sorted(set(re.findall(r'"([a-z0-9]+)"', videos)) - {'ts', 'mts'})
@@ -108,7 +108,7 @@ def check_registration(identity, install_dir, scratch):
     prog_id = f'{identity}.Video'
     capabilities = rf'Software\{identity}\Capabilities'
     assert registry_value(r'Software\RegisteredApplications', identity) == capabilities
-    assert registry_value(capabilities, 'ApplicationName') == 'Glide'
+    assert registry_value(capabilities, 'ApplicationName') == 'Glissade'
     for extension in supported_extensions():
         assert registry_value(rf'{capabilities}\FileAssociations', f'.{extension}') == prog_id
         assert registry_value(rf'Software\Classes\.{extension}\OpenWithProgids', prog_id) == ''
@@ -117,7 +117,7 @@ def check_registration(identity, install_dir, scratch):
     film = scratch / 'sample film.mkv'
     shutil.copyfile(FILM, film)
     arguments = [part.strip('"') for part in shlex.split(command, posix=False)]
-    assert arguments[0] == str(install_dir / 'glide.exe') and arguments[1:] == ['%1']
+    assert arguments[0] == str(install_dir / 'glissade.exe') and arguments[1:] == ['%1']
     smoke_launch([arguments[0], str(film)], scratch, 'registered')
 
 
@@ -177,7 +177,7 @@ def delete_if_empty(key):
 
 def remove_test_registration(identity, uninstall_key, keys_before):
     """Cleans up after a failed install or uninstall, touching only what this run created."""
-    assert re.fullmatch('GlideTest\\.[0-9a-f]{32}', identity)
+    assert re.fullmatch('GlissadeTest\\.[0-9a-f]{32}', identity)
     prog_id = f'{identity}.Video'
     delete_tree(rf'Software\Classes\{prog_id}')
     delete_tree(rf'Software\{identity}')
@@ -197,7 +197,7 @@ def shortcut_state():
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders') as key:
         programs = Path(winreg.QueryValueEx(key, 'Programs')[0])
         desktop = Path(winreg.QueryValueEx(key, 'Desktop')[0])
-    paths = [programs / 'Glide/Glide.lnk', desktop / 'Glide.lnk']
+    paths = [programs / 'Glissade/Glissade.lnk', desktop / 'Glissade.lnk']
     return {str(path): sha256(path) if path.exists() else None for path in paths}
 
 
@@ -211,7 +211,7 @@ def main():
                         help='Verify hashes/payload only; do not launch applications or installers')
     args = parser.parse_args()
     package_dir = args.package_dir.resolve()
-    identity = 'GlideTest.' + uuid.uuid4().hex
+    identity = 'GlissadeTest.' + uuid.uuid4().hex
     scratch = ROOT / 'target/package-test' / identity.rsplit('.', 1)[1]
     scratch.mkdir(parents=True)
     print(f'Package test evidence: {scratch}', flush=True)
@@ -232,7 +232,7 @@ def main():
     payload = scratch / archives[0].name.removesuffix('-portable.zip')
     manifest = json.loads((payload / 'package-manifest.json').read_text(encoding='utf-8-sig'))
     version = manifest['version']
-    assert archives[0].name == f'Glide-{version}-windows-x64-portable.zip'
+    assert archives[0].name == f'Glissade-{version}-windows-x64-portable.zip'
     listed = [item['path'] for item in manifest['files']]
     actual = {p.relative_to(payload).as_posix() for p in payload.rglob('*') if p.is_file()}
     assert len(listed) == len(set(listed)), 'Duplicate payload manifest entry'
@@ -244,7 +244,7 @@ def main():
         if path.is_file():
             found = build_folders_in(path.read_bytes(), (ROOT, Path.home()))
             assert not found, f'{path.name} names a folder of this computer: {found}'
-    assert sha256(payload / 'glide.exe') == sha256(ROOT / 'target/release/glide.exe')
+    assert sha256(payload / 'glissade.exe') == sha256(ROOT / 'target/release/glissade.exe')
     assert sha256(payload / 'mpv/libmpv-2.dll') == sha256(ROOT / '.tools/mpv/libmpv-2.dll')
     if args.static_only:
         result = 'PASS: static package hashes and payload identity only; no launch/install verification.\n'
@@ -252,8 +252,8 @@ def main():
         print(result.strip())
         return
     gui_test.make_media()
-    smoke_launch([str(payload / 'glide.exe')], scratch, 'portable-empty')
-    smoke_launch([str(payload / 'glide.exe'), str(FILM)], scratch, 'portable-film')
+    smoke_launch([str(payload / 'glissade.exe')], scratch, 'portable-empty')
+    smoke_launch([str(payload / 'glissade.exe'), str(FILM)], scratch, 'portable-film')
 
     settings = scratch / 'settings'
     settings.mkdir()
@@ -267,14 +267,14 @@ def main():
                     f'/DNumericVersion={version.split("-")[0]}', f'/DAppIdentity={identity}',
                     f'/DRegistryName={identity}', f'/DSettingsFolder={settings}',
                     str(ROOT / 'packaging/windows.iss')], check=True)
-    setup = installer_dir / f'Glide-{version}-windows-x64-setup.exe'
+    setup = installer_dir / f'Glissade-{version}-windows-x64-setup.exe'
     install_dir = scratch / 'installed'
     registry_key = rf'Software\Microsoft\Windows\CurrentVersion\Uninstall\{identity}_is1'
     assert not registry_exists(registry_key)
     common = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS', '/TASKS=']
     shortcuts_before = shortcut_state()
     handlers_before = default_handlers()
-    real_settings = Path(os.environ['LOCALAPPDATA']) / 'Glide/window.txt'
+    real_settings = Path(os.environ['LOCALAPPDATA']) / 'Glissade/window.txt'
     had_settings = real_settings.exists()
     keys_before = extension_keys()
     assert len(handlers_before) == 17, 'Update the installer when supported formats change'
@@ -287,7 +287,7 @@ def main():
             assert registry_exists(registry_key)
             verify_payload(install_dir, manifest)
             if iteration == 0:
-                smoke_launch([str(install_dir / 'glide.exe')], scratch, 'installed')
+                smoke_launch([str(install_dir / 'glissade.exe')], scratch, 'installed')
                 check_registration(identity, install_dir, scratch)
                 (install_dir / 'user-film.txt').write_text('must survive update and uninstall')
         assert (install_dir / 'user-film.txt').read_text() == 'must survive update and uninstall'
@@ -308,7 +308,7 @@ def main():
         assert shortcut_state() == shortcuts_before, 'Uninstall changed a real application shortcut'
         assert default_handlers() == handlers_before, 'Uninstall changed a default application'
     assert not leftovers, f'Uninstall left registration behind: {leftovers}'
-    assert not (install_dir / 'glide.exe').exists()
+    assert not (install_dir / 'glissade.exe').exists()
     assert not settings.exists(), 'Uninstall left the saved window placement behind'
     assert real_settings.exists() or not had_settings, 'The test removed the real window placement'
     assert (install_dir / 'user-film.txt').is_file()

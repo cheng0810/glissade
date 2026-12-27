@@ -27,7 +27,7 @@ component FilmRow inherits Rectangle {
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-// What Glide shows before there is a video.
+// What Glissade shows before there is a video.
 export component StartCard inherits DarkGlass {
     in property <string> notice;
     in property <[UnfinishedFilm]> films;

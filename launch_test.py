@@ -1,4 +1,4 @@
-"""Measure how long Glide takes to its first frame, alone and with a video, on an isolated desktop.
+"""Measure how long Glissade takes to its first frame, alone and with a video, on an isolated desktop.
 
     python launch_test.py [executable ...]
 
@@ -19,7 +19,7 @@ def launch(executable, video, name):
     folder = gui_test.OUTPUT / 'launch' / name
     result = folder / 'result.txt'
     result.unlink(missing_ok=True)
-    env = dict(os.environ, GLIDE_TEST_LAUNCH=str(result), GLIDE_DATA=str(folder / 'data'))
+    env = dict(os.environ, GLISSADE_TEST_LAUNCH=str(result), GLISSADE_DATA=str(folder / 'data'))
     background_run.run([executable, *video], cwd=gui_test.ROOT, env=env, timeout=20)
     times = tuple(map(float, result.read_text().split()))
     # Up to 0.2.0 the first picture was where the film began to play.
@@ -27,7 +27,7 @@ def launch(executable, video, name):
 
 
 def main():
-    executables = [Path(path).resolve() for path in sys.argv[1:]] or [gui_test.ROOT / 'target/self-test/release/glide.exe']
+    executables = [Path(path).resolve() for path in sys.argv[1:]] or [gui_test.ROOT / 'target/self-test/release/glissade.exe']
     gui_test.make_media()
     film = gui_test.MEDIA / 'fhd60.mkv'
     # Two films to go on with, so that the start screen has everything to show.

@@ -18,17 +18,17 @@ def main():
     shutil.rmtree(folder, ignore_errors=True)
     (folder / 'data').mkdir(parents=True)
     # Names of their own, so that no other film gets the keys.
-    films = [folder / f'glide media keys {number}.mkv' for number in (1, 2)]
+    films = [folder / f'glissade media keys {number}.mkv' for number in (1, 2)]
     for film in films:
         shutil.copy(gui_test.MEDIA / 'halves.mkv', film)
-    env = dict(os.environ, GLIDE_TEST_MEDIA='1', GLIDE_TEST_OUTPUT=str(folder), GLIDE_DATA=str(folder / 'data'))
-    glide = subprocess.Popen([gui_test.ROOT / 'target/self-test/release/glide.exe', films[0]], env=env)
+    env = dict(os.environ, GLISSADE_TEST_MEDIA='1', GLISSADE_TEST_OUTPUT=str(folder), GLISSADE_DATA=str(folder / 'data'))
+    glissade = subprocess.Popen([gui_test.ROOT / 'target/self-test/release/glissade.exe', films[0]], env=env)
     try:
         keys = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', gui_test.ROOT / 'media_keys_test.ps1'],
                               capture_output=True, text=True, errors='replace', timeout=40)
     finally:
-        glide.kill()
-        glide.wait()
+        glissade.kill()
+        glissade.wait()
     lines = [line.strip() for line in keys.stdout.splitlines() if line.strip()]
     if lines != EXPECTED:
         sys.exit(f'FAIL: {lines}\n{keys.stderr}')

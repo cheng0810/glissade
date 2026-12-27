@@ -77,7 +77,7 @@ mod tests {
 
     #[test]
     fn numbers_are_ordered_by_value() {
-        let folder = std::env::temp_dir().join(format!("glide-folder-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("glissade-folder-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         for name in ["第 10 話.mkv", "第 2 話.MP4", "第 2 話.srt", "第 1 話.mkv"] {
             std::fs::write(folder.join(name), "").unwrap();

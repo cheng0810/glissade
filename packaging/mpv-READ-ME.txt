@@ -7,4 +7,4 @@ Sources:  https://github.com/mpv-player/mpv (commit afd386480c)
           The build scripts above name the other libraries and their sources.
 
 mpv is Copyright (C) the mpv developers and MPlayer authors. This build is used under the GNU
-General Public License, version 3; see LICENSE.txt beside glide.exe.
+General Public License, version 3; see LICENSE.txt beside glissade.exe.
