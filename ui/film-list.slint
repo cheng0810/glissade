@@ -185,5 +185,5 @@ export component FilmList inherits DarkGlass {
 
     Rectangle { x: 22px; y: parent.height - 52px; width: parent.width - 44px; height: 1px; background: #ffffff1f; }
     WordButton { x: 12px; y: parent.height - 43px; text: @tr("加入影片…"); ink: Look.action; clicked => { root.add(); } }
-    if root.own: WordButton { x: parent.width - self.width - 12px; y: parent.height - 43px; text: @tr("改回資料夾"); ink: Look.faint; clicked => { root.use-folder(); } }
+    if root.own: WordButton { x: parent.width - self.width - 12px; y: parent.height - 43px; text: @tr("還原清單"); ink: Look.faint; clicked => { root.use-folder(); } }
 }

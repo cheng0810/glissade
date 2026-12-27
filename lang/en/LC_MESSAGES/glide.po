@@ -374,5 +374,5 @@ msgstr "Remove from the list"
 msgid "加入影片…"
 msgstr "Add videos…"
 
-msgid "改回資料夾"
-msgstr "Use the folder"
+msgid "還原清單"
+msgstr "Reset list"
