@@ -54,6 +54,17 @@ export component AppWindow inherits Window {
     in property <string> pictures-text;
     in property <string> version;
     property <bool> hurrying;
+    out property <bool> volume-open: sound.open;
+    // What an action did: 1 back, 2 forward, 3 volume, 4 play, 5 pause, 6 a text, 7 faster.
+    property <int> hint-kind;
+    property <int> hint-seconds;
+    property <string> hint-word;
+    // Counts down while the hint shows.
+    property <int> hint-ticks;
+    out property <bool> hint-shown: root.hint-ticks > 0 || root.hurrying;
+    out property <string> hint-text: root.hint-kind == 1 ? @tr("−{} 秒", root.hint-seconds) : root.hint-kind == 2 ? @tr("+{} 秒", root.hint-seconds)
+        : root.hint-kind == 3 ? (root.muted ? @tr("靜音") : round(root.volume) + "%") : root.hint-kind == 7 ? root.settings.hold + "×" : root.hint-word;
+    Timer { interval: 100ms; running: root.hint-ticks > 0; triggered => { root.hint-ticks -= 1; } }
     property <int> loudest: root.settings.boost ? 150 : 100;
     in property <bool> has-previous;
     in property <bool> has-next;
@@ -141,21 +152,30 @@ export component AppWindow inherits Window {
     }
     function show-menu(kind: int) { root.settings-open = false; root.menu = kind; root.wake(); }
     public function stop-hurry() { if (root.hurrying) { root.hurrying = false; root.hurry(false); } }
+    function show-hint(kind: int, word: string) {
+        // Presses in a row add up.
+        root.hint-seconds = (kind == root.hint-kind && root.hint-ticks > 0 ? root.hint-seconds : 0) + root.settings.skip;
+        root.hint-kind = kind; root.hint-word = word; root.hint-ticks = 9;
+    }
+    function play-or-pause() {
+        root.show-hint(root.playing && !root.ended ? 5 : 4, "");
+        root.toggle-play();
+    }
     // The order is the one in `src/keys.rs`.
     function run-action(action: int) {
         if (action == 10) { root.toggle-fullscreen(); }
         if (action == 12) { root.toggle-pinned(); }
         if (!root.loaded) { return; }
-        if (action == 0) { root.toggle-play(); }
-        if (action == 1) { root.seek-by(-root.settings.skip); }
-        if (action == 2) { root.seek-by(root.settings.skip); }
-        if (action == 3) { root.set-level(root.volume + 5); }
-        if (action == 4) { root.set-level(root.volume - 5); }
-        if (action == 5) { root.step-file(-1); }
-        if (action == 6) { root.step-file(1); }
-        if (action == 7) { root.step-frame(false); }
-        if (action == 8) { root.step-frame(true); }
-        if (action == 9) { root.toggle-mute(); }
+        if (action == 0) { root.play-or-pause(); }
+        if (action == 1) { root.show-hint(1, ""); root.seek-by(-root.settings.skip); }
+        if (action == 2) { root.show-hint(2, ""); root.seek-by(root.settings.skip); }
+        if (action == 3) { root.show-hint(3, ""); root.set-level(root.volume + 5); }
+        if (action == 4) { root.show-hint(3, ""); root.set-level(root.volume - 5); }
+        if (action == 5) { root.show-hint(6, root.has-previous ? @tr("上一部") : @tr("沒有上一部了")); root.step-file(-1); }
+        if (action == 6) { root.show-hint(6, root.has-next ? @tr("下一部") : @tr("沒有下一部了")); root.step-file(1); }
+        if (action == 7) { root.show-hint(6, @tr("上一格")); root.step-frame(false); }
+        if (action == 8) { root.show-hint(6, @tr("下一格")); root.step-frame(true); }
+        if (action == 9) { root.show-hint(3, ""); root.toggle-mute(); }
         if (action == 11) { root.take-picture(); }
     }
 
@@ -184,7 +204,7 @@ export component AppWindow inherits Window {
             if (self.action == 2 && root.settings.hold > 0 && root.loaded) {
                 // A short press goes forward when it ends, a long one plays faster meanwhile.
                 self.forward-down = true;
-                if (event.repeat && !root.hurrying) { root.hurrying = true; root.hurry(true); }
+                if (event.repeat && !root.hurrying) { root.hint-kind = 7; root.hurrying = true; root.hurry(true); }
                 return accept;
             }
             // Only what goes on step by step repeats while its key is held.
@@ -205,7 +225,7 @@ export component AppWindow inherits Window {
     TouchArea {
         mouse-cursor: root.visible-controls ? default : none;
         clicked => {
-            if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.loaded) { root.toggle-play(); }
+            if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.loaded) { root.play-or-pause(); }
         }
         double-clicked => { root.toggle-fullscreen(); }
         pointer-event(event) => {
@@ -306,7 +326,7 @@ export component AppWindow inherits Window {
     }
 
     panel := DarkGlass {
-        width: root.docked ? root.width : min(960px, root.width - 48px);
+        width: root.docked ? root.width : min(1040px, root.width - 48px);
         height: root.docked ? 76px : 104px;
         x: (root.width - self.width) / 2;
         y: root.height - self.height - (root.docked ? 0px : 28px);
@@ -327,13 +347,18 @@ export component AppWindow inherits Window {
         Rectangle {
             y: root.docked ? 28px : 42px; height: root.docked ? 44px : 52px;
             // Docked, playing comes first and the volume follows. Floating, playing is in the middle.
-            HorizontalLayout {
-                x: root.docked ? transport.x + transport.width + 8px : 10px; width: self.preferred-width; spacing: 4px;
-                VerticalLayout { alignment: center; GlassButton { label: @tr("靜音"); glyph: root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}"; clicked => { root.toggle-mute(); } } }
-                Bar { width: 88px; label: @tr("音量"); fill: #eef3fb; value: root.muted ? 0 : root.volume / root.loudest; moved(part) => { root.set-level(part * root.loudest); } }
-                // Wide enough for every value, so that the time beside it stays in place.
-                Text { width: 50px; text: root.muted ? @tr("靜音") : round(root.volume) + "%"; color: root.muted ? #aeb9cc : #eef3fb; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
-                Text { text: "    " + root.position-text + " / " + root.duration-text; color: #eef3fb; font-size: 13px; vertical-alignment: center; }
+            // The volume is one button until the pointer reaches it.
+            sound := TouchArea {
+                property <bool> open: self.has-hover || level.pressed;
+                x: root.docked ? transport.x + transport.width + 4px : 10px;
+                width: self.open ? 194px : 44px;
+                animate width { duration: 140ms; easing: ease-out; }
+                Rectangle {
+                    clip: true;
+                    GlassButton { x: 0; label: @tr("靜音"); glyph: root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}"; clicked => { root.toggle-mute(); } }
+                    level := Bar { x: 52px; width: 88px; visible: sound.width > 60px; label: @tr("音量"); fill: #eef3fb; value: root.muted ? 0 : root.volume / root.loudest; moved(part) => { root.set-level(part * root.loudest); } }
+                    Text { x: 144px; width: 46px; text: root.muted ? @tr("靜音") : round(root.volume) + "%"; color: root.muted ? #aeb9cc : #eef3fb; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
+                }
             }
             transport := Rectangle {
                 x: root.docked ? 10px : (parent.width - self.width) / 2; width: root.docked ? 236px : 252px;
@@ -349,6 +374,7 @@ export component AppWindow inherits Window {
             }
             HorizontalLayout {
                 x: parent.width - self.width - 10px; width: self.preferred-width; spacing: 2px;
+                Text { text: root.position-text + " / " + root.duration-text + "  "; color: #eef3fb; font-size: 13px; vertical-alignment: center; }
                 VerticalLayout { alignment: center; GlassButton { label: @tr("播放速度"); text: root.speed + "×"; selected: root.menu == 3; clicked => { root.show-menu(root.menu == 3 ? 0 : 3); } } }
                 VerticalLayout { alignment: center; GlassButton { label: @tr("字幕"); glyph: "\u{e7f0}"; selected: root.menu == 1; clicked => { root.show-menu(root.menu == 1 ? 0 : 1); } } }
                 VerticalLayout { alignment: center; GlassButton { label: @tr("音軌"); glyph: "\u{e8d6}"; selected: root.menu == 2; clicked => { root.show-menu(root.menu == 2 ? 0 : 2); } } }
@@ -378,6 +404,24 @@ export component AppWindow inherits Window {
         y: panel.y - self.height - 6px;
         width: hint.preferred-width + 20px; height: 28px; border-radius: 9px; background: #0b1220e6;
         hint := Text { text: root.label-at(timeline.aim); color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+    }
+
+    // Back is on the left and forward on the right, as the arrows on the keys.
+    deed := Rectangle {
+        property <float> strength: root.hint-shown && root.loaded ? 1 : 0;
+        animate strength { duration: 120ms; }
+        visible: self.strength > 0; opacity: self.strength;
+        x: (root.width - self.width) * (root.hint-kind == 1 ? 0.2 : root.hint-kind == 2 || root.hint-kind == 7 ? 0.8 : 0.5);
+        y: root.video-top + (root.height - root.video-top - root.video-bottom - self.height) / 2;
+        width: said.preferred-width; height: 60px; border-radius: 30px; background: #141c2bd9; border-width: 1px; border-color: #ffffff2e;
+        said := HorizontalLayout {
+            padding-left: 24px; padding-right: 24px; spacing: 12px;
+            if root.hint-kind != 6: Text {
+                text: root.hint-kind == 1 ? "\u{eb9e}" : root.hint-kind == 2 || root.hint-kind == 7 ? "\u{eb9d}" : root.hint-kind == 4 ? "\u{e768}" : root.hint-kind == 5 ? "\u{e769}" : root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}";
+                font-family: "Segoe MDL2 Assets"; font-size: 22px; color: white; vertical-alignment: center;
+            }
+            if root.hint-text != "": Text { text: root.hint-text; font-size: 20px; color: white; vertical-alignment: center; }
+        }
     }
 
     // On the right, so that the subtitles stay in view while their look is chosen.

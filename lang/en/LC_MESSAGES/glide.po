@@ -304,3 +304,21 @@ msgstr "Maximize"
 
 msgid "關閉"
 msgstr "Close"
+
+msgid "−{} 秒"
+msgstr "−{} s"
+
+msgid "+{} 秒"
+msgstr "+{} s"
+
+msgid "沒有上一部了"
+msgstr "No previous video"
+
+msgid "沒有下一部了"
+msgstr "No next video"
+
+msgid "上一格"
+msgstr "Previous frame"
+
+msgid "下一格"
+msgstr "Next frame"

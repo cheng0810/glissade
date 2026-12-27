@@ -363,7 +363,37 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             100 => |t| t.note("preview-left", !t.ui.get_previewed());
             // In a window the controls stay, and so do the subtitles.
             0 => |t| rest(&t.ui);
-            600 => |t| { t.state("docked"); t.picture("docked"); };
+            600 => |t| {
+                t.state("docked");
+                t.picture("docked");
+                t.note("volume.closed", !t.ui.get_volume_open());
+                // The volume button, after the ones for playing.
+                let position = LogicalPosition::new(272., t.ui.get_panel_y() + 50.);
+                t.ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+            };
+            300 => |t| {
+                t.note("volume.hovered", t.ui.get_volume_open());
+                t.picture("volume");
+                // Out along the slider, which must stay open.
+                let position = LogicalPosition::new(350., t.ui.get_panel_y() + 50.);
+                t.ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+            };
+            200 => |t| {
+                t.note("volume.on-slider", t.ui.get_volume_open());
+                t.ui.window().dispatch_event(WindowEvent::PointerExited);
+            };
+            200 => |t| { t.note("volume.left", !t.ui.get_volume_open()); t.key("\u{f701}"); };
+            200 => |t| {
+                t.note("hint.volume", t.ui.get_hint_text());
+                t.picture("hint-volume");
+                t.key("\u{f700}");
+                t.key("\u{f703}");
+                t.key("\u{f703}");
+            };
+            200 => |t| { t.note("hint.forward", t.ui.get_hint_text()); t.picture("hint-forward"); t.key("\u{f702}"); };
+            200 => |t| { t.note("hint.back", t.ui.get_hint_text()); t.picture("hint-back"); t.key("\u{f72d}"); };
+            200 => |t| { t.note("hint.next", t.ui.get_hint_text()); t.picture("hint-next"); };
+            1200 => |t| t.note("hint.left", !t.ui.get_hint_shown());
             // The play button, first in the bar.
             0 => |t| t.click(32., t.ui.get_panel_y() + 50.);
             300 => |t| { t.state("docked-paused"); t.key(" "); };
@@ -382,7 +412,15 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             100 => |t| t.player.wake();
             // Part of the way up shows that the move is animated.
             90 => |t| t.state("moving");
-            600 => |t| { t.state("shown"); t.picture("shown"); };
+            600 => |t| {
+                t.state("shown");
+                t.picture("shown");
+                // The times of a long film need the most room.
+                t.ui.set_position_text("1:36:05".into());
+                t.ui.set_duration_text("2:01:33".into());
+                t.picture("long");
+                t.ui.set_duration_text("1:00".into());
+            };
             // Nothing happens for longer than the controls stay.
             900 => |t| t.state("idle");
             // The same, with the pointer on the controls.

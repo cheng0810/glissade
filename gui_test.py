@@ -160,6 +160,10 @@ def main():
         number = lambda key: float(report[key])
         expect = lambda condition, message: check(condition, f'{name}: {message}', failures)
         expect(report['docked.shown'] == 'true' and number('docked.sub-pos') == 100, 'controls stay in a window, and subtitles stay down')
+        volume = [key for key in report if key.startswith('volume.') and report[key] != 'true']
+        expect(not volume, f'the volume unfolds under the pointer {volume}')
+        hints = [''.join(filter(str.isdigit, report[f'hint.{key}'])) for key in ('volume', 'forward', 'back')]
+        expect(hints == ['95', '20', '10'] and report['hint.left'] == 'true', f'keys say what they did, and add up {hints}')
         expect(report['docked-paused.playing'] == 'false', 'the docked play button pauses')
         expect(report['hidden.shown'] == 'false' and number('hidden.sub-pos') == 100, 'subtitles are down without controls')
         expect(report['shown.shown'] == 'true' and number('shown.sub-pos') < 95, 'subtitles are up with controls')

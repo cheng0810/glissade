@@ -15,6 +15,7 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - The previous and next video of the folder, which follows by itself at the end
 - A settings panel for playing, picture, sound, subtitles, keys and the app itself, in Chinese and English
 - One window for all videos, which opens where it was left
+- A short hint for what a key did, such as the seconds skipped
 - A right-click menu, screenshots, and keeping the window on top
 - Controls in a bar below the video in a window, which never covers it
 - In full screen, floating controls that leave after 1.2 idle seconds, and **subtitles that move up** while they are shown
