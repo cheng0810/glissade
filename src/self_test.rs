@@ -1161,6 +1161,12 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             300 => |t| t.note("subtitles-off", !t.ui.get_subtitled());
         };
     }
+    if std::env::var_os("GLIDE_TEST_PREVIEW").is_some() {
+        // Up to where the pointer leaves the timeline.
+        steps.truncate(3);
+        wait_until_loaded(test, steps);
+        return;
+    }
     steps.extend(steps! {
         0 => |t| {
             t.player.wake();

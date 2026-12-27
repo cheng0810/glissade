@@ -12,6 +12,8 @@ import background_run
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / 'test-output'
 MEDIA = OUTPUT / 'media'
+# Windows open at once, because the computer is in use meanwhile.
+AT_ONCE = max(1, min(3, (os.cpu_count() or 4) // 4))
 # As in ui/main.slint.
 HEIGHT, TITLE, BAR = 756, 32, 76
 
@@ -201,7 +203,7 @@ def check(condition, message, failures):
         failures.append(message)
 
 
-def check_view(view, failures):
+def check_view(view, again, failures):
     spot = lambda name, x: pixel(OUTPUT / f'view/{name}.ppm', x, .55)
     red = lambda color: color[0] > 200 and color[1] < 50
     check(view['beside.view'] == '5 true 4', f"the picture has a list in the menu {view['beside.view']}", failures)
@@ -215,7 +217,6 @@ def check_view(view, failures):
           f"proportions and size change {view['adjusted']}", failures)
     kept = (OUTPUT / 'view/data/films.txt').read_text(encoding='utf-8').strip()
     check(kept.endswith('\t0 1 1.0 1'), f'the film keeps it {kept[-30:]}', failures)
-    again = play('view-again', MEDIA / 'halves.mkv', resume='view')
     check(again['video-rotate'] == '90' and float(again['panscan']) == 1, 'and is shown so the next time', failures)
 
 
@@ -242,10 +243,40 @@ def check_mini(mini, failures):
 def main():
     make_media()
     failures = []
-    with ThreadPoolExecutor(3) as pool:
-        halves = pool.submit(play, 'halves', MEDIA / 'halves.mkv')
-        runs = {name: pool.submit(play, name, MEDIA / name / 'film.mkv') for name in ('srt', 'ass')}
-        reports = {name: run.result() for name, run in runs.items()}
+    # Of three films, the latest is gone. The second was written before lengths were kept.
+    films = '30.0\t0.0\tC:\\gone.mkv\t60.0\n' + ''.join(
+        f'{at}\t0.0\t{MEDIA / place}{length}\n' for at, place, length in ((20.0, 'srt/film.mkv', '\t60.0'), (15.0, 'halves.mkv', '')))
+    # As Glide writes them, whichever Python this is.
+    films = films.replace('/', '\\')
+    slow = MEDIA / 'slow.mkv'
+
+    def and_again(name, film, **how):
+        """The second run finds what the first has kept."""
+        return play(name, film, **how), play(f'{name}-again', film, resume=name)
+
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        # The longest first, so that none is left over at the end.
+        srt = pool.submit(and_again, 'srt', MEDIA / 'srt/film.mkv')
+        ass = pool.submit(play, 'ass', MEDIA / 'ass/film.mkv')
+        keyboard = pool.submit(play, 'keyboard', MEDIA / 'srt/film.mkv', mode='KEYBOARD')
+        mini = pool.submit(play, 'mini', MEDIA / 'halves.mkv', mode='MINI', window='60 50 1100 700 0\n')
+        view = pool.submit(and_again, 'view', MEDIA / 'halves.mkv', mode='VIEW')
+        chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
+        start = pool.submit(play, 'start', None, mode='START', films=films)
+        formats = pool.submit(play, 'formats', MEDIA / 'formats' / FORMATS[0][0], mode='FORMATS')
+        single = pool.submit(hand_over)
+        dialog = pool.submit(play, 'dialog', MEDIA / 'plain.mkv', mode='DIALOG')
+        series = pool.submit(play, 'series', MEDIA / 'series/ep 1.mkv', mode='SERIES', window='60 50 1100 700 1\n')
+        parts = pool.submit(play, 'chapters', MEDIA / 'parts.mkv', mode='CHAPTERS')
+        halves = pool.submit(play, 'halves', MEDIA / 'halves.mkv', mode='PREVIEW')
+        names = pool.submit(play, 'names', MEDIA / f'long/{LONG}.mkv', mode='NAMES')
+        wheel = pool.submit(play, 'wheel', MEDIA / 'halves.mkv', mode='WHEEL')
+        phone = pool.submit(play, 'phone', MEDIA / 'phone.mp4', mode='PHONE')
+        lone, choice, inside = (pool.submit(play, name, MEDIA / name / 'film.mkv', mode='LONE') for name in ('lone', 'choice', 'inside'))
+        stills = [pool.submit(first_picture, *given) for given in (
+            ('slow', slow), ('hdr', MEDIA / 'hdr.mkv'), ('resumed', slow, f'10.0\t0.0\t{slow}\t20.0\n'.replace('/', '\\')))]
+    first, again = srt.result()
+    reports = {'srt': first, 'ass': ass.result()}
     report = halves.result()
     picture = OUTPUT / 'halves/preview.ppm'
     point = lambda report, key: tuple(map(float, report[key].split(',')))
@@ -312,30 +343,6 @@ def main():
         shots = list((folder / 'data/pictures').glob('film *.png'))
         size = len(shots) == 1 and shots[0].read_bytes()[16:24]
         expect(size == (1280).to_bytes(4, 'big') + (720).to_bytes(4, 'big'), f'a screenshot has the size of the video {[s.name for s in shots]}')
-    # Of three films, the latest is gone. The second was written before lengths were kept.
-    films = '30.0\t0.0\tC:\\gone.mkv\t60.0\n' + ''.join(
-        f'{at}\t0.0\t{MEDIA / place}{length}\n' for at, place, length in ((20.0, 'srt/film.mkv', '\t60.0'), (15.0, 'halves.mkv', '')))
-    # As Glide writes them, whichever Python this is.
-    films = films.replace('/', '\\')
-    with ThreadPoolExecutor(3) as pool:
-        parts = pool.submit(play, 'chapters', MEDIA / 'parts.mkv', mode='CHAPTERS')
-        dialog = pool.submit(play, 'dialog', MEDIA / 'plain.mkv', mode='DIALOG')
-        start = pool.submit(play, 'start', None, mode='START', films=films)
-        series = pool.submit(play, 'series', MEDIA / 'series/ep 1.mkv', mode='SERIES', window='60 50 1100 700 1\n')
-        slow = MEDIA / 'slow.mkv'
-        stills = [pool.submit(first_picture, *given) for given in (
-            ('slow', slow), ('hdr', MEDIA / 'hdr.mkv'), ('resumed', slow, f'10.0\t0.0\t{slow}\t20.0\n'.replace('/', '\\')))]
-        chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
-        single = pool.submit(hand_over)
-        formats = pool.submit(play, 'formats', MEDIA / 'formats' / FORMATS[0][0], mode='FORMATS')
-        lone, choice, inside = (pool.submit(play, name, MEDIA / name / 'film.mkv', mode='LONE') for name in ('lone', 'choice', 'inside'))
-        names = pool.submit(play, 'names', MEDIA / f'long/{LONG}.mkv', mode='NAMES')
-        keyboard = pool.submit(play, 'keyboard', MEDIA / 'srt/film.mkv', mode='KEYBOARD')
-        wheel = pool.submit(play, 'wheel', MEDIA / 'halves.mkv', mode='WHEEL')
-        view = pool.submit(play, 'view', MEDIA / 'halves.mkv', mode='VIEW')
-        phone = pool.submit(play, 'phone', MEDIA / 'phone.mp4', mode='PHONE')
-        mini = pool.submit(play, 'mini', MEDIA / 'halves.mkv', mode='MINI', window='60 50 1100 700 0\n')
-        again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
     (still, film), *others = [still.result() for still in stills]
     same = still and still[0] == film[0]
     apart = sum(abs(a - b) for a, b in zip(still[2][::7], film[2][::7])) / len(film[2][::7]) if same else 255
@@ -383,7 +390,7 @@ def main():
     check(all(keyboard[key].startswith('true') for key in ('list', 'returned', 'kept', 'settings.ring', 'gear')) and keyboard['subtitles'] == '1 true', 'the ring goes into lists and back, and stays after a choice', failures)
     check((keyboard['settings'], keyboard['resume.before'], keyboard['resume.after']) == ('true', 'true', 'false'), 'so can the settings', failures)
     check((keyboard['fullscreen'], keyboard['rested'], keyboard['woken']) == ('true', 'true', 'true') and keyboard['again'].startswith('true 22 '), 'Tab brings the controls back in full screen', failures)
-    check_view(view.result(), failures)
+    check_view(*view.result(), failures)
     check_mini(mini.result(), failures)
     phone = phone.result()['preview'].split()
     ends = [str(color[0] > color[1]).lower() for color in (pixel(OUTPUT / 'phone/film.ppm', .5, y) for y in (.08, .85))]
@@ -412,6 +419,7 @@ def main():
     check(33 < number('resumed.position') < 50, f"a film continues where it stopped {again['resumed.position']}", failures)
     check((number('sub-delay'), number('volume')) == (.2, 60) and abs(number('sub-scale') - 1.1) < .001, 'subtitles and volume are remembered', failures)
     check(number('restarted.position') < 2, 'and starts over when asked', failures)
+    # Alone, because these measure the graphics card.
     for name in ('fhd60', 'uhd60'):
         report = play(name, MEDIA / f'{name}.mkv', speed_only=True)
         drops = int(report['drops-after']) - int(report['drops-before'])
