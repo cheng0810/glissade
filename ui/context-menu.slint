@@ -58,13 +58,17 @@ export component ContextMenu inherits DarkGlass {
     in property <bool> fullscreen;
     in property <string> speed;
     in property <[KeyRow]> keys;
+    // The words for a newer version, or none.
+    in property <string> update;
+    in property <string> update-hint;
+    callback go-on-with-update;
     callback open-video;
     callback toggle-play;
     // 1 subtitles, 2 sound, 3 speed, 4 chapters, 0 none: the list beside the menu.
     in property <int> menu;
     callback open-menu(int);
     // Where the row of that list is.
-    out property <length> row-y: 99px + 38px * ((root.chapters && root.menu != 4 ? 1 : 0) + (root.menu == 1 ? 1 : root.menu == 2 ? 2 : 0));
+    out property <length> row-y: 99px + (root.update != "" ? 51px : 0px) + 38px * ((root.chapters && root.menu != 4 ? 1 : 0) + (root.menu == 1 ? 1 : root.menu == 2 ? 2 : 0));
     // The row below the pointer opens its list after a moment, so that the way to an open list
     // may cross other rows.
     property <int> aim: -1;
@@ -90,6 +94,8 @@ export component ContextMenu inherits DarkGlass {
     TouchArea { }
     rows := VerticalLayout {
         padding: 10px;
+        if root.update != "": Row { glyph: "\u{e896}"; label: root.update; hint: root.update-hint; clicked => { root.go-on-with-update(); } hovered(over) => { root.hover(10, 0, over); } }
+        if root.update != "": Line { }
         top := Row { folder: true; label: @tr("開啟檔案…"); hint: "Ctrl+O"; clicked => { root.open-video(); } hovered(over) => { root.hover(0, 0, over); } }
         Line { }
         if root.loaded: Row { glyph: root.playing ? "\u{e769}" : "\u{e768}"; label: root.playing ? @tr("暫停") : @tr("播放"); hint: root.keys[0].key; clicked => { root.toggle-play(); } hovered(over) => { root.hover(1, 0, over); } }

@@ -13,6 +13,13 @@
 #ifndef SettingsFolder
   #define SettingsFolder "{localappdata}\Glide"
 #endif
+; Tests pack faster.
+#ifndef GroupName
+  #define GroupName "Glide"
+#endif
+#ifndef Packing
+  #define Packing "lzma2"
+#endif
 #define ProgId RegistryName + ".Video"
 ; Not .ts and .mts: most files with those names are TypeScript, and Windows might offer Glide for them.
 #dim Extensions[17] {"mkv", "mp4", "m4v", "webm", "mov", "avi", "wmv", "flv", "m2ts", "mpg", "mpeg", "asf", "rmvb", "rm", "3gp", "ogv", "vob"}
@@ -26,7 +33,7 @@ VersionInfoVersion={#NumericVersion}
 AppPublisher=Glide contributors
 AppPublisherURL=https://github.com/cheng0810/glide
 DefaultDirName={localappdata}\Programs\Glide
-DefaultGroupName=Glide
+DefaultGroupName={#GroupName}
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
 PrivilegesRequired=lowest
@@ -37,7 +44,7 @@ OutputDir={#OutputDir}
 OutputBaseFilename=Glide-{#AppVersion}-windows-x64-setup
 SetupIconFile=..\assets\icons\app.ico
 UninstallDisplayIcon={app}\glide.exe
-Compression=lzma2
+Compression={#Packing}
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
@@ -48,6 +55,10 @@ ChangesAssociations=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "chinesetraditional"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"
 
+[CustomMessages]
+english.GlideIsOpen=Glide is open. Close it, then try again.
+chinesetraditional.GlideIsOpen=Glide 還開著，請先關閉再試一次。
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
@@ -55,6 +66,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Type: files; Name: "{#SettingsFolder}\window.txt"
 Type: files; Name: "{#SettingsFolder}\films.txt"
 Type: files; Name: "{#SettingsFolder}\settings.txt"
+Type: filesandordirs; Name: "{#SettingsFolder}\update"
 Type: dirifempty; Name: "{#SettingsFolder}"
 
 [Files]
@@ -85,3 +97,42 @@ Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueN
 
 [Run]
 Filename: "{app}\glide.exe"; Description: "{cm:LaunchProgram,Glide}"; Flags: nowait postinstall skipifsilent unchecked
+; After an update that Glide started with its own button.
+Filename: "{app}\glide.exe"; Flags: nowait; Check: OpenAgain(False)
+Filename: "{app}\glide.exe"; Parameters: """{param:film}"""; Flags: nowait; Check: OpenAgain(True)
+
+[Code]
+function OpenAgain(WithFilm: Boolean): Boolean;
+begin
+  Result := (ExpandConstant('{param:again|0}') = '1') and ((ExpandConstant('{param:film|}') <> '') = WithFilm);
+end;
+
+{ A program that runs cannot be written to. }
+function IsOpen(Name: String): Boolean;
+var
+  Stream: TFileStream;
+begin
+  Result := False;
+  if FileExists(Name) then
+    try
+      Stream := TFileStream.Create(Name, fmOpenReadWrite or fmShareExclusive);
+      Stream.Free;
+    except
+      Result := True;
+    end;
+end;
+
+{ Glide is still closing when it starts its own update. Otherwise nothing is changed. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Tries: Integer;
+begin
+  Tries := 0;
+  while IsOpen(ExpandConstant('{app}\glide.exe')) and (Tries < 50) do
+  begin
+    Sleep(200);
+    Tries := Tries + 1;
+  end;
+  if IsOpen(ExpandConstant('{app}\glide.exe')) then
+    Result := ExpandConstant('{cm:GlideIsOpen}');
+end;

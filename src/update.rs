@@ -1,0 +1,416 @@
+//! Newer versions: looking for one, downloading it when asked, and installing it on the way out.
+use crate::{
+    AppWindow, Player,
+    lang::{say, tr},
+    memory, web, with_player,
+};
+use std::{
+    cell::{Cell, RefCell},
+    ffi::c_void,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+const RELEASES: &str = "https://github.com/cheng0810/glide/releases";
+/// Long after the film began, which matters more.
+const DELAY: Duration = Duration::from_secs(if cfg!(feature = "self-test") { 1 } else { 10 });
+const DAY: u64 = 24 * 60 * 60;
+const LONGEST_SETUP: usize = 400 * 1024 * 1024;
+const LONGEST_LIST: usize = 64 * 1024;
+
+type Version = [u32; 3];
+
+/// In the order of `update-state` in `ui/main.slint`.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum State {
+    #[default]
+    Nothing,
+    Found,
+    Downloading,
+    Ready,
+}
+
+#[derive(Default)]
+pub struct Updates {
+    version: RefCell<String>,
+    state: Cell<State>,
+    stop: RefCell<Arc<AtomicBool>>,
+    /// Open again after installing.
+    again: Cell<bool>,
+}
+
+#[link(name = "shell32")]
+unsafe extern "system" {
+    fn ShellExecuteW(
+        window: *mut c_void,
+        verb: *const u16,
+        file: *const u16,
+        arguments: *const u16,
+        folder: *const u16,
+        show: i32,
+    ) -> *mut c_void;
+}
+
+/// Three plain numbers, and nothing else. The text becomes part of a path.
+fn version(text: &str) -> Option<Version> {
+    let mut numbers = text.split('.').map(|part| {
+        let plain = !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+        plain.then(|| part.parse().ok()).flatten()
+    });
+    let found = [numbers.next()??, numbers.next()??, numbers.next()??];
+    numbers.next().is_none().then_some(found)
+}
+
+fn is_newer(text: &str) -> bool {
+    version(text) > version(env!("CARGO_PKG_VERSION"))
+}
+
+/// `None` in tests that bring no server of their own.
+fn source() -> Option<String> {
+    if cfg!(feature = "self-test") {
+        return std::env::var("GLIDE_TEST_RELEASES").ok();
+    }
+    Some(RELEASES.into())
+}
+
+/// The version of the latest release, from where its page is.
+fn latest(source: &str) -> Option<String> {
+    let page = web::redirect(&format!("{source}/latest"))?;
+    let (_, tag) = page.rsplit_once("/tag/v")?;
+    version(tag).map(|_| tag.to_owned())
+}
+
+fn setup_name(version: &str) -> String {
+    format!("Glide-{version}-windows-x64-setup.exe")
+}
+
+/// The hash of the file in the list that comes with a release.
+fn listed<'a>(list: &'a str, name: &str) -> Option<&'a str> {
+    list.lines()
+        .filter_map(|line| line.trim_end().split_once("  "))
+        .find_map(|(hash, file)| (file == name).then_some(hash))
+}
+
+fn folder() -> Option<PathBuf> {
+    Some(memory::folder()?.join("update"))
+}
+
+/// Downloads the installer, and keeps it only when its hash is the one in the list.
+fn fetch(source: &str, version: &str, step: impl FnMut(f32) -> bool) -> Option<()> {
+    let from = format!("{source}/download/v{version}");
+    let list = web::download(&format!("{from}/SHA256SUMS.txt"), LONGEST_LIST, |_| true)?;
+    let name = setup_name(version);
+    let wanted = listed(std::str::from_utf8(&list).ok()?, &name)?;
+    let setup = web::download(&format!("{from}/{name}"), LONGEST_SETUP, step)?;
+    if web::sha256(&setup)? != wanted {
+        return None;
+    }
+    let folder = folder()?;
+    std::fs::create_dir_all(&folder).ok()?;
+    let part = folder.join("setup.part");
+    std::fs::write(&part, setup).ok()?;
+    std::fs::rename(part, folder.join(name)).ok()
+}
+
+/// Whether the installer put Glide here. The portable edition is replaced by hand.
+fn is_installed() -> bool {
+    std::env::current_exe().is_ok_and(|glide| glide.with_file_name("unins000.exe").exists())
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs())
+}
+
+/// When Glide last looked, and the version it saw.
+fn read_seen(text: &str) -> Option<(u64, &str)> {
+    let (time, version) = text.trim_end().split_once('\t')?;
+    Some((time.parse().ok()?, version))
+}
+
+fn write_seen(version: &str) {
+    if let Some(folder) = folder()
+        && std::fs::create_dir_all(&folder).is_ok()
+    {
+        let _ = std::fs::write(folder.join("seen.txt"), format!("{}\t{version}\n", now()));
+    }
+}
+
+/// Removes installers of all versions but this one.
+fn clean(folder: &Path, version: Option<&str>) {
+    let wanted = version.map(setup_name);
+    for file in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = file.file_name();
+        let name = name.to_string_lossy();
+        if (name.ends_with("-setup.exe") || name == "setup.part")
+            && Some(&*name) != wanted.as_deref()
+        {
+            let _ = std::fs::remove_file(file.path());
+        }
+    }
+}
+
+/// Runs after the window has closed.
+fn install(setup: &Path, again: Option<&str>) {
+    use std::os::windows::process::CommandExt;
+    let mut command = std::process::Command::new(setup);
+    command.args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"]);
+    if let Some(film) = again {
+        command.arg("/AGAIN=1");
+        if !film.is_empty() {
+            // A path on Windows has no quotes. This is the form that Inno Setup reads.
+            command.raw_arg(format!("\"/FILM={film}\""));
+        }
+    }
+    let _ = command.spawn();
+}
+
+impl Player {
+    fn show_update(&self, state: State) {
+        self.updates.state.set(state);
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_update_version(self.updates.version.borrow().as_str().into());
+            ui.set_update_part(0.);
+            ui.set_update_state(state as i32);
+        }
+    }
+
+    fn announce_update(&self, text: &str, action: &str) {
+        if let Some(ui) = self.ui.upgrade() {
+            ui.invoke_announce_update(text.into(), action.into());
+        }
+    }
+
+    /// Looks once a day. What was found or downloaded earlier is offered at once, without words.
+    pub fn look_for_update(&self) {
+        let Some(folder) = folder() else { return };
+        let seen = std::fs::read_to_string(folder.join("seen.txt")).unwrap_or_default();
+        let seen = read_seen(&seen);
+        let wanted = seen.map(|seen| seen.1).filter(|version| is_newer(version));
+        if self.updates.state.get() == State::Nothing {
+            clean(&folder, wanted);
+        }
+        if !self.memory.borrow().settings.updates || self.updates.state.get() != State::Nothing {
+            return;
+        }
+        if let Some((time, version)) = seen {
+            if is_newer(version) {
+                self.updates.version.replace(version.to_owned());
+                let downloaded = is_installed() && folder.join(setup_name(version)).exists();
+                self.show_update(if downloaded {
+                    State::Ready
+                } else {
+                    State::Found
+                });
+            }
+            if (time..time + DAY).contains(&now()) {
+                return;
+            }
+        }
+        let Some(source) = source() else { return };
+        std::thread::spawn(move || {
+            // Without a network the next launch tries again.
+            let Some(version) = latest(&source) else {
+                return;
+            };
+            write_seen(&version);
+            let _ = slint::invoke_from_event_loop(move || {
+                with_player(|player| player.found_update(version));
+            });
+        });
+    }
+
+    fn found_update(&self, version: String) {
+        let same = *self.updates.version.borrow() == version;
+        let state = self.updates.state.get();
+        if !is_newer(&version) || state == State::Downloading || (same && state == State::Ready) {
+            return;
+        }
+        let text = say!("有新版 {version}", "Version {version} is out");
+        self.updates.version.replace(version);
+        self.show_update(State::Found);
+        // Never over a film that fills the screen. The menu has it too.
+        if let Some(ui) = self.ui.upgrade()
+            && !ui.get_fullscreen()
+        {
+            self.announce_update(&text, self.update_action());
+        }
+    }
+
+    fn update_action(&self) -> &'static str {
+        if is_installed() {
+            tr("更新", "Update")
+        } else {
+            tr("下載", "Download")
+        }
+    }
+
+    /// The next step: download, stop downloading, or install.
+    fn go_on_with_update(&self) {
+        match self.updates.state.get() {
+            State::Nothing => {}
+            State::Found if !is_installed() => open_page(),
+            State::Found => self.download_update(),
+            State::Downloading => {
+                self.updates.stop.borrow().store(true, Ordering::Relaxed);
+                self.show_update(State::Found);
+                self.announce_update("", "");
+            }
+            State::Ready => {
+                self.updates.again.set(true);
+                if let Some(ui) = self.ui.upgrade() {
+                    ui.invoke_close_window();
+                }
+            }
+        }
+    }
+
+    fn download_update(&self) {
+        let Some(source) = source() else { return };
+        let version = self.updates.version.borrow().clone();
+        let stop = Arc::new(AtomicBool::new(false));
+        self.updates.stop.replace(stop.clone());
+        self.show_update(State::Downloading);
+        let text = say!("正在下載 {version}", "Downloading {version}");
+        self.announce_update(&text, tr("取消", "Cancel"));
+        std::thread::spawn(move || {
+            let mut shown = 0.;
+            let done = fetch(&source, &version, |part| {
+                if part - shown >= 0.01 {
+                    shown = part;
+                    let stop = stop.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        with_player(|player| {
+                            if let Some(ui) = player.ui.upgrade()
+                                && !stop.load(Ordering::Relaxed)
+                            {
+                                ui.set_update_part(part);
+                            }
+                        });
+                    });
+                }
+                !stop.load(Ordering::Relaxed)
+            });
+            let _ = slint::invoke_from_event_loop(move || {
+                with_player(|player| {
+                    // Stopped meanwhile, and perhaps begun again.
+                    if !stop.load(Ordering::Relaxed) {
+                        player.update_downloaded(done.is_some());
+                    }
+                });
+            });
+        });
+    }
+
+    fn update_downloaded(&self, done: bool) {
+        self.show_update(if done { State::Ready } else { State::Found });
+        if done {
+            let version = self.updates.version.borrow();
+            self.announce_update(
+                &say!(
+                    "{version} 會在關閉 Glide 時安裝",
+                    "{version} is installed when Glide closes"
+                ),
+                tr("立即重新啟動", "Restart now"),
+            );
+        } else {
+            self.announce_update(
+                tr("更新下載失敗", "The update could not be downloaded"),
+                tr("再試一次", "Try again"),
+            );
+        }
+    }
+
+    /// Called last, when the window has closed and everything is saved.
+    pub fn install_update(&self) {
+        if self.updates.state.get() != State::Ready {
+            return;
+        }
+        let again = self.updates.again.get();
+        let film = again.then(|| self.path.borrow().clone());
+        if let Some(folder) = folder() {
+            let setup = folder.join(setup_name(&self.updates.version.borrow()));
+            install(&setup, film.as_deref());
+        }
+    }
+}
+
+fn open_page() {
+    // Tests stay out of the browser of the user.
+    if cfg!(feature = "self-test") {
+        return;
+    }
+    let wide = |text: &str| -> Vec<u16> { text.encode_utf16().chain([0]).collect() };
+    let (verb, page) = (wide("open"), wide(&format!("{RELEASES}/latest")));
+    let none = std::ptr::null();
+    // SAFETY: both texts end with NUL and outlive the call.
+    unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            page.as_ptr(),
+            none,
+            none,
+            1,
+        )
+    };
+}
+
+pub fn install_callbacks(ui: &AppWindow, player: &Rc<Player>) {
+    let own = player.clone();
+    ui.on_go_on_with_update(move || own.go_on_with_update());
+    slint::Timer::single_shot(DELAY, || with_player(|player| player.look_for_update()));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions_are_three_plain_numbers() {
+        assert_eq!(version("0.10.2"), Some([0, 10, 2]));
+        assert!(version("0.10.2") > version("0.9.9"));
+        for text in ["", "1.2", "1.2.3.4", "1.2.3-rc", "1.+2.3", "1.2.3/.."] {
+            assert_eq!(version(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn hashes_belong_to_their_file() {
+        let list =
+            "aa  Glide-1.0.0-windows-x64-portable.zip\r\nbb  Glide-1.0.0-windows-x64-setup.exe\r\n";
+        assert_eq!(listed(list, &setup_name("1.0.0")), Some("bb"));
+        assert_eq!(listed(list, &setup_name("1.0.1")), None);
+    }
+
+    #[test]
+    fn old_installers_are_removed() {
+        let folder = std::env::temp_dir().join(format!("glide-clean-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in [
+            &setup_name("1.0.0"),
+            &setup_name("1.1.0"),
+            "setup.part",
+            "seen.txt",
+        ] {
+            std::fs::write(folder.join(name), "").unwrap();
+        }
+        clean(&folder, Some("1.1.0"));
+        let left = std::fs::read_dir(&folder).unwrap().count();
+        let kept = folder.join(setup_name("1.1.0")).exists() && folder.join("seen.txt").exists();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(kept && left == 2);
+    }
+
+    #[test]
+    fn what_was_seen_is_read_again() {
+        assert_eq!(read_seen("12\t1.2.3\n"), Some((12, "1.2.3")));
+        assert_eq!(read_seen(""), None);
+    }
+}

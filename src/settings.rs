@@ -98,6 +98,7 @@ settings! {
     language: 0, (0..=2);
     remember_window: true;
     single_window: true;
+    updates: true;
     idle: 1.2, (0.4..=10.);
     pictures: "".into();
 }

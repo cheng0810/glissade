@@ -29,6 +29,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 Dialogue: 0,0:00:00.00,0:01:00.00,Default,,0,0,0,,湖面起霧了，我們再等一下。
 Dialogue: 0,0:00:00.00,0:01:00.00,Default,,0,0,0,,{\\an5\\pos(640,200)}渡口
 '''
+LONG = 'The.Quiet.Lake.S01E03.The.Fog.Lifts.Slowly.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUP'
 FORMATS = (('a.3gp', 'mpeg4', 'aac'), ('b.asf', 'wmv2', 'wmav2'), ('c.mts', 'libx264', 'ac3'), ('d.ogv', 'libtheora', 'libvorbis'),
            ('e.rm', 'rv20', 'ac3'), ('f.rmvb', 'rv20', 'ac3'), ('g.vob', 'mpeg2video', 'ac3'))
 
@@ -103,6 +104,11 @@ def make_media():
     (inside / 'subs/2_English.srt').write_text(srt, encoding='utf-8')
     if not (inside / 'film.mkv').exists():
         ffmpeg('-i', series / 'ep 1.mkv', '-i', inside / 'subs/2_English.srt', '-c', 'copy', '-disposition:s:0', 0, '-metadata:s:s:0', 'language=jpn', inside / 'film.mkv')
+    long = MEDIA / 'long'
+    long.mkdir(exist_ok=True)
+    shutil.copy(series / 'ep 1.mkv', long / f'{LONG}.mkv')
+    for end in ('.srt', '.zh-TW.srt'):
+        (long / f'{LONG}{end}').write_text(srt, encoding='utf-8')
     for name, files in (('lone', ['2_English']), ('choice', ['2_English', '3_Dansk', '4_Suomi', '5_Norsk', '10_French'])):
         (MEDIA / name / 'subs').mkdir(parents=True, exist_ok=True)
         shutil.copy(series / 'ep 1.mkv', MEDIA / name / 'film.mkv')
@@ -252,7 +258,7 @@ def main():
         expect(report['context.closed'] == 'true', 'Escape closes it')
         expect(report['low'] == 'true', 'it stays off the controls, and so stays glass')
         kind = name.upper()
-        expect(sorted(report['subtitle.names'].split(', ')) == [f'English · {kind}', f'同名字幕 · {kind}', f'繁體中文 · {kind}'], f"files beside the film have names that say which they are [{report['subtitle.names']}]")
+        expect(sorted(report['subtitle.names'].split(', ')) == sorted(f'film{end}.{name}' for end in ('', '.en', '.zh-TW')), f"subtitle files show their names [{report['subtitle.names']}]")
         lists = {key: report[f'beside.{key}'] for key in ('subtitles', 'crossed', 'speed', 'chapters', 'left')}
         expect(lists == {'subtitles': '1 true 4', 'crossed': '1 true 4', 'speed': '3 true 4', 'chapters': '4 true 4', 'left': '1 true 4'}, f'its lists open beside it, on the side with room {lists}')
         expect(report['beside.chosen'].startswith('0 false') and float(report['chosen.speed']) == 1.5, 'a choice there counts and closes both')
@@ -279,6 +285,7 @@ def main():
         single = pool.submit(hand_over)
         formats = pool.submit(play, 'formats', MEDIA / 'formats' / FORMATS[0][0], mode='FORMATS')
         lone, choice, inside = (pool.submit(play, name, MEDIA / name / 'film.mkv', mode='LONE') for name in ('lone', 'choice', 'inside'))
+        names = pool.submit(play, 'names', MEDIA / f'long/{LONG}.mkv', mode='NAMES')
         keyboard = pool.submit(play, 'keyboard', MEDIA / 'srt/film.mkv', mode='KEYBOARD')
         wheel = pool.submit(play, 'wheel', MEDIA / 'halves.mkv', mode='WHEEL')
         again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
@@ -317,6 +324,9 @@ def main():
     single, seconds = single.result()
     check(single['size'] == '1100x700', f"the window opens as it was left {single['size']}", failures)
     check(single['name'] == 'ep 2.mkv', f"a second video opens in the same window, handed over in {seconds * 1000:.0f} ms", failures)
+    names = names.result()
+    print(f'      long names: {names}')
+    check(names['tip'].split('|')[0] in names['names'].split('|') and (names['early'], names['shown'], names['left']) == ('false', 'true', 'true'), 'a name that is cut shows whole under the pointer, and leaves with the list', failures)
     keyboard = keyboard.result()
     check(keyboard['tip.early'] == 'false' and keyboard['tip'] == 'true false 字幕|' and keyboard['tip.key'] == '全螢幕|F' and keyboard['tip.left'] == 'true',
           f"a button says what it does after a moment, on glass {keyboard['tip'], keyboard['tip.key']}", failures)

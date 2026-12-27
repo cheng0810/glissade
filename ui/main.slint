@@ -9,7 +9,8 @@ import { TitleBar, ResizeEdges } from "title-bar.slint";
 import { SettingsPanel, Settings, KeyRow } from "settings-panel.slint";
 export { Settings, KeyRow, Look, Keyboard, UnfinishedFilm }
 
-export struct Track { id: int, label: string, selected: bool }
+// A name too long for the list is cut between its start and its end.
+export struct Track { id: int, label: string, start: string, end: string, selected: bool }
 
 // Where glass is: 0 a panel on the video, 1 the bar below it, 2 the one above, 3 rising from below.
 export struct Place { x: length, y: length, width: length, height: length, radius: length, strength: float, kind: int }
@@ -66,6 +67,8 @@ export component AppWindow inherits Window {
     in-out property <int> menu;
     property <int> menu-before;
     changed menu => {
+        // An entry that disappears cannot take its words back.
+        Tip.words = "";
         root.want-chapter-pictures(root.menu == 4);
         // The focus goes back to what opened the list.
         if (root.menu == 0 && !root.settings-open && Keyboard.on) {
@@ -112,6 +115,13 @@ export component AppWindow inherits Window {
         : root.hint-kind == 3 ? (root.muted ? @tr("靜音") : round(root.volume) + "%") : root.hint-kind == 7 ? root.settings.hold + "×" : root.hint-word;
     Timer { interval: 100ms; running: root.hint-ticks > 0; triggered => { root.hint-ticks -= 1; } }
     property <int> loudest: root.settings.boost ? 150 : 100;
+    // 0 none, 1 a newer version is there, 2 it is on its way, 3 it is installed at the end.
+    in property <int> update-state;
+    in property <string> update-version;
+    in property <float> update-part;
+    callback go-on-with-update;
+    out property <string> message: toast.message;
+    out property <string> message-action: toast.action;
     out property <bool> tip-shown: tip.shown;
     out property <bool> tip-solid: tip.solid;
     out property <string> tip-text: tip.words + "|" + tip.key;
@@ -220,7 +230,8 @@ export component AppWindow inherits Window {
     property <float> hovered-part: timeline.hovered && panel.visible ? timeline.aim : -1;
     changed hovered-part => { root.preview-at(root.hovered-part); }
 
-    public function announce(message: string, action: string) { toast.show(message, action); }
+    public function announce(message: string, action: string) { toast.show(message, action, 0); }
+    public function announce-update(message: string, action: string) { toast.show(message, action, 1); }
     function open-context(x: length, y: length) {
         root.context-at-x = x; root.context-at-y = y;
         root.menu = 0; root.context-open = true;
@@ -508,7 +519,8 @@ export component AppWindow inherits Window {
         toast := Toast {
             x: root.corner-right - self.width;
             y: root.corner-top;
-            acted => { root.restart(); }
+            part: self.about == 1 && root.update-state == 2 ? root.update-part : -1;
+            acted => { if (self.about == 1) { root.go-on-with-update(); } else { root.restart(); } }
         }
 
         // A press outside the menu only closes it.
@@ -543,7 +555,7 @@ export component AppWindow inherits Window {
                         if root.menu != 3: VerticalLayout {
                             spacing: 4px;
                             for track in tracks: Choice {
-                                label: track.label; selected: track.selected;
+                                label: track.label; start: track.start; end: track.end; selected: track.selected;
                                 clicked => { if (root.menu == 1) { root.choose-subtitle(track.id); } else { root.choose-sound(track.id); } if (root.context-open) { root.close-menus(); } }
                             }
                             if tracks.length == 0: Text { height: 38px; text: root.menu == 1 ? @tr("沒有字幕") : @tr("沒有聲音"); color: Look.faint; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
@@ -588,6 +600,9 @@ export component AppWindow inherits Window {
             loaded: root.loaded; playing: root.playing && !root.ended; pinned: root.pinned; fullscreen: root.fullscreen;
             speed: root.speed + "×"; keys: root.key-rows; chapters: root.chapter-rows.length > 0;
             menu: root.menu;
+            update: root.update-state == 1 ? @tr("更新到 {}…", root.update-version) : root.update-state == 2 ? @tr("取消下載 {}", root.update-version) : root.update-state == 3 ? @tr("重新啟動並更新") : "";
+            update-hint: root.update-state == 2 ? round(root.update-part * 100) + "%" : "";
+            go-on-with-update => { root.close-menus(); root.go-on-with-update(); }
             open-settings => { root.show-settings(true); }
             open-video => { root.close-menus(); root.open-video(); }
             toggle-play => { root.close-menus(); root.toggle-play(); }
@@ -603,7 +618,7 @@ export component AppWindow inherits Window {
         }
         tip := Tooltip {
             property <bool> shown: Tip.words != "" && Tip.ticks >= 8 && (!root.tip-high || root.visible-controls);
-            words: Tip.words; key: Tip.key;
+            words: Tip.words; key: Tip.key; most: min(760px, root.width - 16px);
             // Glass blurs only the video.
             solid: !Look.glass || !root.loaded || root.settings-open || root.menu != 0 || root.context-open;
             opacity: self.shown ? 1 : 0;

@@ -325,3 +325,15 @@ msgstr "Continue watching"
 
 msgid "章節"
 msgstr "Chapters"
+
+msgid "更新到 {}…"
+msgstr "Update to {}…"
+
+msgid "取消下載 {}"
+msgstr "Stop downloading {}"
+
+msgid "重新啟動並更新"
+msgstr "Restart and update"
+
+msgid "自動檢查更新"
+msgstr "Look for updates"

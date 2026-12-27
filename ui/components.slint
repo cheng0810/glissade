@@ -105,7 +105,12 @@ export component Track inherits Rectangle {
 
 export component Choice inherits Rectangle {
     in property <string> label;
+    // The two parts of the label when it is cut in the middle, or nothing.
+    in property <string> start;
+    in property <string> end;
     in property <bool> selected;
+    property <length> room: root.width - 44px;
+    property <bool> cut: head.preferred-width + tail.preferred-width > root.room;
     // Gets the focus when its list opens from the keyboard.
     in property <bool> first: root.selected;
     callback clicked;
@@ -118,16 +123,21 @@ export component Choice inherits Rectangle {
     accessible-checkable: true;
     accessible-checked: root.selected;
     accessible-action-default => { root.clicked(); }
-    Text {
-        x: 12px; width: parent.width - 44px; text: root.label; color: root.selected ? white : Look.text; font-size: 13px;
+    head := Text {
+        x: 12px; width: root.cut ? max(0px, root.room - tail.width) : self.preferred-width;
+        text: root.end != "" ? root.start : root.label; color: root.selected ? white : Look.text; font-size: 13px;
         vertical-alignment: center; overflow: elide;
     }
+    tail := Text { x: head.x + head.width; text: root.end; color: head.color; font-size: 13px; vertical-alignment: center; }
     if root.selected: Text {
         x: parent.width - 28px; text: "\u{e73e}"; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: white;
         vertical-alignment: center;
     }
     Reach { round: 12px; first: root.first; pressed => { root.clicked(); } }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    touch := TouchArea {
+        mouse-cursor: pointer; clicked => { Tip.hide(root.label); root.clicked(); }
+        changed has-hover => { if (self.has-hover && root.cut) { Tip.show(root.label, "", root.absolute-position, root.width, root.height); } else { Tip.hide(root.label); } }
+    }
 }
 
 component StepButton inherits Rectangle {
@@ -177,16 +187,24 @@ export component Stepper inherits Rectangle {
 export component Toast inherits DarkGlass {
     out property <string> message;
     out property <string> action;
+    // What the action is about: 0 the film, 1 an update.
+    out property <int> about;
+    // How much of the update is there, or -1. The message stays until it is all there.
+    in property <float> part: -1;
     callback acted;
     property <int> ticks;
-    public function show(message: string, action: string) { root.message = message; root.action = action; root.ticks = 0; }
+    public function show(message: string, action: string, about: int) { root.message = message; root.action = action; root.about = about; root.ticks = 0; }
     Timer {
-        interval: 100ms; running: root.message != "";
+        interval: 100ms; running: root.message != "" && root.part < 0;
         triggered => { root.ticks += 1; if (root.ticks >= 40 && !hover.has-hover && !act.has-hover) { root.message = ""; } }
     }
     visible: root.message != "";
     width: words.preferred-width + 40px + (root.action != "" ? offer.preferred-width + 26px : 0px);
     height: 44px; border-radius: 22px;
+    if root.part >= 0: Rectangle {
+        x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px; border-radius: 21px; clip: true;
+        Rectangle { x: 0; width: parent.width * clamp(root.part, 0, 1); background: Look.selected; }
+    }
     hover := TouchArea { }
     words := Text { x: 20px; text: root.message; color: Look.text; font-size: 13px; vertical-alignment: center; accessible-role: text; accessible-label: self.text; }
     offer := Text { x: parent.width - self.width - 20px; visible: root.action != ""; text: root.action; color: act.has-hover ? white : Look.action; font-size: 13px; vertical-alignment: center; }

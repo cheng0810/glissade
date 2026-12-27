@@ -7,7 +7,7 @@ export struct Settings {
     quality: int, deband: bool, brightness: int, contrast: int, saturation: int, deinterlace: int, hardware: bool,
     device: string, night: bool, boost: bool, sound-language: int, stereo: bool, sound-delay: float,
     subtitle-language: int, load-beside: bool, font: int, color: int, outline: int, shade: bool, restyle: bool,
-    language: int, remember-window: bool, single-window: bool, idle: float, pictures: string,
+    language: int, remember-window: bool, single-window: bool, updates: bool, idle: float, pictures: string,
 }
 
 export struct KeyRow { label: string, key: string }
@@ -300,6 +300,7 @@ export component SettingsPanel inherits DarkGlass {
                         }
                     }
                 }
+                SwitchRow { label: @tr("自動檢查更新"); on: root.s.updates; toggled => { root.s.updates = !root.s.updates; root.apply(); } }
                 Row { label: @tr("版本"); Text { text: root.version; font-size: 13px; color: Look.faint; vertical-alignment: center; } }
             }
         }

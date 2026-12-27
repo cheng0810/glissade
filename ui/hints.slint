@@ -68,16 +68,16 @@ export component CornerHint inherits DarkGlass {
     }
 }
 
-// What the button below the pointer does, and the key for it.
+// What the button below the pointer does, and the key for it. Or a name that a list had to cut.
 export component Tooltip inherits DarkGlass {
     in property <string> words;
     in property <string> key;
-    width: line.preferred-width;
-    height: 28px;
+    // As wide as it may be. Longer names go on below.
+    in property <length> most;
+    property <length> key-width: root.key != "" ? after.preferred-width + 8px : 0px;
+    width: line.width + root.key-width + 24px;
+    height: max(28px, line.preferred-height + 12px);
     border-radius: 14px;
-    line := HorizontalLayout {
-        padding-left: 12px; padding-right: 12px; spacing: 8px;
-        Text { text: root.words; font-size: 12px; color: Look.text; vertical-alignment: center; }
-        if root.key != "": Text { text: root.key; font-size: 12px; color: Look.faint; vertical-alignment: center; }
-    }
+    line := Text { x: 12px; width: min(self.preferred-width, root.most - root.key-width - 24px); text: root.words; font-size: 12px; color: Look.text; vertical-alignment: center; wrap: char-wrap; }
+    after := Text { x: root.width - self.width - 12px; text: root.key; font-size: 12px; color: Look.faint; vertical-alignment: center; }
 }

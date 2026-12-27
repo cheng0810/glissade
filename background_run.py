@@ -62,7 +62,8 @@ def close_windows(desktop, process_id):
     thread.join()
 
 
-def run(args, *, cwd, env, timeout=60, close_after=None):
+def run(args, *, cwd, env, timeout=60, close_after=None, until=None):
+    """`until` says when what the process started is done too. Without its desktop it could not start."""
     user = C.WinDLL('user32', use_last_error=True)
     kernel = C.WinDLL('kernel32', use_last_error=True)
     user.CreateDesktopW.argtypes = [W.LPCWSTR, C.c_void_p, C.c_void_p, W.DWORD, W.DWORD, C.c_void_p]
@@ -115,6 +116,9 @@ def run(args, *, cwd, env, timeout=60, close_after=None):
         if code.value:
             raise subprocess.CalledProcessError(code.value, args)
         kernel.GetProcessTimes(process.hProcess, C.byref(creation), C.byref(exited), C.byref(cpu_kernel), C.byref(cpu_user))
+        deadline = time.perf_counter() + 40
+        while until and not until() and time.perf_counter() < deadline:
+            time.sleep(.1)
         return {
             'cpu_ms': (cpu_kernel.ticks() + cpu_user.ticks()) / 10000,
             'lived_ms': (exited.ticks() - creation.ticks()) / 10000,

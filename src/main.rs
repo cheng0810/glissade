@@ -18,7 +18,9 @@ mod settings;
 mod single;
 mod still;
 mod title_bar;
+mod update;
 mod video;
+mod web;
 mod window_state;
 
 use awake::Awake;
@@ -49,6 +51,7 @@ use std::{
     time::Duration,
 };
 use still::{Decoding, Still};
+use update::Updates;
 use video::{Layout, Video};
 
 slint::include_modules!();
@@ -162,6 +165,7 @@ pub struct Player {
     /// The file that played when the history was cleared.
     forgotten: Cell<u32>,
     window: window_state::Tracker,
+    updates: Updates,
     awake: Awake,
     /// The first picture, until the film plays.
     still: RefCell<Option<Rc<Still>>>,
@@ -589,9 +593,14 @@ impl Player {
                         .into_iter()
                         .map(|track| {
                             let id = track.get("id").number().unwrap_or(0.) as i32;
+                            let label = track_label(track, id);
+                            let external = track.get("external-filename").text().is_some();
+                            let end = if external { name_end(&label) } else { "" };
                             Track {
                                 id,
-                                label: track_label(track, id).into(),
+                                start: label[..label.len() - end.len()].into(),
+                                end: end.into(),
+                                label: label.into(),
                                 selected: track.get("selected").flag(),
                             }
                         })
@@ -857,7 +866,24 @@ fn clock(seconds: f64) -> String {
     }
 }
 
+/// The end of a file name that tells files of one film apart, like `.zh-TW.srt`. It stays when
+/// the name is too long.
+fn name_end(name: &str) -> &str {
+    let from = |end: usize| name[..end].rfind('.').filter(|start| *start > 0);
+    let Some(extension) = from(name.len()) else {
+        return "";
+    };
+    match from(extension) {
+        Some(language) if extension - language <= 12 => &name[language..],
+        _ => &name[extension..],
+    }
+}
+
 fn track_label(track: &Value, id: i32) -> String {
+    let file = track.get("external-filename").text().map(Path::new);
+    if let Some(name) = file.and_then(Path::file_name) {
+        return name.to_string_lossy().into_owned();
+    }
     let language = track.get("lang").text().map(|code| {
         match code.to_ascii_lowercase().as_str() {
             "zh-tw" | "zh-hant" | "cht" | "tc" => "繁體中文",
@@ -871,23 +897,6 @@ fn track_label(track: &Value, id: i32) -> String {
         .to_owned()
     });
     let title = track.get("title").text().map(str::to_owned);
-    // mpv leaves the name of the film out of the names of files beside it, so that only the
-    // language and the extension may be left.
-    let file = track.get("external-filename").text().map(Path::new);
-    let extension = file.and_then(|file| file.extension()?.to_str());
-    if let (Some(title), Some(extension)) = (&title, extension) {
-        let format = extension.to_uppercase();
-        let code = track.get("lang").text().unwrap_or_default();
-        if title.eq_ignore_ascii_case(extension) {
-            let name = language.unwrap_or_else(|| tr("同名字幕", "Same name").to_owned());
-            return format!("{name} · {format}");
-        }
-        if let Some(name) = &language
-            && title.eq_ignore_ascii_case(&format!("{code}.{extension}"))
-        {
-            return format!("{name} · {format}");
-        }
-    }
     match (language, title) {
         (Some(language), Some(title)) if title != language => format!("{language} · {title}"),
         (Some(name), _) | (None, Some(name)) => name,
@@ -1238,6 +1247,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         usual_speed: Cell::new(1.),
         forgotten: Cell::new(u32::MAX),
         window,
+        updates: Updates::default(),
         awake: Awake::default(),
         still: RefCell::default(),
         decoding,
@@ -1281,6 +1291,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     });
     PLAYER.set(Some(player.clone()));
+    update::install_callbacks(&ui, &player);
     player.saver.start(TimerMode::Repeated, SAVE, || {
         with_player(|player| player.remember());
     });
@@ -1366,6 +1377,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     player.previews.take();
     drop(video);
     PLAYER.set(None);
+    player.install_update();
     Ok(())
 }
 
@@ -1410,14 +1422,20 @@ mod tests {
             "English · SDH"
         );
         assert_eq!(track_label(&track(&[]), 3), "軌道 3");
-        let beside = |title: &str, language: &[(&str, &str)]| {
-            let path = format!("C:\\films\\film.{title}");
-            let mut entries = vec![("title", title), ("external-filename", path.as_str())];
-            entries.extend_from_slice(language);
-            track_label(&track(&entries), 1)
-        };
-        assert_eq!(beside("srt", &[]), "同名字幕 · SRT");
-        assert_eq!(beside("zh-TW.srt", &[("lang", "zh-TW")]), "繁體中文 · SRT");
-        assert_eq!(beside("other.ass", &[]), "other.ass");
+        let file = [
+            ("lang", "zh-TW"),
+            ("title", "zh-TW.srt"),
+            ("external-filename", "C:\\films\\film.zh-TW.srt"),
+        ];
+        assert_eq!(track_label(&track(&file), 1), "film.zh-TW.srt");
+    }
+
+    #[test]
+    fn long_file_names_keep_their_end() {
+        assert_eq!(name_end("film.zh-TW.srt"), ".zh-TW.srt");
+        assert_eq!(name_end("film.srt"), ".srt");
+        assert_eq!(name_end("S01.a long name of an episode.srt"), ".srt");
+        assert_eq!(name_end("片名.繁體.ass"), ".繁體.ass");
+        assert_eq!(name_end("film"), "");
     }
 }

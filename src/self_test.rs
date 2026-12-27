@@ -447,6 +447,40 @@ fn keyboard_steps() -> VecDeque<Step> {
     }
 }
 
+/// Finds an update, downloads it, and closes to install it. `update_test.py` is the server.
+fn update_steps() -> VecDeque<Step> {
+    let say = |t: &Test, name: &str| {
+        let ui = &t.ui;
+        let text = (ui.get_message(), ui.get_message_action());
+        t.note(
+            name,
+            format!("{} {}|{}", ui.get_update_state(), text.0, text.1),
+        );
+        t.picture(name);
+    };
+    steps! {
+        0 => |t| {
+            // Opened again by the installer.
+            if t.folder.join("report.txt").exists() {
+                let state = format!("{}|{}", t.ui.get_name(), t.ui.get_position());
+                std::fs::write(t.folder.join("again.txt"), state).unwrap();
+                std::process::exit(0);
+            }
+        };
+        2500 => move |t| { say(t, "found"); t.ui.invoke_go_on_with_update(); };
+        // The first list has a wrong hash.
+        5000 => move |t| { say(t, "failed"); t.ui.invoke_go_on_with_update(); };
+        1500 => move |t| {
+            say(t, "downloading");
+            t.note("part", t.ui.get_update_part());
+            t.ui.invoke_go_on_with_update();
+        };
+        500 => move |t| { say(t, "stopped"); t.right_click(400., 150.); };
+        300 => |t| { t.picture("menu"); t.key("\u{1b}"); t.ui.invoke_go_on_with_update(); };
+        5000 => move |t| { say(t, "ready"); t.ui.invoke_go_on_with_update(); };
+    }
+}
+
 /// The right edge of the volume button while it is closed.
 fn volume(t: &Test) -> f32 {
     use slint::Model;
@@ -632,6 +666,35 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
     }
     if std::env::var_os("GLIDE_TEST_KEYBOARD").is_some() {
         wait_until_loaded(test, keyboard_steps());
+        return;
+    }
+    if std::env::var_os("GLIDE_TEST_UPDATE").is_some() {
+        wait_until_loaded(test, update_steps());
+        return;
+    }
+    if std::env::var_os("GLIDE_TEST_NAMES").is_some() {
+        let steps = steps! {
+            0 => |t| t.right_click(400., 150.);
+            300 => |t| t.hover_row(1);
+            // The first of the two is short, the second is not.
+            500 => |t| t.hover(t.ui.get_menu_x() + 100., t.ui.get_menu_y() + 31.);
+            600 => |t| {
+                use slint::Model;
+                let names: Vec<_> = t.ui.get_subtitles().iter().map(|track| track.label).collect();
+                t.note("names", names.join("|"));
+                t.note("short", t.ui.get_tip_shown());
+                t.hover(t.ui.get_menu_x() + 100., t.ui.get_menu_y() + 73.);
+            };
+            300 => |t| t.note("early", t.ui.get_tip_shown());
+            400 => |t| {
+                t.note("tip", t.ui.get_tip_text());
+                t.note("shown", t.ui.get_tip_shown());
+                t.picture("names");
+                t.key("\u{1b}");
+            };
+            600 => |t| t.note("left", !t.ui.get_tip_shown());
+        };
+        wait_until_loaded(test, steps);
         return;
     }
     if std::env::var_os("GLIDE_TEST_LONE").is_some() {

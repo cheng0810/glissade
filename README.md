@@ -20,6 +20,7 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - A settings panel for playing, picture, sound, subtitles, keys and the app itself, in Chinese and English
 - One window for all videos, which opens where it was left
 - A short hint for what a key did, such as the seconds skipped
+- **Updates**: a message when a new version is out. One press downloads it, and it is installed when Glide closes
 - A right-click menu, screenshots, and keeping the window on top
 - Controls in a bar below the video in a window, which never covers it and takes the colors next to it
 - **Panels of glass**, with the video blurred behind them. The fast picture quality does without
@@ -46,6 +47,7 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | `.\package.cmd` | An installer and a portable ZIP in `dist/`. Needs Inno Setup 7 and Python |
 | `python package_test.py dist\0.2.6` | Installs, opens, updates and removes the package on an isolated desktop, under a name of its own |
 | `python third_party_notices.py` | Writes the notices again after dependencies change |
+| `python update_test.py` | After `gui-test`: updates an installed test copy from a server on this computer |
 | `python media_keys_test.py` | After `gui-test`: presses the media keys through Windows. A window shows for some seconds |
 | `python launch_test.py` | After `gui-test`: how long the first frame and the first picture take |
 
@@ -73,6 +75,7 @@ The installer is for the current user and needs no administrator. It adds Glide 
 | `src/single.rs`, `src/window_state.rs` | One window for all videos, and its place |
 | `src/folder.rs` | The videos beside the one that plays |
 | `src/memory.rs` | What is kept between launches |
+| `src/update.rs`, `src/web.rs` | Looking for a new version, downloading and installing it |
 | `src/awake.rs` | Keeping the screen on |
 | `src/media_keys.rs` | Media keys, and the title that Windows shows for them |
 | `src/pictures.rs` | The folder for screenshots, `Glide` among the user's pictures |
@@ -92,6 +95,8 @@ Slint clears the window, `BeforeRendering` lets mpv draw, and Slint then draws t
 Timeline pictures come from the nearest keyframe, so they can be a few seconds off. The second mpv starts with the first one and leaves after 30 unused seconds.
 
 `%LOCALAPPDATA%\Glide` holds `settings.txt`, and `films.txt` with the paths and positions of the last 300 films that were not seen to the end. `window.txt` has the place of the window. All are plain text, and deleting them forgets everything. `GLIDE_DATA` names another folder.
+
+Once a day, ten seconds after the start, Glide asks `github.com` for the latest release. It sends nothing about the user or the films, and **Look for updates** in the settings turns it off. An installer is kept only when its hash is the one in the `SHA256SUMS.txt` of the release. The hash comes from the same place as the installer, so it finds broken downloads, not a release that someone else changed. The portable edition opens the page of the release instead. A release needs the tag `v<version>` with the files of `dist/<version>`, in a public repository. Until then Glide finds nothing and stays silent.
 
 HDR video is shown in SDR, because the window has an ordinary OpenGL surface.
 
