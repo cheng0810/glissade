@@ -322,3 +322,6 @@ msgstr "or press Ctrl+O to choose one"
 
 msgid "繼續看"
 msgstr "Continue watching"
+
+msgid "章節"
+msgstr "Chapters"

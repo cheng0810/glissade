@@ -33,7 +33,7 @@ use slint::{
 };
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     ffi::c_void,
     path::{Path, PathBuf},
     rc::Rc,
@@ -49,6 +49,8 @@ const PREVIEW_ROOM: (f64, f64) = (192., 108.);
 /// Previews along the timeline, about two pixels apart.
 const PREVIEW_STEPS: f32 = 480.;
 const KEPT_PREVIEWS: usize = 128;
+/// The room for the picture of a chapter, as in `ui/chapters.slint`.
+const CHAPTER_ROOM: (f64, f64) = (84., 47.);
 /// How many films the start screen offers to go on with.
 const SHOWN_UNFINISHED: usize = 2;
 /// How often the state is kept while playing, in case Glide does not end properly.
@@ -148,6 +150,7 @@ pub struct Player {
     size: Cell<(f64, f64)>,
     previews: RefCell<Option<Previews>>,
     kept_previews: RefCell<HashMap<i32, Image>>,
+    chapter_pictures: RefCell<HashMap<usize, Image>>,
     /// Counts opened files, so that a late preview is not shown for the next one.
     file: Cell<u32>,
     hovered: Cell<Option<i32>>,
@@ -201,6 +204,8 @@ impl Player {
             self.show_delay(delay);
             self.file.set(self.file.get() + 1);
             self.kept_previews.borrow_mut().clear();
+            self.chapter_pictures.borrow_mut().clear();
+            self.want_chapter_pictures(false);
             // Starting there is faster than going there afterwards.
             let options = format!("start={position:.1},sub-delay={delay:.1}");
             self.mpv
@@ -427,7 +432,13 @@ impl Player {
                     .iter()
                     .map(|chapter| Chapter {
                         start: chapter.get("time").number().unwrap_or(0.),
-                        title: chapter.get("title").text().unwrap_or("").to_owned(),
+                        // What mpv calls a chapter without a name.
+                        title: chapter
+                            .get("title")
+                            .text()
+                            .filter(|title| *title != "(unnamed)")
+                            .unwrap_or("")
+                            .to_owned(),
                     })
                     .collect();
                 self.show_chapters(ui);
@@ -457,35 +468,100 @@ impl Player {
         }
     }
 
-    /// Names the chapter that plays.
+    /// Marks the chapter that plays.
     fn show_chapter(&self, ui: &AppWindow) {
         let chapters = self.chapters.borrow();
         let current = chapters
             .iter()
             .rposition(|chapter| chapter.start <= self.position.get());
-        let (name, place) = match current {
-            Some(index) => (
-                chapters[index].title.as_str(),
-                format!("{} / {}", index + 1, chapters.len()),
-            ),
-            None => ("", String::new()),
-        };
-        ui.set_chapter_name(name.into());
-        ui.set_chapter_place(place.into());
+        ui.set_chapter_now(current.map_or(-1, |index| index as i32));
     }
 
     fn show_chapters(&self, ui: &AppWindow) {
         let duration = self.duration.get();
-        let marks: Vec<f32> = self
-            .chapters
-            .borrow()
+        let chapters = self.chapters.borrow();
+        let pictures = self.chapter_pictures.borrow();
+        let marks: Vec<f32> = chapters
             .iter()
             .map(|chapter| chapter.start)
             .filter(|start| *start > 0. && *start < duration)
             .map(|start| (start / duration) as f32)
             .collect();
         ui.set_chapters(ModelRc::new(VecModel::from(marks)));
+        let rows = chapters.iter().enumerate().map(|(index, chapter)| {
+            let number = index + 1;
+            ChapterRow {
+                name: if chapter.title.is_empty() {
+                    say!("第 {number} 章", "Chapter {number}").into()
+                } else {
+                    chapter.title.as_str().into()
+                },
+                at: clock(chapter.start).into(),
+                picture: pictures.get(&index).cloned().unwrap_or_default(),
+            }
+        });
+        ui.set_chapter_rows(ModelRc::new(VecModel::from(rows.collect::<Vec<_>>())));
+        drop((chapters, pictures));
         self.show_chapter(ui);
+        if ui.get_menu() == 4 {
+            self.want_chapter_pictures(true);
+        }
+    }
+
+    /// Asks for the missing pictures while the list is open, those near the film's place first.
+    fn want_chapter_pictures(&self, wanted: bool) {
+        let mut requests = VecDeque::new();
+        if let Some(ui) = self.ui.upgrade()
+            && wanted
+        {
+            let (width, height) = self.size.get();
+            let scale = f64::from(ui.window().scale_factor());
+            let room = (CHAPTER_ROOM.0 * scale, CHAPTER_ROOM.1 * scale);
+            // As large as it takes to fill the room.
+            let room = (
+                room.0.max(room.1 * width / height),
+                room.1.max(room.0 * height / width),
+            );
+            let Some((width, height)) = preview::fit((width, height), room) else {
+                return;
+            };
+            let chapters = self.chapters.borrow();
+            let pictures = self.chapter_pictures.borrow();
+            let mut missing: Vec<_> = (0..chapters.len())
+                .filter(|index| !pictures.contains_key(index))
+                .collect();
+            let now = ui.get_chapter_now().max(0) as usize;
+            missing.sort_by_key(|index| index.abs_diff(now));
+            requests.extend(missing.into_iter().map(|index| {
+                let start = chapters[index].start;
+                let end = chapters
+                    .get(index + 1)
+                    .map_or(self.duration.get(), |next| next.start);
+                Request {
+                    path: self.path.borrow().clone(),
+                    // Many chapters begin with a dark picture.
+                    time: start + ((end - start) / 10.).clamp(0., 2.),
+                    width,
+                    height,
+                    exact: true,
+                    key: (self.file.get(), -(index as i32) - 1),
+                }
+            }));
+        }
+        if let Some(previews) = &mut *self.previews.borrow_mut() {
+            previews.later(requests);
+        }
+    }
+
+    /// Plays from the beginning of a chapter, also when the film was paused.
+    fn go_to_chapter(&self, index: i32) {
+        let chapters = self.chapters.borrow();
+        let chapter = usize::try_from(index).ok().and_then(|i| chapters.get(i));
+        if let Some(chapter) = chapter {
+            let time = format!("{:.3}", chapter.start);
+            self.mpv.command(&["seek", &time, "absolute+exact"]);
+            self.mpv.set("pause", "no");
+        }
     }
 
     /// Shows the picture at a point of the timeline. A negative one means that the pointer left.
@@ -513,6 +589,7 @@ impl Player {
                 time: f64::from(step as f32 / PREVIEW_STEPS) * self.duration.get(),
                 width,
                 height,
+                exact: false,
                 key: (self.file.get(), step),
             });
         }
@@ -524,6 +601,17 @@ impl Player {
             return;
         }
         let picture = Image::from_rgba8(picture);
+        // Steps of the timeline are not negative, so those are chapters.
+        if step < 0 {
+            let index = -(step + 1) as usize;
+            let rows = ui.get_chapter_rows();
+            if let Some(mut row) = rows.row_data(index) {
+                row.picture = picture.clone();
+                rows.set_row_data(index, row);
+            }
+            self.chapter_pictures.borrow_mut().insert(index, picture);
+            return;
+        }
         let mut kept = self.kept_previews.borrow_mut();
         if kept.len() >= KEPT_PREVIEWS {
             kept.clear();
@@ -734,6 +822,10 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
     on!(on_step_file, |player, ui, by| player.step_file(by));
     on!(on_open_unfinished, |player, ui, path| player
         .open(Path::new(path.as_str())));
+    on!(on_want_chapter_pictures, |player, ui, wanted| player
+        .want_chapter_pictures(wanted));
+    on!(on_go_to_chapter, |player, ui, index| player
+        .go_to_chapter(index));
     on!(on_restart, |player, ui| player
         .mpv
         .command(&["seek", "0", "absolute"]));
@@ -934,6 +1026,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             });
         }))),
         kept_previews: RefCell::default(),
+        chapter_pictures: RefCell::default(),
         file: Cell::default(),
         hovered: Cell::default(),
     });

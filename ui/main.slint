@@ -2,6 +2,7 @@ import { DarkGlass, Look, GlassButton, Track as Bar, Choice, Stepper, Toast } fr
 import { ContextMenu } from "context-menu.slint";
 import { PlayHint, CornerHint } from "hints.slint";
 import { StartCard, UnfinishedFilm } from "start.slint";
+import { ChapterList, ChapterRow } from "chapters.slint";
 import { Ribbon } from "ribbon.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
 import { SettingsPanel, Settings, KeyRow } from "settings-panel.slint";
@@ -42,9 +43,10 @@ export component AppWindow inherits Window {
     in property <string> position-text: "0:00";
     in property <string> duration-text: "0:00";
     in property <[float]> chapters;
-    // The chapter that plays, and which of them it is.
-    in property <string> chapter-name;
-    in property <string> chapter-place;
+    in property <[ChapterRow]> chapter-rows;
+    // The chapter that plays, or -1.
+    in property <int> chapter-now: -1;
+    callback go-to-chapter(int);
     in property <float> volume: 100;
     in property <bool> muted;
     in property <float> speed: 1;
@@ -56,8 +58,10 @@ export component AppWindow inherits Window {
     in property <bool> fullscreen;
     in property <bool> window-maximized;
     in-out property <bool> shown: true;
-    // 0 none, 1 subtitles, 2 sound, 3 speed.
+    // 0 none, 1 subtitles, 2 sound, 3 speed, 4 chapters.
     in-out property <int> menu;
+    changed menu => { root.want-chapter-pictures(root.menu == 4); }
+    callback want-chapter-pictures(bool);
     in property <float> subtitle-scale: 1;
     in property <float> subtitle-delay;
     in property <string> subtitle-delay-text: "0.0s";
@@ -157,12 +161,13 @@ export component AppWindow inherits Window {
     // The list above the controls. The rows below its tracks keep their place, and a long list
     // scrolls above them.
     property <length> menu-fixed: 24px + (root.menu == 1 ? 189px : 0px);
-    property <length> menu-wanted: root.menu == 3 ? 6 * 44px - 4px : max(1, (root.menu == 1 ? root.subtitles : root.sounds).length) * 44px - 4px;
-    property <length> menu-room: clamp(root.menu-wanted, 40px, max(40px, panel.y - 32px - root.video-top - root.menu-fixed));
+    property <length> menu-wanted: root.menu == 3 ? 6 * 44px - 4px : root.menu == 4 ? root.chapter-rows.length * 63px - 4px : max(1, (root.menu == 1 ? root.subtitles : root.sounds).length) * 44px - 4px;
+    property <length> menu-room: clamp(root.menu-wanted, 40px, clamp(root.menu == 4 ? 6 * 63px - 4px : 10000px, 40px, panel.y - 32px - root.video-top - root.menu-fixed));
     property <length> menu-height: root.menu-fixed + root.menu-room;
-    property <length> menu-x: root.width - 276px - 14px;
+    property <length> menu-width: root.menu == 4 ? 300px : 276px;
+    property <length> menu-x: root.width - root.menu-width - 14px;
     property <length> menu-y: panel.y - root.menu-height - (root.docked ? 20px : 4px);
-    out property <length> menu-right: root.menu-x + 276px;
+    out property <length> menu-right: root.menu-x + root.menu-width;
     out property <length> menu-bottom: root.menu-y + root.menu-height;
 
     property <bool> context-on-panel: context.y + context.height > panel.y && root.visible-controls;
@@ -174,7 +179,7 @@ export component AppWindow inherits Window {
         { x: middle.x, y: middle.y, width: middle.width, height: middle.height, radius: middle.width / 2, strength: middle.opacity, kind: 0 },
         { x: corner.x, y: corner.y, width: corner.width, height: corner.height, radius: 14px, strength: corner.opacity, kind: 0 },
         { x: toast.x, y: toast.y, width: toast.width, height: toast.height, radius: 14px, strength: toast.visible ? 1 : 0, kind: 0 },
-        { x: root.menu-x, y: root.menu-y, width: 276px, height: root.menu-height, radius: 22px, strength: root.menu != 0 ? 1 : 0, kind: 0 },
+        { x: root.menu-x, y: root.menu-y, width: root.menu-width, height: root.menu-height, radius: 22px, strength: root.menu != 0 ? 1 : 0, kind: 0 },
         { x: settings.x, y: settings.y, width: settings.width, height: settings.height, radius: settings.border-radius, strength: root.settings-open ? 1 : 0, kind: 0 },
         { x: context.x, y: context.y, width: context.width, height: context.height, radius: 22px, strength: root.context-open && !context.solid ? 1 : 0, kind: 0 },
     ];
@@ -308,7 +313,12 @@ export component AppWindow inherits Window {
         }
     }
 
-    if root.menu != 0 && root.loaded: list := DarkGlass {
+    if root.menu == 4 && root.loaded: ChapterList {
+        x: root.menu-x; y: root.menu-y; width: root.menu-width; height: root.menu-height;
+        chapters: root.chapter-rows; now: root.chapter-now;
+        chosen(index) => { root.menu = 0; root.go-to-chapter(index); }
+    }
+    if root.menu != 0 && root.menu != 4 && root.loaded: list := DarkGlass {
         property <[Track]> tracks: root.menu == 1 ? root.subtitles : root.sounds;
         x: root.menu-x; y: root.menu-y; width: 276px; height: root.menu-height;
         border-radius: 22px;
@@ -403,15 +413,6 @@ export component AppWindow inherits Window {
                 Text { text: "/"; color: #ffffff80; font-size: 13px; vertical-alignment: center; }
                 Text { text: root.duration-text; color: #ffffffa6; font-size: 13px; vertical-alignment: center; }
             }
-            // The chapter, in the middle, as far as there is room between the two sides.
-            HorizontalLayout {
-                property <length> room: 2 * min(row.width / 2 - times.x - times.width, tools.x - row.width / 2) - 40px;
-                visible: self.room > 60px;
-                width: max(0px, min(self.preferred-width, self.room)); x: (parent.width - self.width) / 2;
-                spacing: 8px; alignment: center;
-                if root.chapter-name != "": Text { text: root.chapter-name; color: #ffffffe0; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-                Text { text: root.chapter-place; color: #ffffff99; font-size: 13px; vertical-alignment: center; }
-            }
             tools := HorizontalLayout {
                 x: parent.width - self.width; width: self.preferred-width;
                 // The volume is one button until the pointer reaches it.
@@ -426,6 +427,7 @@ export component AppWindow inherits Window {
                         Text { x: 144px; width: 46px; text: root.muted ? @tr("靜音") : round(root.volume) + "%"; color: root.muted ? #aeb9cc : #eef3fb; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
                     }
                 }
+                if root.chapter-rows.length > 0: GlassButton { label: @tr("章節"); glyph: "\u{e8fd}"; selected: root.menu == 4; clicked => { root.show-menu(root.menu == 4 ? 0 : 4); } }
                 GlassButton { label: @tr("播放速度"); text: root.speed + "×"; selected: root.menu == 3; clicked => { root.show-menu(root.menu == 3 ? 0 : 3); } }
                 GlassButton { label: @tr("字幕"); glyph: "\u{e7f0}"; selected: root.menu == 1; clicked => { root.show-menu(root.menu == 1 ? 0 : 1); } }
                 GlassButton { label: @tr("設定"); glyph: "\u{e713}"; selected: root.settings-open; clicked => { root.show-settings(!root.settings-open); } }
@@ -515,7 +517,7 @@ export component AppWindow inherits Window {
         x: root.context-at-x + self.width + 8px <= root.width ? root.context-at-x : max(8px, root.context-at-x - self.width);
         y: root.context-at-y + self.height + 8px <= root.height ? root.context-at-y : max(8px, min(root.context-at-y, root.height - 8px) - self.height);
         loaded: root.loaded; playing: root.playing && !root.ended; pinned: root.pinned; fullscreen: root.fullscreen;
-        speed: root.speed + "×"; keys: root.key-rows;
+        speed: root.speed + "×"; keys: root.key-rows; chapters: root.chapter-rows.length > 0;
         open-settings => { root.show-settings(true); }
         open-video => { root.context-open = false; root.open-video(); }
         toggle-play => { root.context-open = false; root.toggle-play(); }

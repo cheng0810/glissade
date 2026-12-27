@@ -1,0 +1,50 @@
+import { DarkGlass, Look } from "components.slint";
+
+export struct ChapterRow { name: string, at: string, picture: image }
+
+component Chapter inherits Rectangle {
+    in property <ChapterRow> chapter;
+    in property <bool> current;
+    callback clicked;
+    height: 59px;
+    border-radius: 12px;
+    background: root.current ? #ffffff2b : touch.has-hover ? #ffffff1c : transparent;
+    accessible-role: button;
+    accessible-label: root.chapter.name + " " + root.chapter.at;
+    accessible-checkable: true;
+    accessible-checked: root.current;
+    accessible-action-default => { root.clicked(); }
+    // The size is also in `src/main.rs`.
+    Rectangle {
+        x: 6px; width: 84px; height: 47px; border-radius: 8px; background: #00000059; clip: true;
+        Image { width: 100%; height: 100%; source: root.chapter.picture; image-fit: cover; }
+        if root.current: Rectangle { border-radius: 8px; border-width: 2px; border-color: Look.accent; }
+    }
+    Text {
+        x: 102px; width: time.x - self.x - 10px; text: root.chapter.name; color: root.current ? Look.accent : #eef3fb; font-size: 13px;
+        vertical-alignment: center; overflow: elide;
+    }
+    time := Text { x: parent.width - self.width - 12px; text: root.chapter.at; color: root.current ? Look.accent : #ffffffa6; font-size: 13px; vertical-alignment: center; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Every chapter with a picture from it. A press goes on from there.
+export component ChapterList inherits DarkGlass {
+    in property <[ChapterRow]> chapters;
+    in property <int> now;
+    callback chosen(int);
+    border-radius: 22px;
+    // Presses between the chapters do not reach the video.
+    TouchArea { }
+    list := Flickable {
+        x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px;
+        content-height: root.chapters.length * 63px - 4px;
+        // Opens where the film is, with a whole chapter at the top.
+        init => { self.content-y = -clamp((root.now - 2) * 63px, 0px, max(0px, self.content-height - self.height)); }
+        for chapter[index] in root.chapters: Chapter {
+            y: index * 63px;
+            chapter: chapter; current: index == root.now;
+            clicked => { root.chosen(index); }
+        }
+    }
+}

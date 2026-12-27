@@ -55,6 +55,7 @@ export component ContextMenu inherits DarkGlass {
     callback toggle-pinned;
     callback toggle-fullscreen;
     callback open-settings;
+    in property <bool> chapters;
     width: 256px;
     height: rows.preferred-height;
     border-radius: 22px;
@@ -64,6 +65,7 @@ export component ContextMenu inherits DarkGlass {
         Row { folder: true; label: @tr("開啟檔案…"); hint: "Ctrl+O"; clicked => { root.open-video(); } }
         Line { }
         if root.loaded: Row { glyph: root.playing ? "\u{e769}" : "\u{e768}"; label: root.playing ? @tr("暫停") : @tr("播放"); hint: root.keys[0].key; clicked => { root.toggle-play(); } }
+        if root.loaded && root.chapters: Row { glyph: "\u{e8fd}"; label: @tr("章節"); leads-on: true; clicked => { root.open-menu(4); } }
         if root.loaded: Row { glyph: "\u{ec4a}"; label: @tr("播放速度"); hint: root.speed; leads-on: true; clicked => { root.open-menu(3); } }
         if root.loaded: Row { glyph: "\u{e7f0}"; label: @tr("字幕"); leads-on: true; clicked => { root.open-menu(1); } }
         if root.loaded: Row { glyph: "\u{e8d6}"; label: @tr("音軌"); leads-on: true; clicked => { root.open-menu(2); } }

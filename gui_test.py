@@ -59,6 +59,12 @@ def make_media():
                      '-filter_complex', 'concat=n=2', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', 48, '-pix_fmt', 'yuv420p', halves])
     for job in jobs:
         ffmpeg(*job)
+    # Twelve chapters without names.
+    parts = MEDIA / 'parts.mkv'
+    if not parts.exists():
+        marks = MEDIA / 'parts.txt'
+        marks.write_text(';FFMETADATA1\n' + ''.join(f'[CHAPTER]\nTIMEBASE=1/1\nSTART={a}\nEND={a + 5}\n' for a in range(0, 60, 5)), encoding='utf-8')
+        ffmpeg('-i', halves, '-i', marks, '-map_metadata', 1, '-c', 'copy', parts)
     series = MEDIA / 'series'
     series.mkdir(exist_ok=True)
     for number in (1, 2, 10):
@@ -198,6 +204,8 @@ def main():
             signs = [white_rows(folder / f'{state}.ppm', .15, .45) for state in ('hidden', 'shown')]
             expect(signs[0] and signs[0] == signs[1], f'a positioned sign stays where it is {signs}')
         expect(number('menu.delay') == .2 and abs(number('menu.scale') - 1.1) < .001, 'the menu changes the size and delay of subtitles')
+        expect(report['chapters'] == '3' and report['chapter.now'] == '1' and 11 <= number('chapter.position') < 12.5 and report['chapter.playing'] == 'true' and report['chapter.menu'] == '0',
+               f"a press on a chapter plays from its beginning {report['chapter.position']}")
         expect(report['context.open'] == 'true' and (number('context.x'), number('context.y')) == (400, 150), 'the right-click menu opens at the pointer')
         expect(report['context.closed'] == 'true', 'Escape closes it')
         expect(report['corner.open'] == 'true' and number('corner.right') >= 8 and number('corner.below') >= 8, 'it stays inside the window')
@@ -210,13 +218,16 @@ def main():
         f'{at}\t0.0\t{MEDIA / place}{length}\n' for at, place, length in ((20.0, 'srt/film.mkv', '\t60.0'), (15.0, 'halves.mkv', '')))
     # As Glide writes them, whichever Python this is.
     films = films.replace('/', '\\')
-    with ThreadPoolExecutor(5) as pool:
+    with ThreadPoolExecutor(6) as pool:
+        parts = pool.submit(play, 'chapters', MEDIA / 'parts.mkv', mode='CHAPTERS')
         dialog = pool.submit(play, 'dialog', MEDIA / 'plain.mkv', mode='DIALOG')
         start = pool.submit(play, 'start', None, mode='START', films=films)
         series = pool.submit(play, 'series', MEDIA / 'series/ep 1.mkv', mode='SERIES', window='60 50 1100 700 1\n')
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
         single = pool.submit(hand_over)
         again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
+    parts = parts.result()
+    check(parts['colors'] == 'r' * 6 + 'g' * 6 and parts['second'] in ('第 2 章', 'Chapter 2'), f"every chapter has its own picture {parts['colors']}", failures)
     dialog = dialog.result()
     check(int(dialog['frames']) >= 20 and dialog['after.playing'] == 'true', f"the video goes on behind the file dialog, {dialog['frames']} frames in 1.5 s", failures)
     start = start.result()

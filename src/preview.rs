@@ -7,6 +7,7 @@ use crate::{
 };
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::{
+    collections::VecDeque,
     ffi::{c_int, c_void},
     path::PathBuf,
     ptr,
@@ -38,6 +39,8 @@ const OPTIONS: &[(&str, &str)] = &[
     ("audio-file-auto", "no"),
     ("sub-auto", "no"),
     ("osd-level", "0"),
+    // The size asked for has the right proportions but for rounding, which would leave a dark edge.
+    ("keepaspect", "no"),
     ("hr-seek", "no"),
     ("profile", "sw-fast"),
     ("vd-lavc-skiploopfilter", "all"),
@@ -57,6 +60,8 @@ pub struct Request {
     pub time: f64,
     pub width: u32,
     pub height: u32,
+    /// Not only the nearest frame that can be shown at once.
+    pub exact: bool,
     /// Comes back with the picture.
     pub key: (u32, i32),
 }
@@ -64,6 +69,8 @@ pub struct Request {
 #[derive(Default)]
 struct State {
     request: Option<Request>,
+    /// Made when there is no request.
+    later: VecDeque<Request>,
     closed: bool,
     signalled: bool,
 }
@@ -119,6 +126,19 @@ impl Previews {
     /// Replaces a request that has not started.
     pub fn request(&mut self, request: Request) {
         self.shared.update(|state| state.request = Some(request));
+        self.start();
+    }
+
+    /// Replaces all that wait for a moment without requests.
+    pub fn later(&mut self, requests: VecDeque<Request>) {
+        let any = !requests.is_empty();
+        self.shared.update(|state| state.later = requests);
+        if any {
+            self.start();
+        }
+    }
+
+    fn start(&mut self) {
         if self.thread.is_none() {
             let (shared, library, deliver) =
                 (self.shared.clone(), self.library.clone(), self.deliver);
@@ -148,7 +168,9 @@ fn work(shared: &Arc<Shared>, library: &std::path::Path, deliver: fn((u32, i32),
             Duration::MAX
         };
         let request = {
-            let waiting = |state: &mut State| state.request.is_none() && !state.closed;
+            let waiting = |state: &mut State| {
+                state.request.is_none() && state.later.is_empty() && !state.closed
+            };
             let state = shared.lock();
             let mut state = if limit == Duration::MAX {
                 shared.changed.wait_while(state, waiting)
@@ -163,7 +185,7 @@ fn work(shared: &Arc<Shared>, library: &std::path::Path, deliver: fn((u32, i32),
             if state.closed {
                 return;
             }
-            state.request.take()
+            state.request.take().or_else(|| state.later.pop_front())
         };
         let Some(request) = request else {
             engine = None;
@@ -220,7 +242,11 @@ impl Engine {
         self.mpv.command(&[
             "seek",
             &format!("{:.3}", request.time),
-            "absolute+keyframes",
+            if request.exact {
+                "absolute+exact"
+            } else {
+                "absolute+keyframes"
+            },
         ]);
         self.settle(request, SEEK_LIMIT)
     }

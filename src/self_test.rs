@@ -313,9 +313,16 @@ fn settings_steps() -> VecDeque<Step> {
 
 /// The right edge of the volume button while it is closed.
 fn volume(t: &Test) -> f32 {
+    use slint::Model;
     let window = t.ui.window();
     let size = window.size().to_logical(window.scale_factor());
-    size.width - 14. - 3. * 44. - 58.
+    // The button for chapters is there only with some.
+    let buttons = if t.ui.get_chapter_rows().row_count() > 0 {
+        4.
+    } else {
+        3.
+    };
+    size.width - 14. - buttons * 44. - 58.
 }
 
 pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Video>>>) {
@@ -389,6 +396,32 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 std::fs::write(t.folder.join("ready"), "").unwrap();
             };
             5000 => |t| t.note("name", t.ui.get_name());
+        };
+        wait_until_loaded(test, steps);
+        return;
+    }
+    if std::env::var_os("GLIDE_TEST_CHAPTERS").is_some() {
+        let steps = steps! {
+            0 => |t| t.ui.invoke_seek_to(0.6, true);
+            500 => |t| t.ui.set_menu(4);
+            200 => |t| t.picture("early");
+            2500 => |t| {
+                use slint::Model;
+                let rows = t.ui.get_chapter_rows();
+                // Red in the first half of the film, and green in the second.
+                let colors = rows.iter().map(|row| {
+                    let pixels = row.picture.to_rgba8().map(|pixels| pixels.as_slice()[0]);
+                    pixels.map_or('-', |pixel| if pixel.r > pixel.g { 'r' } else { 'g' })
+                });
+                t.note("colors", colors.collect::<String>());
+                t.note("second", rows.row_data(1).unwrap().name);
+                t.picture("list");
+                // Another menu, then back.
+                t.ui.set_menu(1);
+            };
+            200 => |t| t.ui.set_menu(4);
+            200 => |t| { t.picture("again"); t.ui.set_menu(0); };
+            200 => |t| t.picture("closed");
         };
         wait_until_loaded(test, steps);
         return;
@@ -576,6 +609,25 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             };
             300 => |t| { t.picture("docked-menu"); t.ui.set_menu(3); };
             300 => |t| { t.picture("speeds"); t.ui.set_menu(0); };
+            // The second of three chapters, from a pause.
+            0 => |t| {
+                use slint::Model;
+                t.note("chapters", t.ui.get_chapter_rows().row_count());
+                t.player.mpv.set("pause", "yes");
+                if t.ui.get_chapter_rows().row_count() > 0 { t.ui.set_menu(4); }
+            };
+            700 => |t| {
+                t.picture("chapters");
+                if t.ui.get_menu() == 4 {
+                    t.click(t.ui.get_menu_right() - 138., t.ui.get_menu_bottom() - 12. - 59. - 4. - 30.);
+                }
+            };
+            500 => |t| {
+                t.state("chapter");
+                t.note("chapter.now", t.ui.get_chapter_now());
+                t.note("chapter.menu", t.ui.get_menu());
+                t.ui.invoke_seek_to(0.58, true);
+            };
             // The right-click menu opens at the pointer, or to its other side at an edge.
             0 => |t| t.right_click(400., 150.);
             300 => |t| { t.context("context"); t.picture("context"); };

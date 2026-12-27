@@ -10,6 +10,7 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - Hardware decoding, where mpv supports it
 - Play, pause, seeking, frame steps, speed, volume and full screen
 - A timeline with chapter marks, and a picture, the time and the chapter under the pointer
+- A list of chapters with pictures, to go on from any of them
 - Subtitles in a file beside the video, dropped on the window, or chosen in the menu, with their size and delay
 - **Continue watching**: the start screen lists the last two unfinished films
 - Continuing where a film stopped, and remembering the volume and the size of subtitles
@@ -64,6 +65,7 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | `src/self_test.rs`, `gui_test.py` | The integration test |
 | `ui/main.slint` | The window, the controls and how far subtitles move |
 | `ui/context-menu.slint` | The right-click menu |
+| `ui/chapters.slint` | The list of chapters |
 | `ui/start.slint` | The card on the start screen |
 | `ui/ribbon.slint` | The timeline, drawn as the light of the icon |
 | `ui/hints.slint` | What a key did, for a moment over the video |
