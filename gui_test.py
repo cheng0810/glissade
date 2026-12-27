@@ -103,7 +103,7 @@ def make_media():
     (inside / 'subs/2_English.srt').write_text(srt, encoding='utf-8')
     if not (inside / 'film.mkv').exists():
         ffmpeg('-i', series / 'ep 1.mkv', '-i', inside / 'subs/2_English.srt', '-c', 'copy', '-disposition:s:0', 0, '-metadata:s:s:0', 'language=jpn', inside / 'film.mkv')
-    for name, files in (('lone', ['2_English']), ('choice', ['2_English', '10_French'])):
+    for name, files in (('lone', ['2_English']), ('choice', ['2_English', '3_Dansk', '4_Suomi', '5_Norsk', '10_French'])):
         (MEDIA / name / 'subs').mkdir(parents=True, exist_ok=True)
         shutil.copy(series / 'ep 1.mkv', MEDIA / name / 'film.mkv')
         for file in files:
@@ -250,6 +250,7 @@ def main():
                f"a press on a chapter plays from its beginning {report['chapter.position']}")
         expect(report['context.open'] == 'true' and (number('context.x'), number('context.y')) == (400, 150), 'the right-click menu opens at the pointer')
         expect(report['context.closed'] == 'true', 'Escape closes it')
+        expect(report['low'] == 'true', 'it stays off the controls, and so stays glass')
         kind = name.upper()
         expect(sorted(report['subtitle.names'].split(', ')) == [f'English · {kind}', f'同名字幕 · {kind}', f'繁體中文 · {kind}'], f"files beside the film have names that say which they are [{report['subtitle.names']}]")
         lists = {key: report[f'beside.{key}'] for key in ('subtitles', 'crossed', 'speed', 'chapters', 'left')}
@@ -297,7 +298,7 @@ def main():
     check(start['forgotten'] == 'true', 'clearing the history empties the list', failures)
     lone, choice, inside, formats = lone.result(), choice.result(), inside.result(), formats.result()
     check((lone['names'], lone['subtitled']) == ('2_English.srt', 'true'), f"the only subtitles of the only film show {lone['names']}", failures)
-    check((choice['names'], choice['subtitled']) == ('2_English.srt, 10_French.srt', 'false'), f"several are listed {choice['names']}", failures)
+    check((choice['names'], choice['subtitled']) == ('2_English.srt, 3_Dansk.srt, 4_Suomi.srt, 5_Norsk.srt, 10_French.srt', 'false'), f"several are listed in order {choice['names']}", failures)
     check(inside['names'] == '日本語, 2_English.srt' and inside['external'] != 'yes', f"and never replace those in the film {inside['names'], inside['external']}", failures)
     played = [formats[f'format.{number}'].split(' ')[0] for number in range(len(FORMATS))]
     moving = all(float(formats[f'position.{number}'] or 0) > 0 for number in range(len(FORMATS)))

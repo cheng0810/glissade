@@ -143,6 +143,8 @@ pub struct Player {
     ready: Cell<bool>,
     /// Set until a subtitle file is listed that should show if it is the only one.
     show_only_subtitle: Cell<bool>,
+    /// The subtitle files that were added, in their order. mpv loads them side by side.
+    offered: RefCell<Vec<PathBuf>>,
     memory: RefCell<Memory>,
     delay: Cell<f64>,
     saver: Timer,
@@ -332,6 +334,7 @@ impl Player {
     /// choice to make.
     fn offer_subtitles(&self, files: &[PathBuf]) {
         self.show_only_subtitle.set(files.len() == 1);
+        self.offered.replace(files.to_vec());
         for file in files {
             self.mpv
                 .command(&["sub-add", &file.to_string_lossy(), "auto"]);
@@ -568,10 +571,19 @@ impl Player {
             }
             "track-list" => {
                 let tracks = |kind: &str| -> Vec<Track> {
-                    value
-                        .list()
-                        .iter()
+                    let offered = self.offered.borrow();
+                    let place = |track: &Value| {
+                        let file = track.get("external-filename").text().map(Path::new);
+                        offered.iter().position(|other| Some(&**other) == file)
+                    };
+                    let tracks = value.list().iter();
+                    let mut tracks: Vec<_> = tracks
                         .filter(|track| track.get("type").text() == Some(kind))
+                        .collect();
+                    // All others stay first, in mpv's order.
+                    tracks.sort_by_key(|track| place(track));
+                    tracks
+                        .into_iter()
                         .map(|track| {
                             let id = track.get("id").number().unwrap_or(0.) as i32;
                             Track {
@@ -1178,6 +1190,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         waiting: RefCell::new(file.map(PathBuf::from)),
         ready: Cell::default(),
         show_only_subtitle: Cell::default(),
+        offered: RefCell::default(),
         memory: RefCell::new(memory),
         delay: Cell::default(),
         saver: Timer::default(),

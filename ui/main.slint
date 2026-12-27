@@ -537,9 +537,11 @@ export component AppWindow inherits Window {
     context := ContextMenu {
         visible: root.context-open;
         solid: !Look.glass || !root.loaded || root.settings-open || root.context-on-panel;
-        // Opens to the other side of the pointer where there is no room.
+        // Opens to the other side of the pointer where there is no room. The controls count as
+        // the edge, because glass blurs only the video and their words would show through.
         x: root.context-at-x + self.width + 8px <= root.width ? root.context-at-x : max(8px, root.context-at-x - self.width);
-        y: root.context-at-y + self.height + 8px <= root.height ? root.context-at-y : max(8px, min(root.context-at-y, root.height - 8px) - self.height);
+        property <length> floor: root.visible-controls && root.loaded ? panel.y - 4px : root.height - 8px;
+        y: root.context-at-y + self.height <= self.floor ? root.context-at-y : max(root.video-top + 8px, min(root.context-at-y, self.floor) - self.height);
         loaded: root.loaded; playing: root.playing && !root.ended; pinned: root.pinned; fullscreen: root.fullscreen;
         speed: root.speed + "×"; keys: root.key-rows; chapters: root.chapter-rows.length > 0;
         menu: root.menu;
@@ -553,6 +555,7 @@ export component AppWindow inherits Window {
     }
     out property <length> hint-x: corner.x;
     out property <length> hint-y: corner.y;
+    out property <bool> context-solid: context.solid;
     out property <length> context-x: context.x;
     out property <length> context-y: context.y;
     out property <length> context-width: context.width;

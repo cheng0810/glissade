@@ -785,7 +785,14 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 // Down to the controls, across the subtitles.
                 t.right_click(340., size.height - 455.);
             };
-            200 => |t| { t.picture("solid"); t.key("\u{1b}"); };
+            200 => |t| {
+                t.picture("low");
+                let ui = &t.ui;
+                let end = ui.get_context_y() + ui.get_context_height();
+                let clear = end <= ui.get_panel_y() && !ui.get_context_solid();
+                t.note("low", clear);
+                t.key("\u{1b}");
+            };
             800 => |t| { t.note("unpinned", !t.ui.get_pinned()); t.picture("toast"); };
             0 => |t| { t.ui.invoke_choose_subtitle(0); t.ui.invoke_set_level(60.); };
             300 => |t| t.note("subtitles-off", !t.ui.get_subtitled());
