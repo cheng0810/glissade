@@ -1,12 +1,5 @@
-export global Look {
-    // Whether this computer can draw glass, and whether it should.
-    in property <bool> able: true;
-    in property <bool> wanted: true;
-    out property <bool> glass: root.able && root.wanted;
-    // The light of the icon.
-    out property <color> accent: #ffc08a;
-    out property <color> on: #e0705e;
-}
+import { Look, Tip, Reach } from "look.slint";
+export { Look }
 
 // The dark counterpart of Glint's glass. `src/glass.rs` draws the blurred video below it, for
 // the panes that the window lists.
@@ -31,13 +24,18 @@ export component GlassButton inherits Rectangle {
     in property <int> symbol;
     in property <bool> selected;
     in property <bool> enabled: true;
+    // The key that does the same.
+    in property <string> hint;
+    out property <bool> focused: reach.has-focus;
     callback clicked;
-    opacity: root.enabled ? 1 : 0.35;
+    public function take-focus() { reach.focus(); }
+    opacity: root.enabled ? 1 : 0.36;
     accessible-enabled: root.enabled;
     width: root.text != "" ? 58px : 44px;
     height: 44px;
     border-radius: self.height / 2;
-    background: touch.pressed ? #ffffff40 : touch.has-hover ? #ffffff24 : root.selected ? #ffffff2b : transparent;
+    background: Look.back(root.selected, touch.has-hover, touch.pressed);
+    animate background { duration: 120ms; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
@@ -45,7 +43,7 @@ export component GlassButton inherits Rectangle {
         text: root.text != "" ? root.text : root.glyph;
         font-family: root.text != "" ? "" : "Segoe MDL2 Assets";
         font-size: root.text != "" ? 13px : 17px;
-        color: #eef3fb;
+        color: Look.text;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -59,15 +57,20 @@ export component GlassButton inherits Rectangle {
         Rectangle { x: 0; width: 5px; border-radius: 1.5px; background: white; }
         Rectangle { x: 9px; width: 5px; border-radius: 1.5px; background: white; }
     }
-    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    reach := Reach { enabled: root.enabled; pressed => { root.clicked(); } }
+    touch := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        changed has-hover => { if (self.has-hover) { Tip.show(root.label, root.hint, root.absolute-position, root.width, root.height); } else { Tip.hide(root.label); } }
+        clicked => { Tip.hide(root.label); root.clicked(); }
+    }
 }
 
 // A thin track with a round handle.
 export component Track inherits Rectangle {
     in property <float> value;
     in property <string> label;
-    in property <color> fill: #eef3fb;
-    in property <length> thickness: 4px;
+    out property <bool> focused: reach.has-focus;
+    callback slid(int);
     out property <bool> pressed: touch.pressed;
     out property <float> aim: clamp(touch.mouse-x / touch.width, 0, 1);
     callback moved(float);
@@ -77,16 +80,17 @@ export component Track inherits Rectangle {
     accessible-label: root.label;
     accessible-value: round(root.part * 100);
     Rectangle {
-        height: root.thickness; border-radius: self.height / 2; background: #ffffff4d;
+        height: 4px; border-radius: self.height / 2; background: #ffffff4d;
     }
     Rectangle {
-        x: 0; width: root.width * root.part; height: root.thickness; border-radius: self.height / 2; background: root.fill;
+        x: 0; width: root.width * root.part; height: 4px; border-radius: self.height / 2; background: Look.value;
     }
     Rectangle {
         x: root.width * root.part - self.width / 2;
-        width: 14px; height: 14px; border-radius: 7px; background: white;
+        width: 16px; height: 16px; border-radius: 8px; background: white;
         drop-shadow-blur: 4px; drop-shadow-offset-y: 1px; drop-shadow-color: #00000066;
     }
+    reach := Reach { x: -8px; width: parent.width + 16px; height: 24px; slides: true; slid(by) => { root.slid(by); } }
     touch := TouchArea {
         mouse-cursor: pointer;
         moved => { root.moved(root.aim); }
@@ -102,23 +106,27 @@ export component Track inherits Rectangle {
 export component Choice inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
+    // Gets the focus when its list opens from the keyboard.
+    in property <bool> first: root.selected;
     callback clicked;
-    height: 40px;
+    height: 38px;
     border-radius: 12px;
-    background: root.selected ? #ffffff2b : touch.has-hover ? #ffffff1c : transparent;
+    background: Look.back(root.selected, touch.has-hover, touch.pressed);
+    animate background { duration: 120ms; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-checkable: true;
     accessible-checked: root.selected;
     accessible-action-default => { root.clicked(); }
     Text {
-        x: 12px; width: parent.width - 44px; text: root.label; color: #eef3fb; font-size: 13px;
+        x: 12px; width: parent.width - 44px; text: root.label; color: root.selected ? white : Look.text; font-size: 13px;
         vertical-alignment: center; overflow: elide;
     }
     if root.selected: Text {
-        x: parent.width - 28px; text: "\u{e73e}"; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: #eef3fb;
+        x: parent.width - 28px; text: "\u{e73e}"; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: white;
         vertical-alignment: center;
     }
+    Reach { round: 12px; first: root.first; pressed => { root.clicked(); } }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -130,11 +138,13 @@ component StepButton inherits Rectangle {
     callback clicked;
     width: 34px;
     border-radius: 15px;
-    background: touch.pressed ? #ffffff40 : touch.has-hover ? #ffffff24 : transparent;
+    background: Look.back(false, touch.has-hover, touch.pressed);
+    animate background { duration: 120ms; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.began(); root.clicked(); }
-    Text { text: root.sign; font-size: 16px; color: #eef3fb; horizontal-alignment: center; vertical-alignment: center; }
+    Text { text: root.sign; font-size: 16px; color: Look.text; horizontal-alignment: center; vertical-alignment: center; }
+    Reach { round: 15px; pressed => { root.began(); root.clicked(); } }
     touch := TouchArea {
         mouse-cursor: pointer;
         pointer-event(event) => { if (event.kind == PointerEventKind.down) { root.began(); } }
@@ -152,13 +162,13 @@ export component Stepper inherits Rectangle {
     width: 124px;
     height: 30px;
     border-radius: 15px;
-    background: #ffffff14;
+    background: Look.track;
     Timer {
         interval: 80ms; running: less.pressed || more.pressed;
         triggered => { root.ticks += 1; if (root.ticks > 5) { root.stepped(less.pressed ? -1 : 1); } }
     }
     less := StepButton { x: 0; sign: "−"; label: root.label + " −"; began => { root.ticks = 0; } clicked => { if (root.ticks <= 5) { root.stepped(-1); } } }
-    Text { text: root.text; font-size: 13px; color: #eef3fb; horizontal-alignment: center; vertical-alignment: center; }
+    Text { text: root.text; font-size: 13px; color: Look.text; horizontal-alignment: center; vertical-alignment: center; }
     TouchArea { x: 34px; width: parent.width - 68px; mouse-cursor: pointer; clicked => { root.reset(); } }
     more := StepButton { x: parent.width - self.width; sign: "+"; label: root.label + " +"; began => { root.ticks = 0; } clicked => { if (root.ticks <= 5) { root.stepped(1); } } }
 }
@@ -175,14 +185,43 @@ export component Toast inherits DarkGlass {
         triggered => { root.ticks += 1; if (root.ticks >= 40 && !hover.has-hover && !act.has-hover) { root.message = ""; } }
     }
     visible: root.message != "";
-    width: words.preferred-width + 36px + (root.action != "" ? offer.preferred-width + 26px : 0px);
-    height: 42px; border-radius: 14px;
+    width: words.preferred-width + 40px + (root.action != "" ? offer.preferred-width + 26px : 0px);
+    height: 44px; border-radius: 22px;
     hover := TouchArea { }
-    words := Text { x: 18px; text: root.message; color: #eef3fb; font-size: 13px; vertical-alignment: center; accessible-role: text; accessible-label: self.text; }
-    offer := Text { x: parent.width - self.width - 18px; visible: root.action != ""; text: root.action; color: act.has-hover ? white : Look.accent; font-size: 13px; vertical-alignment: center; }
+    words := Text { x: 20px; text: root.message; color: Look.text; font-size: 13px; vertical-alignment: center; accessible-role: text; accessible-label: self.text; }
+    offer := Text { x: parent.width - self.width - 20px; visible: root.action != ""; text: root.action; color: act.has-hover ? white : Look.action; font-size: 13px; vertical-alignment: center; }
+    Reach { x: offer.x - 10px; width: offer.width + 20px; y: 6px; height: 32px; enabled: root.action != ""; visible: self.enabled; pressed => { root.message = ""; root.acted(); } }
     act := TouchArea {
         x: offer.x - 10px; width: offer.width + 28px; visible: root.action != ""; mouse-cursor: pointer;
         accessible-role: button; accessible-label: root.action; accessible-action-default => { root.message = ""; root.acted(); }
         clicked => { root.message = ""; root.acted(); }
+    }
+}
+
+// The most likely action. Its colors flow to the right once when the pointer arrives.
+export component MainButton inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    property <duration> began;
+    property <bool> flows;
+    property <float> part: root.flows ? clamp((animation-tick() - root.began) / 2500ms, 0, 1) : 0;
+    changed part => { if (root.part >= 1) { root.flows = false; } }
+    width: 148px; height: 44px; border-radius: 22px;
+    background: @linear-gradient(105deg, #b583ec 0%, #ff9482 50%, #ffcf86 100%);
+    accessible-role: button; accessible-label: root.text; accessible-action-default => { root.clicked(); }
+    // Three buttons wide: the colors, their mirror image, and the colors again.
+    if root.flows: Rectangle {
+        border-radius: 22px; clip: true;
+        Rectangle {
+            x: -2 * root.width * (1 - root.part * root.part * (3 - 2 * root.part)); width: 3 * root.width;
+            background: @linear-gradient(105deg, #b583ec 1.3%, #ff9482 17.5%, #ffcf86 33.8%, #ff9482 50%, #b583ec 66.2%, #ff9482 82.5%, #ffcf86 98.7%);
+        }
+    }
+    Text { text: root.text; color: #2a1b3e; font-size: 14px; font-weight: 600; }
+    Reach { pressed => { root.clicked(); } }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => { if (self.has-hover && Look.moves && !root.flows) { root.began = animation-tick(); root.flows = true; } }
+        clicked => { root.clicked(); }
     }
 }

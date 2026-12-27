@@ -1,12 +1,13 @@
 import { DarkGlass, Look, GlassButton, Track as Bar, Choice, Stepper, Toast } from "components.slint";
 import { ContextMenu } from "context-menu.slint";
-import { PlayHint, CornerHint } from "hints.slint";
+import { PlayHint, CornerHint, Tooltip } from "hints.slint";
+import { Tip, Keyboard } from "look.slint";
 import { StartCard, UnfinishedFilm } from "start.slint";
 import { ChapterList, ChapterRow } from "chapters.slint";
 import { Ribbon } from "ribbon.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
 import { SettingsPanel, Settings, KeyRow } from "settings-panel.slint";
-export { Settings, KeyRow, Look, UnfinishedFilm }
+export { Settings, KeyRow, Look, Keyboard, UnfinishedFilm }
 
 export struct Track { id: int, label: string, selected: bool }
 
@@ -63,7 +64,27 @@ export component AppWindow inherits Window {
     in-out property <bool> shown: true;
     // 0 none, 1 subtitles, 2 sound, 3 speed, 4 chapters.
     in-out property <int> menu;
-    changed menu => { root.want-chapter-pictures(root.menu == 4); }
+    property <int> menu-before;
+    changed menu => {
+        root.want-chapter-pictures(root.menu == 4);
+        // The focus goes back to what opened the list.
+        if (root.menu == 0 && !root.settings-open && Keyboard.on) {
+            if (root.context-open) { context.take-focus(); } else if (root.menu-before == 1) { subtitle-button.take-focus(); } else if (root.menu-before == 3) { speed-button.take-focus(); } else { keys.focus(); }
+        }
+        root.menu-before = root.menu;
+    }
+    changed settings-open => {
+        if (Keyboard.on) {
+            if (root.settings-open) { settings.take-focus(); } else if (root.loaded) { gear.take-focus(); } else { keys.focus(); }
+        }
+    }
+    // These take away what may have the focus.
+    changed context-open => { if (!root.context-open && !root.settings-open && Keyboard.on) { keys.focus(); } }
+    changed loaded => { keys.focus(); }
+    changed visible-controls => { if (!root.visible-controls && Keyboard.on) { keys.focus(); } }
+    changed fullscreen => { if (Keyboard.on && !full-button.focused) { keys.focus(); } }
+    // For a press of the pointer, and when what had the focus is gone.
+    public function release-focus() { keys.focus(); }
     callback want-chapter-pictures(bool);
     in property <float> subtitle-scale: 1;
     in property <float> subtitle-delay;
@@ -91,6 +112,9 @@ export component AppWindow inherits Window {
         : root.hint-kind == 3 ? (root.muted ? @tr("靜音") : round(root.volume) + "%") : root.hint-kind == 7 ? root.settings.hold + "×" : root.hint-word;
     Timer { interval: 100ms; running: root.hint-ticks > 0; triggered => { root.hint-ticks -= 1; } }
     property <int> loudest: root.settings.boost ? 150 : 100;
+    out property <bool> tip-shown: tip.shown;
+    out property <bool> tip-solid: tip.solid;
+    out property <string> tip-text: tip.words + "|" + tip.key;
     in property <bool> has-previous;
     in property <bool> has-next;
     // The right-click menu, at the pointer.
@@ -163,9 +187,9 @@ export component AppWindow inherits Window {
 
     // The list above the controls. The rows below its tracks keep their place, and a long list
     // scrolls above them.
-    property <length> menu-fixed: 24px + (root.menu == 1 ? 189px : 0px);
-    property <length> menu-wanted: root.menu == 3 ? 6 * 44px - 4px : root.menu == 4 ? root.chapter-rows.length * 63px - 4px : max(1, (root.menu == 1 ? root.subtitles : root.sounds).length) * 44px - 4px;
-    property <length> menu-room: clamp(root.menu-wanted, 40px, clamp(root.menu == 4 ? 6 * 63px - 4px : 10000px, 40px, (root.context-open ? root.menu-limit - 8px : panel.y - 32px) - root.video-top - root.menu-fixed));
+    property <length> menu-fixed: 24px + (root.menu == 1 ? 181px : 0px);
+    property <length> menu-wanted: root.menu == 3 ? 6 * 42px - 4px : root.menu == 4 ? root.chapter-rows.length * 63px - 4px : max(1, (root.menu == 1 ? root.subtitles : root.sounds).length) * 42px - 4px;
+    property <length> menu-room: clamp(root.menu-wanted, 38px, clamp(root.menu == 4 ? 6 * 63px - 4px : 10000px, 38px, (root.context-open ? root.menu-limit - 8px : panel.y - 32px) - root.video-top - root.menu-fixed));
     property <length> menu-height: root.menu-fixed + root.menu-room;
     property <length> menu-width: root.menu == 4 ? 300px : 276px;
     // Beside the right-click menu, on its other side where there is no room. The first choice is
@@ -185,11 +209,12 @@ export component AppWindow inherits Window {
         { x: 0px, y: 0px, width: root.width, height: 32px, radius: 0px, strength: root.docked && root.filled ? 1 : 0, kind: 2 },
         { x: 0px, y: panel.y - 8px, width: panel.width, height: panel.height + 8px, radius: 0px, strength: root.docked || !root.loaded ? 0 : root.fade, kind: 3 },
         { x: middle.x, y: middle.y, width: middle.width, height: middle.height, radius: middle.width / 2, strength: middle.opacity, kind: 0 },
-        { x: corner.x, y: corner.y, width: corner.width, height: corner.height, radius: 14px, strength: corner.opacity, kind: 0 },
-        { x: toast.x, y: toast.y, width: toast.width, height: toast.height, radius: 14px, strength: toast.visible ? 1 : 0, kind: 0 },
+        { x: corner.x, y: corner.y, width: corner.width, height: corner.height, radius: corner.border-radius, strength: corner.opacity, kind: 0 },
+        { x: toast.x, y: toast.y, width: toast.width, height: toast.height, radius: toast.border-radius, strength: toast.visible ? 1 : 0, kind: 0 },
         { x: root.menu-x, y: root.menu-y, width: root.menu-width, height: root.menu-height, radius: 22px, strength: root.menu != 0 && !root.menu-solid ? 1 : 0, kind: 0 },
         { x: settings.x, y: settings.y, width: settings.width, height: settings.height, radius: settings.border-radius, strength: root.settings-open ? 1 : 0, kind: 0 },
         { x: context.x, y: context.y, width: context.width, height: context.height, radius: 22px, strength: root.context-open && !context.solid ? 1 : 0, kind: 0 },
+        { x: tip.x, y: tip.y, width: tip.width, height: tip.height, radius: tip.border-radius, strength: tip.solid ? 0 : tip.opacity, kind: 0 },
     ];
 
     property <float> hovered-part: timeline.hovered && panel.visible ? timeline.aim : -1;
@@ -238,10 +263,28 @@ export component AppWindow inherits Window {
     }
 
     forward-focus: keys;
+    // The words for a button of the bar are above the timeline, all others at their button.
+    property <bool> tip-high: Tip.at.y > panel.y;
+    property <length> ring-left: max(1px, Keyboard.at.x - 4px);
+    property <length> ring-top: max(1px, Keyboard.at.y - 4px);
+    property <length> corner-right: root.settings-open ? settings.x - 12px : root.width - 20px;
+    property <length> corner-top: root.docked ? 48px : 28px;
+    out property <length> settings-x: settings.x;
+    out property <length> settings-y: settings.y;
+    out property <length> settings-height: settings.height;
+    out property <length> hint-x: corner.x;
+    out property <length> hint-y: corner.y;
+    out property <bool> context-solid: context.solid;
+    out property <length> context-x: context.x;
+    out property <length> context-y: context.y;
+    out property <length> context-width: context.width;
+    out property <length> context-height: context.height;
     keys := FocusScope {
         property <bool> forward-down;
         property <int> action;
+        focus-gained(reason) => { Keyboard.on = false; Keyboard.heard = true; }
         key-pressed(event) => {
+            Keyboard.heard = true;
             root.wake();
             if (settings.capturing >= 0) {
                 if (event.text == Key.Escape || root.assign-key(settings.capturing, event.text)) { settings.capturing = -1; }
@@ -250,6 +293,12 @@ export component AppWindow inherits Window {
             if (event.text == Key.Escape) {
                 if (root.context-open && root.menu == 0) { root.context-open = false; } else if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.fullscreen) { root.toggle-fullscreen(); }
                 return accept;
+            }
+            // Into what lies on top, before all else.
+            if (event.text == Key.Tab && self.has-focus && !event.modifiers.shift) {
+                if (root.menu != 0 && root.loaded && (root.menu != 2 || root.sounds.length > 0)) { Keyboard.asked += 1; return accept; }
+                if (root.context-open) { context.take-focus(); return accept; }
+                if (root.settings-open) { settings.take-focus(); return accept; }
             }
             if (event.modifiers.control) {
                 if (event.text == "o" || event.text == "O") { root.open-video(); return accept; }
@@ -278,291 +327,301 @@ export component AppWindow inherits Window {
             }
             return reject;
         }
-    }
 
-    TouchArea {
-        mouse-cursor: root.visible-controls ? default : none;
-        clicked => {
-            if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.loaded) { root.play-or-pause(); }
-        }
-        double-clicked => { root.toggle-fullscreen(); }
-        // Also gets what the controls do not use. Touchpads send parts of a notch, which add up.
-        property <float> turned;
-        scroll-event(event) => {
-            if (!root.loaded || root.menu != 0 || root.settings-open || root.context-open) { return reject; }
-            self.turned += event.delta-y / 60px;
-            if (abs(self.turned) >= 0.99) {
-                root.show-hint(3, "");
-                root.set-level(root.volume + 5 * round(self.turned));
-                self.turned = 0;
+        TouchArea {
+            mouse-cursor: root.visible-controls ? default : none;
+            clicked => {
+                if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.loaded) { root.play-or-pause(); }
             }
-            return accept;
-        }
-        pointer-event(event) => {
-            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) { root.open-context(self.mouse-x, self.mouse-y); }
-        }
-    }
-
-    // `src/glass.rs` paints the dusk below this.
-    if !root.filled: Rectangle {
-        background: root.dusk ? transparent : @linear-gradient(160deg, #2a1f49 0%, #0e1222 100%);
-    }
-    welcome := StartCard {
-        // Settings that need its room take its place.
-        visible: root.start-shown;
-        notice: root.notice; films: root.unfinished;
-        x: (root.width - self.width) / 2;
-        y: max(40px, (root.height - self.height) / 2);
-        open-video => { root.open-video(); }
-        open-film(path) => { root.open-unfinished(path); }
-    }
-
-    if root.docked: Rectangle {
-        y: 0; height: 32px;
-        background: root.loaded && !Look.glass ? #141c2b : transparent;
-        TitleBar {
-            width: parent.width;
-            title: root.title;
-            icon: root.icon;
-            open-video => { root.open-video(); }
-            maximized: root.window-maximized;
-            drag-window => { root.drag-window(); }
-            window-menu(x, y) => { root.window-menu(x, y); }
-            minimize-window => { root.minimize-window(); }
-            toggle-maximized => { root.toggle-maximized(); }
-            close-window => { root.close-window(); }
-        }
-    }
-
-    // Docked, the bar has the colors of the video above it. In full screen it has no edge: the
-    // glass begins above the light and grows denser downwards.
-    panel := Rectangle {
-        width: root.width;
-        height: root.docked ? 76px : 112px;
-        y: root.height - self.height;
-        background: root.docked ? (Look.glass ? transparent : #141c2b) : Look.glass ? transparent : @linear-gradient(180deg, #0b122000 0%, #0b1220d9 60%);
-        visible: root.fade > 0 && root.loaded;
-        opacity: root.fade;
-        property <length> side: root.docked ? 14px : 22px;
-        TouchArea { }
-        timeline := Ribbon {
-            // On the lower edge of the video, which it reaches over a little.
-            x: root.docked ? 0px : 28px; y: root.docked ? -12px : 14px;
-            width: parent.width - 2 * self.x; height: 24px;
-            label: @tr("播放進度"); marks: root.chapters;
-            value: self.pressed ? self.aim : root.duration > 0 ? root.position / root.duration : 0;
-            moved(part) => { root.seek-to(part, false); }
-            released(part) => { root.seek-to(part, true); }
-        }
-        row := Rectangle {
-            x: panel.side; width: parent.width - 2 * panel.side;
-            y: root.docked ? 20px : 48px; height: 44px;
-            // Playing keeps its place, and the videos before and after unfold beside it.
-            transport := TouchArea {
-                x: 0; width: self.has-hover ? 140px : 44px;
-                animate width { duration: 140ms; easing: ease-out; }
-                Rectangle {
-                    clip: true;
-                    GlassButton {
-                        x: 0;
-                        label: root.playing && !root.ended ? @tr("暫停") : @tr("播放"); symbol: root.playing && !root.ended ? 2 : 1;
-                        clicked => { root.toggle-play(); }
-                    }
-                    GlassButton { x: 48px; visible: transport.width > 60px; label: @tr("上一部"); glyph: "\u{e892}"; enabled: root.has-previous; clicked => { root.step-file(-1); } }
-                    GlassButton { x: 96px; visible: transport.width > 60px; label: @tr("下一部"); glyph: "\u{e893}"; enabled: root.has-next; clicked => { root.step-file(1); } }
+            double-clicked => { root.toggle-fullscreen(); }
+            // Also gets what the controls do not use. Touchpads send parts of a notch, which add up.
+            property <float> turned;
+            scroll-event(event) => {
+                if (!root.loaded || root.menu != 0 || root.settings-open || root.context-open) { return reject; }
+                self.turned += event.delta-y / 60px;
+                if (abs(self.turned) >= 0.99) {
+                    root.show-hint(3, "");
+                    root.set-level(root.volume + 5 * round(self.turned));
+                    self.turned = 0;
                 }
+                return accept;
             }
-            times := HorizontalLayout {
-                x: transport.width + 12px; width: self.preferred-width; spacing: 5px;
-                Text { text: root.position-text; color: white; font-size: 14px; font-weight: 600; vertical-alignment: center; }
-                Text { text: "/"; color: #ffffff80; font-size: 13px; vertical-alignment: center; }
-                Text { text: root.duration-text; color: #ffffffa6; font-size: 13px; vertical-alignment: center; }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) { root.open-context(self.mouse-x, self.mouse-y); }
             }
-            tools := HorizontalLayout {
-                x: parent.width - self.width; width: self.preferred-width;
-                // The volume is one button until the pointer reaches it.
-                sound := TouchArea {
-                    property <bool> open: self.has-hover || level.pressed;
-                    width: self.open ? 198px : 44px;
+        }
+
+        // `src/glass.rs` paints the dusk below this.
+        if !root.filled: Rectangle {
+            background: root.dusk ? transparent : @linear-gradient(160deg, #2a1f49 0%, #0e1222 100%);
+        }
+        welcome := StartCard {
+            // Settings that need its room take its place.
+            visible: root.start-shown;
+            notice: root.notice; films: root.unfinished;
+            x: (root.width - self.width) / 2;
+            y: max(40px, (root.height - self.height) / 2);
+            open-video => { root.open-video(); }
+            open-film(path) => { root.open-unfinished(path); }
+        }
+
+        if root.docked: Rectangle {
+            y: 0; height: 32px;
+            background: root.loaded && !Look.glass ? #141c2b : transparent;
+            TitleBar {
+                width: parent.width;
+                title: root.title;
+                icon: root.icon;
+                open-video => { root.open-video(); }
+                maximized: root.window-maximized;
+                drag-window => { root.drag-window(); }
+                window-menu(x, y) => { root.window-menu(x, y); }
+                minimize-window => { root.minimize-window(); }
+                toggle-maximized => { root.toggle-maximized(); }
+                close-window => { root.close-window(); }
+            }
+        }
+
+        // Docked, the bar has the colors of the video above it. In full screen it has no edge: the
+        // glass begins above the light and grows denser downwards.
+        panel := Rectangle {
+            width: root.width;
+            height: root.docked ? 76px : 112px;
+            y: root.height - self.height;
+            background: root.docked ? (Look.glass ? transparent : #141c2b) : Look.glass ? transparent : @linear-gradient(180deg, #0b122000 0%, #0b1220d9 60%);
+            visible: (root.fade > 0 || root.visible-controls) && root.loaded;
+            opacity: root.fade;
+            property <length> side: root.docked ? 14px : 22px;
+            TouchArea { }
+            timeline := Ribbon {
+                // On the lower edge of the video, which it reaches over a little.
+                x: root.docked ? 0px : 28px; y: root.docked ? -12px : 14px;
+                width: parent.width - 2 * self.x; height: 24px;
+                label: @tr("播放進度"); marks: root.chapters;
+                value: self.pressed ? self.aim : root.duration > 0 ? root.position / root.duration : 0;
+                moved(part) => { root.seek-to(part, false); }
+                released(part) => { root.seek-to(part, true); }
+            }
+            row := Rectangle {
+                x: panel.side; width: parent.width - 2 * panel.side;
+                y: root.docked ? 20px : 48px; height: 44px;
+                // Playing keeps its place, and the videos before and after unfold beside it.
+                transport := TouchArea {
+                    x: 0; width: self.has-hover || play-button.focused || previous-button.focused || next-button.focused ? 140px : 44px;
                     animate width { duration: 140ms; easing: ease-out; }
                     Rectangle {
                         clip: true;
-                        GlassButton { x: 0; label: @tr("靜音"); glyph: root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}"; clicked => { root.toggle-mute(); } }
-                        level := Bar { x: 52px; width: 88px; visible: sound.width > 60px; label: @tr("音量"); value: root.muted ? 0 : root.volume / root.loudest; moved(part) => { root.set-level(part * root.loudest); } }
-                        Text { x: 144px; width: 46px; text: root.muted ? @tr("靜音") : round(root.volume) + "%"; color: root.muted ? #aeb9cc : #eef3fb; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
-                    }
-                }
-                if root.chapter-rows.length > 0: GlassButton { label: @tr("章節"); glyph: "\u{e8fd}"; selected: root.menu == 4 && !root.context-open; clicked => { root.show-menu(root.menu == 4 ? 0 : 4); } }
-                GlassButton { label: @tr("播放速度"); text: root.speed + "×"; selected: root.menu == 3 && !root.context-open; clicked => { root.show-menu(root.menu == 3 ? 0 : 3); } }
-                GlassButton { label: @tr("字幕"); glyph: "\u{e7f0}"; selected: root.menu == 1 && !root.context-open; clicked => { root.show-menu(root.menu == 1 ? 0 : 1); } }
-                GlassButton { label: @tr("設定"); glyph: "\u{e713}"; selected: root.settings-open; clicked => { root.show-settings(!root.settings-open); } }
-                GlassButton { label: @tr("全螢幕"); glyph: root.fullscreen ? "\u{e73f}" : "\u{e740}"; clicked => { root.toggle-fullscreen(); } }
-            }
-        }
-    }
-
-    if timeline.hovered && panel.visible && root.previewed: Rectangle {
-        property <length> shown-width: root.preview.width * 1phx;
-        width: max(self.shown-width, label.preferred-width + 20px);
-        height: root.preview.height * 1phx;
-        x: clamp(timeline.x + timeline.width * timeline.aim - self.width / 2, 8px, root.width - self.width - 8px);
-        y: panel.y + timeline.y - self.height - 4px;
-        border-radius: 10px; background: black; clip: true;
-        Image { width: parent.shown-width; height: parent.height; source: root.preview; }
-        Rectangle {
-            y: parent.height - self.height; height: 24px; background: #0b1220cc;
-            label := Text { text: root.label-at(timeline.aim); color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
-        }
-        Rectangle { border-radius: 10px; border-width: 2px; border-color: #ffffffd9; }
-    }
-
-    if timeline.hovered && panel.visible && !root.previewed: Rectangle {
-        x: clamp(timeline.x + timeline.width * timeline.aim - self.width / 2, 8px, root.width - self.width - 8px);
-        y: panel.y + timeline.y - self.height - 2px;
-        width: hint.preferred-width + 20px; height: 28px; border-radius: 9px; background: #0b1220e6;
-        hint := Text { text: root.label-at(timeline.aim); color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
-    }
-
-    // Messages keep to the upper right, beside the settings while those are open. Only playing
-    // and pausing show in the middle, where the picture stops or goes on anyway.
-    property <length> corner-right: root.settings-open ? settings.x - 12px : root.width - 20px;
-    property <length> corner-top: root.docked ? 48px : 28px;
-    middle := PlayHint {
-        shown: root.hint-shown && root.hint-middle && root.loaded;
-        playing: root.hint-kind == 4;
-        x: (root.width - self.width) / 2;
-        y: root.video-top + (root.height - root.video-top - root.video-bottom - self.height) / 2;
-    }
-    corner := CornerHint {
-        shown: root.hint-shown && !root.hint-middle && root.loaded;
-        symbol: root.hint-kind == 1 ? -1 : root.hint-kind == 2 || root.hint-kind == 7 ? 1 : root.hint-kind == 3 ? 2 : 0;
-        text: root.hint-text; detail: root.hint-kind == 1 || root.hint-kind == 2 ? root.position-text : "";
-        level: root.muted ? 0 : root.volume / root.loudest; silent: root.muted || root.volume == 0;
-        x: root.corner-right - self.width;
-        y: root.corner-top + (toast.message != "" ? toast.height + 8px : 0px);
-    }
-
-    // On the right, so that the subtitles stay in view while their look is chosen.
-    settings := SettingsPanel {
-        visible: root.settings-open;
-        x: root.width - self.width - 12px;
-        y: (root.docked ? 32px : 0px) + 12px;
-        room: (root.loaded ? panel.y : root.height) - self.y - 12px;
-        s <=> root.settings;
-        keys: root.key-rows; devices: root.devices; device-index: root.device-index;
-        pictures-text: root.pictures-text; version: root.version;
-        apply => { root.apply-settings(); }
-        close => { root.settings-open = false; }
-        choose-device(index) => { root.choose-device(index); }
-        choose-pictures => { root.choose-pictures(); }
-        forget-films => { root.forget-films(); }
-        reset-keys => { root.reset-keys(); }
-    }
-    out property <length> settings-x: settings.x;
-    out property <length> settings-y: settings.y;
-    out property <length> settings-height: settings.height;
-
-    toast := Toast {
-        x: root.corner-right - self.width;
-        y: root.corner-top;
-        acted => { root.restart(); }
-    }
-
-    // A press outside the menu only closes it.
-    if root.context-open: TouchArea {
-        pointer-event(event) => {
-            if (event.kind == PointerEventKind.down) { root.close-menus(); }
-            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) { root.open-context(self.mouse-x, self.mouse-y); }
-        }
-    }
-    // Above the button that opens it, or beside the right-click menu.
-    if root.menu == 4 && root.loaded: ChapterList {
-        x: root.menu-x; y: root.menu-y; width: root.menu-width; height: root.menu-height;
-        chapters: root.chapter-rows; now: root.chapter-now;
-        solid: root.menu-solid;
-        chosen(index) => { root.close-menus(); root.go-to-chapter(index); }
-    }
-    if root.menu != 0 && root.menu != 4 && root.loaded: list := DarkGlass {
-        property <[Track]> tracks: root.menu == 1 ? root.subtitles : root.sounds;
-        x: root.menu-x; y: root.menu-y; width: 276px; height: root.menu-height;
-        border-radius: 22px; solid: root.menu-solid;
-        property <int> kind: root.menu;
-        changed kind => { scroll.content-y = 0; }
-        // Presses between the choices do not reach the video.
-        TouchArea { }
-        choices := VerticalLayout {
-            padding: 12px; spacing: 4px;
-            scroll := Flickable {
-                height: root.menu-room;
-                content-height: root.menu-wanted;
-                VerticalLayout {
-                    alignment: start; spacing: 4px;
-                    if root.menu != 3: VerticalLayout {
-                        spacing: 4px;
-                        for track in tracks: Choice {
-                            label: track.label; selected: track.selected;
-                            clicked => { if (root.menu == 1) { root.choose-subtitle(track.id); } else { root.choose-sound(track.id); } if (root.context-open) { root.close-menus(); } }
+                        play-button := GlassButton {
+                            x: 0; hint: root.key-rows[0].key;
+                            label: root.playing && !root.ended ? @tr("暫停") : @tr("播放"); symbol: root.playing && !root.ended ? 2 : 1;
+                            clicked => { root.toggle-play(); }
                         }
-                        if tracks.length == 0: Text { height: 40px; text: root.menu == 1 ? @tr("沒有字幕") : @tr("沒有聲音"); color: #aeb9cc; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
-                    }
-                    if root.menu == 3: VerticalLayout {
-                        spacing: 4px;
-                        for speed in [0.5, 0.75, 1, 1.25, 1.5, 2]: Choice { label: speed + "×"; selected: root.speed == speed; clicked => { root.choose-speed(speed); root.close-menus(); } }
+                        previous-button := GlassButton { x: 48px; hint: root.key-rows[5].key; visible: transport.width > 60px; label: @tr("上一部"); glyph: "\u{e892}"; enabled: root.has-previous; clicked => { root.step-file(-1); } }
+                        next-button := GlassButton { x: 96px; hint: root.key-rows[6].key; visible: transport.width > 60px; label: @tr("下一部"); glyph: "\u{e893}"; enabled: root.has-next; clicked => { root.step-file(1); } }
                     }
                 }
-            }
-            if root.menu == 1: Choice { label: @tr("關閉字幕"); selected: !root.subtitled; clicked => { root.choose-subtitle(0); if (root.context-open) { root.close-menus(); } } }
-            if root.menu == 1: Choice { label: @tr("載入字幕檔…"); clicked => { root.close-menus(); root.open-subtitle(); } }
-            if root.menu == 1: Rectangle { height: 9px; Rectangle { x: 12px; width: parent.width - 24px; height: 1px; background: #ffffff1f; } }
-            if root.menu == 1: HorizontalLayout {
-                height: 40px; padding: 5px; padding-left: 12px; alignment: space-between;
-                Text { text: @tr("大小"); color: #eef3fb; font-size: 13px; vertical-alignment: center; }
-                Stepper {
-                    label: @tr("字幕大小"); text: round(root.subtitle-scale * 100) + "%";
-                    stepped(by) => { root.scale-subtitles(root.subtitle-scale + by * 0.1); }
-                    reset => { root.scale-subtitles(1); }
+                times := HorizontalLayout {
+                    x: transport.width + 12px; width: self.preferred-width; spacing: 5px;
+                    Text { text: root.position-text; color: white; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: "/"; color: #ffffff80; font-size: 13px; vertical-alignment: center; }
+                    Text { text: root.duration-text; color: Look.faint; font-size: 13px; vertical-alignment: center; }
                 }
-            }
-            if root.menu == 1: HorizontalLayout {
-                height: 40px; padding: 5px; padding-left: 12px; alignment: space-between;
-                Text { text: @tr("延遲"); color: #eef3fb; font-size: 13px; vertical-alignment: center; }
-                Stepper {
-                    label: @tr("字幕延遲"); text: root.subtitle-delay-text;
-                    stepped(by) => { root.delay-subtitles(root.subtitle-delay + by * 0.1); }
-                    reset => { root.delay-subtitles(0); }
+                tools := HorizontalLayout {
+                    x: parent.width - self.width; width: self.preferred-width;
+                    // The volume is one button until the pointer reaches it.
+                    sound := TouchArea {
+                        property <bool> open: self.has-hover || level.pressed || mute-button.focused || level.focused;
+                        width: self.open ? 198px : 44px;
+                        animate width { duration: 140ms; easing: ease-out; }
+                        Rectangle {
+                            clip: true;
+                            mute-button := GlassButton { x: 0; label: @tr("靜音"); hint: root.key-rows[9].key; glyph: root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}"; clicked => { root.toggle-mute(); } }
+                            level := Bar { x: 52px; width: 88px; visible: sound.width > 60px; label: @tr("音量"); value: root.muted ? 0 : root.volume / root.loudest; moved(part) => { root.set-level(part * root.loudest); } slid(by) => { root.set-level(root.volume + 5 * by); } }
+                            Text { x: 144px; width: 46px; text: root.muted ? @tr("靜音") : round(root.volume) + "%"; color: root.muted ? Look.faint : Look.text; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+                    }
+                    if root.chapter-rows.length > 0: GlassButton { label: @tr("章節"); glyph: "\u{e8fd}"; selected: root.menu == 4 && !root.context-open; clicked => { root.show-menu(root.menu == 4 ? 0 : 4); } }
+                    speed-button := GlassButton { label: @tr("播放速度"); text: root.speed + "×"; selected: root.menu == 3 && !root.context-open; clicked => { root.show-menu(root.menu == 3 ? 0 : 3); } }
+                    subtitle-button := GlassButton { label: @tr("字幕"); glyph: "\u{e7f0}"; selected: root.menu == 1 && !root.context-open; clicked => { root.show-menu(root.menu == 1 ? 0 : 1); } }
+                    gear := GlassButton { label: @tr("設定"); hint: "Ctrl+,"; glyph: "\u{e713}"; selected: root.settings-open; clicked => { root.show-settings(!root.settings-open); } }
+                    full-button := GlassButton { label: root.fullscreen ? @tr("離開全螢幕") : @tr("全螢幕"); hint: root.key-rows[10].key; glyph: root.fullscreen ? "\u{e73f}" : "\u{e740}"; clicked => { root.toggle-fullscreen(); } }
                 }
             }
         }
-    }
-    context := ContextMenu {
-        visible: root.context-open;
-        solid: !Look.glass || !root.loaded || root.settings-open || root.context-on-panel;
-        // Opens to the other side of the pointer where there is no room. The controls count as
-        // the edge, because glass blurs only the video and their words would show through.
-        x: root.context-at-x + self.width + 8px <= root.width ? root.context-at-x : max(8px, root.context-at-x - self.width);
-        property <length> floor: root.visible-controls && root.loaded ? panel.y - 4px : root.height - 8px;
-        y: root.context-at-y + self.height <= self.floor ? root.context-at-y : max(root.video-top + 8px, min(root.context-at-y, self.floor) - self.height);
-        loaded: root.loaded; playing: root.playing && !root.ended; pinned: root.pinned; fullscreen: root.fullscreen;
-        speed: root.speed + "×"; keys: root.key-rows; chapters: root.chapter-rows.length > 0;
-        menu: root.menu;
-        open-settings => { root.show-settings(true); }
-        open-video => { root.close-menus(); root.open-video(); }
-        toggle-play => { root.close-menus(); root.toggle-play(); }
-        open-menu(kind) => { root.menu = kind; root.wake(); }
-        take-picture => { root.close-menus(); root.take-picture(); }
-        toggle-pinned => { root.close-menus(); root.toggle-pinned(); }
-        toggle-fullscreen => { root.close-menus(); root.toggle-fullscreen(); }
-    }
-    out property <length> hint-x: corner.x;
-    out property <length> hint-y: corner.y;
-    out property <bool> context-solid: context.solid;
-    out property <length> context-x: context.x;
-    out property <length> context-y: context.y;
-    out property <length> context-width: context.width;
-    out property <length> context-height: context.height;
 
-    if !root.window-maximized && !root.fullscreen: ResizeEdges {
-        width: root.width; height: root.height;
-        resize-window(direction) => { root.resize-window(direction); }
+        if timeline.hovered && panel.visible && root.previewed: Rectangle {
+            property <length> shown-width: root.preview.width * 1phx;
+            width: max(self.shown-width, label.preferred-width + 20px);
+            height: root.preview.height * 1phx;
+            x: clamp(timeline.x + timeline.width * timeline.aim - self.width / 2, 8px, root.width - self.width - 8px);
+            y: panel.y + timeline.y - self.height - 4px;
+            border-radius: 10px; background: black; clip: true;
+            Image { width: parent.shown-width; height: parent.height; source: root.preview; }
+            Rectangle {
+                y: parent.height - self.height; height: 24px; background: #0b1220cc;
+                label := Text { text: root.label-at(timeline.aim); color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            Rectangle { border-radius: 10px; border-width: 2px; border-color: #ffffffd9; }
+        }
+
+        if timeline.hovered && panel.visible && !root.previewed: Rectangle {
+            x: clamp(timeline.x + timeline.width * timeline.aim - self.width / 2, 8px, root.width - self.width - 8px);
+            y: panel.y + timeline.y - self.height - 2px;
+            width: hint.preferred-width + 20px; height: 28px; border-radius: 14px; background: #0b1220e6;
+            hint := Text { text: root.label-at(timeline.aim); color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+        }
+
+        // Messages keep to the upper right, beside the settings while those are open. Only playing
+        // and pausing show in the middle, where the picture stops or goes on anyway.
+        middle := PlayHint {
+            shown: root.hint-shown && root.hint-middle && root.loaded;
+            playing: root.hint-kind == 4;
+            x: (root.width - self.width) / 2;
+            y: root.video-top + (root.height - root.video-top - root.video-bottom - self.height) / 2;
+        }
+        corner := CornerHint {
+            shown: root.hint-shown && !root.hint-middle && root.loaded;
+            symbol: root.hint-kind == 1 ? -1 : root.hint-kind == 2 || root.hint-kind == 7 ? 1 : root.hint-kind == 3 ? 2 : 0;
+            text: root.hint-text; detail: root.hint-kind == 1 || root.hint-kind == 2 ? root.position-text : "";
+            level: root.muted ? 0 : root.volume / root.loudest; silent: root.muted || root.volume == 0;
+            x: root.corner-right - self.width;
+            y: root.corner-top + (toast.message != "" ? toast.height + 8px : 0px);
+        }
+
+        // On the right, so that the subtitles stay in view while their look is chosen.
+        settings := SettingsPanel {
+            visible: root.settings-open;
+            x: root.width - self.width - 12px;
+            y: (root.docked ? 32px : 0px) + 12px;
+            room: (root.loaded ? panel.y : root.height) - self.y - 12px;
+            s <=> root.settings;
+            keys: root.key-rows; devices: root.devices; device-index: root.device-index;
+            pictures-text: root.pictures-text; version: root.version;
+            apply => { root.apply-settings(); }
+            close => { root.settings-open = false; }
+            choose-device(index) => { root.choose-device(index); }
+            choose-pictures => { root.choose-pictures(); }
+            forget-films => { root.forget-films(); }
+            reset-keys => { root.reset-keys(); }
+        }
+
+        toast := Toast {
+            x: root.corner-right - self.width;
+            y: root.corner-top;
+            acted => { root.restart(); }
+        }
+
+        // A press outside the menu only closes it.
+        if root.context-open: TouchArea {
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) { root.close-menus(); }
+                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) { root.open-context(self.mouse-x, self.mouse-y); }
+            }
+        }
+        // Above the button that opens it, or beside the right-click menu.
+        if root.menu == 4 && root.loaded: ChapterList {
+            x: root.menu-x; y: root.menu-y; width: root.menu-width; height: root.menu-height;
+            chapters: root.chapter-rows; now: root.chapter-now;
+            solid: root.menu-solid;
+            chosen(index) => { root.close-menus(); root.go-to-chapter(index); }
+        }
+        if root.menu != 0 && root.menu != 4 && root.loaded: list := DarkGlass {
+            property <[Track]> tracks: root.menu == 1 ? root.subtitles : root.sounds;
+            x: root.menu-x; y: root.menu-y; width: 276px; height: root.menu-height;
+            border-radius: 22px; solid: root.menu-solid;
+            property <int> kind: root.menu;
+            changed kind => { scroll.content-y = 0; }
+            // Presses between the choices do not reach the video.
+            TouchArea { }
+            choices := VerticalLayout {
+                padding: 12px; spacing: 4px;
+                scroll := Flickable {
+                    height: root.menu-room;
+                    content-height: root.menu-wanted;
+                    VerticalLayout {
+                        alignment: start; spacing: 4px;
+                        if root.menu != 3: VerticalLayout {
+                            spacing: 4px;
+                            for track in tracks: Choice {
+                                label: track.label; selected: track.selected;
+                                clicked => { if (root.menu == 1) { root.choose-subtitle(track.id); } else { root.choose-sound(track.id); } if (root.context-open) { root.close-menus(); } }
+                            }
+                            if tracks.length == 0: Text { height: 38px; text: root.menu == 1 ? @tr("沒有字幕") : @tr("沒有聲音"); color: Look.faint; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        if root.menu == 3: VerticalLayout {
+                            spacing: 4px;
+                            for speed in [0.5, 0.75, 1, 1.25, 1.5, 2]: Choice { label: speed + "×"; selected: root.speed == speed; clicked => { root.choose-speed(speed); root.close-menus(); } }
+                        }
+                    }
+                }
+                if root.menu == 1: Choice { label: @tr("關閉字幕"); selected: !root.subtitled; clicked => { root.choose-subtitle(0); if (root.context-open) { root.close-menus(); } } }
+                if root.menu == 1: Choice { label: @tr("載入字幕檔…"); clicked => { root.close-menus(); root.open-subtitle(); } }
+                if root.menu == 1: Rectangle { height: 9px; Rectangle { x: 12px; width: parent.width - 24px; height: 1px; background: #ffffff1f; } }
+                if root.menu == 1: HorizontalLayout {
+                    height: 38px; padding: 4px; padding-left: 12px; alignment: space-between;
+                    Text { text: @tr("大小"); color: Look.text; font-size: 13px; vertical-alignment: center; }
+                    Stepper {
+                        label: @tr("字幕大小"); text: round(root.subtitle-scale * 100) + "%";
+                        stepped(by) => { root.scale-subtitles(root.subtitle-scale + by * 0.1); }
+                        reset => { root.scale-subtitles(1); }
+                    }
+                }
+                if root.menu == 1: HorizontalLayout {
+                    height: 38px; padding: 4px; padding-left: 12px; alignment: space-between;
+                    Text { text: @tr("延遲"); color: Look.text; font-size: 13px; vertical-alignment: center; }
+                    Stepper {
+                        label: @tr("字幕延遲"); text: root.subtitle-delay-text;
+                        stepped(by) => { root.delay-subtitles(root.subtitle-delay + by * 0.1); }
+                        reset => { root.delay-subtitles(0); }
+                    }
+                }
+            }
+        }
+        context := ContextMenu {
+            visible: root.context-open;
+            solid: !Look.glass || !root.loaded || root.settings-open || root.context-on-panel;
+            // Opens to the other side of the pointer where there is no room. The controls count as
+            // the edge, because glass blurs only the video and their words would show through.
+            x: root.context-at-x + self.width + 8px <= root.width ? root.context-at-x : max(8px, root.context-at-x - self.width);
+            property <length> floor: root.visible-controls && root.loaded ? panel.y - 4px : root.height - 8px;
+            y: root.context-at-y + self.height <= self.floor ? root.context-at-y : max(root.video-top + 8px, min(root.context-at-y, self.floor) - self.height);
+            loaded: root.loaded; playing: root.playing && !root.ended; pinned: root.pinned; fullscreen: root.fullscreen;
+            speed: root.speed + "×"; keys: root.key-rows; chapters: root.chapter-rows.length > 0;
+            menu: root.menu;
+            open-settings => { root.show-settings(true); }
+            open-video => { root.close-menus(); root.open-video(); }
+            toggle-play => { root.close-menus(); root.toggle-play(); }
+            open-menu(kind) => { root.menu = kind; root.wake(); }
+            take-picture => { root.close-menus(); root.take-picture(); }
+            toggle-pinned => { root.close-menus(); root.toggle-pinned(); }
+            toggle-fullscreen => { root.close-menus(); root.toggle-fullscreen(); }
+        }
+
+        Timer {
+            interval: 50ms; running: Tip.words != "" && Tip.ticks < 8;
+            triggered => { Tip.ticks += 1; }
+        }
+        tip := Tooltip {
+            property <bool> shown: Tip.words != "" && Tip.ticks >= 8 && (!root.tip-high || root.visible-controls);
+            words: Tip.words; key: Tip.key;
+            // Glass blurs only the video.
+            solid: !Look.glass || !root.loaded || root.settings-open || root.menu != 0 || root.context-open;
+            opacity: self.shown ? 1 : 0;
+            visible: self.shown;
+            x: clamp(Tip.at.x + Tip.width / 2 - self.width / 2, 8px, max(8px, root.width - self.width - 8px));
+            y: root.tip-high ? panel.y + timeline.y + 12px - 10px - self.height : Tip.at.y > 80px ? Tip.at.y - self.height - 6px : Tip.at.y + Tip.height + 6px;
+        }
+        // Around the control that has the keyboard.
+        if Keyboard.on: Rectangle {
+            x: root.ring-left; y: root.ring-top;
+            width: min(root.width - 1px, Keyboard.at.x + Keyboard.width + 4px) - self.x;
+            height: min(root.height - 1px, Keyboard.at.y + Keyboard.height + 4px) - self.y;
+            border-radius: Keyboard.round == 0px ? 0px : Keyboard.round + 4px; border-width: 2px; border-color: Look.value;
+        }
+
+        if !root.window-maximized && !root.fullscreen: ResizeEdges {
+            width: root.width; height: root.height;
+            resize-window(direction) => { root.resize-window(direction); }
+        }
     }
 }

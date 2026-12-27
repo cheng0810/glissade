@@ -33,7 +33,10 @@ use slint::{
     VecModel,
     winit_030::{
         EventResult, WinitWindowAccessor,
-        winit::{event::WindowEvent, window::WindowLevel},
+        winit::{
+            event::{ElementState, WindowEvent},
+            window::WindowLevel,
+        },
     },
 };
 use std::{
@@ -610,8 +613,8 @@ impl Player {
                     }
                 }
                 ui.set_subtitled(subtitles.iter().any(|track| track.selected));
-                ui.set_subtitles(ModelRc::new(VecModel::from(subtitles)));
-                ui.set_sounds(ModelRc::new(VecModel::from(tracks("audio"))));
+                ui.set_subtitles(refill(ui.get_subtitles(), subtitles));
+                ui.set_sounds(refill(ui.get_sounds(), tracks("audio")));
             }
             _ => {}
         }
@@ -649,7 +652,7 @@ impl Player {
                 picture: pictures.get(&index).cloned().unwrap_or_default(),
             }
         });
-        ui.set_chapter_rows(ModelRc::new(VecModel::from(rows.collect::<Vec<_>>())));
+        ui.set_chapter_rows(refill(ui.get_chapter_rows(), rows.collect()));
         drop((chapters, pictures));
         self.show_chapter(ui);
         if ui.get_menu() == 4 {
@@ -1077,6 +1080,28 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
                     rest(&ui);
                 }
             }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                ..
+            } => {
+                if let Some(ui) = handler.ui.upgrade() {
+                    ui.invoke_release_focus();
+                }
+            }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                // Keys go nowhere once the control that had the focus is gone.
+                if let Some(ui) = handler.ui.upgrade() {
+                    ui.global::<Keyboard>().set_heard(false);
+                    let ui = ui.as_weak();
+                    Timer::single_shot(Duration::ZERO, move || {
+                        if let Some(ui) = ui.upgrade()
+                            && !ui.global::<Keyboard>().get_heard()
+                        {
+                            ui.invoke_release_focus();
+                        }
+                    });
+                }
+            }
             WindowEvent::DroppedFile(path) => handler.open(path),
             // The release of a key goes to the next window.
             WindowEvent::Focused(false) => {
@@ -1100,6 +1125,17 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
         }
         EventResult::Propagate
     });
+}
+
+/// Shows other rows. As many as before keep their places, and one of them the keyboard.
+fn refill<T: Clone + 'static>(shown: ModelRc<T>, rows: Vec<T>) -> ModelRc<T> {
+    if shown.row_count() != rows.len() {
+        return ModelRc::new(VecModel::from(rows));
+    }
+    for (index, row) in rows.into_iter().enumerate() {
+        shown.set_row_data(index, row);
+    }
+    shown
 }
 
 fn no_video(ui: &slint::Weak<AppWindow>, error: &str) {
@@ -1146,6 +1182,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .select()?;
     let ui = AppWindow::new()?;
     lang::choose(memory.settings.language);
+    ui.global::<Look>().set_moves(panel::windows_moves());
     let window = window_state::restore(&ui, placement);
     title_bar::install(&ui);
     title_bar::animate_after_launch(&ui);

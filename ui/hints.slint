@@ -39,31 +39,45 @@ export component CornerHint inherits DarkGlass {
     visible: self.strength > 0;
     opacity: self.strength;
     width: row.preferred-width;
-    height: 42px;
-    border-radius: 14px;
+    height: 44px;
+    border-radius: 22px;
     row := HorizontalLayout {
-        padding-left: 14px; padding-right: 16px; spacing: 10px;
+        padding-left: 18px; padding-right: 20px; spacing: 10px;
         if root.symbol == 1 || root.symbol == -1: VerticalLayout {
             alignment: center;
             Path {
                 width: 19px; height: 14px;
                 viewbox-width: 19; viewbox-height: 14;
                 commands: root.symbol > 0 ? "M1.5 1.5 L9 7 L1.5 12.5 Z M10 1.5 L17.5 7 L10 12.5 Z" : "M17.5 1.5 L10 7 L17.5 12.5 Z M9 1.5 L1.5 7 L9 12.5 Z";
-                fill: Look.accent; stroke: Look.accent; stroke-width: 1.5px; stroke-line-join: round;
+                fill: Look.text; stroke: Look.text; stroke-width: 1.5px; stroke-line-join: round;
             }
         }
         if root.symbol == 2: Text {
-            text: root.silent ? "\u{e74f}" : "\u{e767}"; font-family: "Segoe MDL2 Assets"; font-size: 17px; color: Look.accent; vertical-alignment: center;
+            text: root.silent ? "\u{e74f}" : "\u{e767}"; font-family: "Segoe MDL2 Assets"; font-size: 17px; color: Look.text; vertical-alignment: center;
         }
         if root.symbol == 2: VerticalLayout {
             alignment: center;
             Rectangle {
                 width: 84px; height: 4px; border-radius: 2px; background: #ffffff33;
-                Rectangle { x: 0; width: parent.width * clamp(root.level, 0, 1); border-radius: 2px; background: Look.accent; }
+                Rectangle { x: 0; width: parent.width * clamp(root.level, 0, 1); border-radius: 2px; background: Look.value; }
             }
         }
         // Wide enough for every volume, so that the card keeps its size.
         Text { min-width: root.symbol == 2 ? 40px : 0px; text: root.text; font-size: 14px; font-weight: 600; color: white; horizontal-alignment: root.symbol == 2 ? right : left; vertical-alignment: center; }
-        if root.detail != "": Text { text: root.detail; font-size: 13px; color: #aeb9cc; vertical-alignment: center; }
+        if root.detail != "": Text { text: root.detail; font-size: 13px; color: Look.faint; vertical-alignment: center; }
+    }
+}
+
+// What the button below the pointer does, and the key for it.
+export component Tooltip inherits DarkGlass {
+    in property <string> words;
+    in property <string> key;
+    width: line.preferred-width;
+    height: 28px;
+    border-radius: 14px;
+    line := HorizontalLayout {
+        padding-left: 12px; padding-right: 12px; spacing: 8px;
+        Text { text: root.words; font-size: 12px; color: Look.text; vertical-alignment: center; }
+        if root.key != "": Text { text: root.key; font-size: 12px; color: Look.faint; vertical-alignment: center; }
     }
 }

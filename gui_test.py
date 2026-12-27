@@ -267,7 +267,7 @@ def main():
         f'{at}\t0.0\t{MEDIA / place}{length}\n' for at, place, length in ((20.0, 'srt/film.mkv', '\t60.0'), (15.0, 'halves.mkv', '')))
     # As Glide writes them, whichever Python this is.
     films = films.replace('/', '\\')
-    with ThreadPoolExecutor(7) as pool:
+    with ThreadPoolExecutor(8) as pool:
         parts = pool.submit(play, 'chapters', MEDIA / 'parts.mkv', mode='CHAPTERS')
         dialog = pool.submit(play, 'dialog', MEDIA / 'plain.mkv', mode='DIALOG')
         start = pool.submit(play, 'start', None, mode='START', films=films)
@@ -279,6 +279,7 @@ def main():
         single = pool.submit(hand_over)
         formats = pool.submit(play, 'formats', MEDIA / 'formats' / FORMATS[0][0], mode='FORMATS')
         lone, choice, inside = (pool.submit(play, name, MEDIA / name / 'film.mkv', mode='LONE') for name in ('lone', 'choice', 'inside'))
+        keyboard = pool.submit(play, 'keyboard', MEDIA / 'srt/film.mkv', mode='KEYBOARD')
         wheel = pool.submit(play, 'wheel', MEDIA / 'halves.mkv', mode='WHEEL')
         again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
     (still, film), *others = [still.result() for still in stills]
@@ -296,6 +297,9 @@ def main():
     check(sky[2] > sky[1] + 40 and card != sky, f'dusk is painted, with a card of glass on it {sky, card}', failures)
     check(start['loaded'] == 'true' and 20 <= float(start['chosen.position']) < 24, f"a press goes on with the film {start['chosen.position']}", failures)
     check(start['forgotten'] == 'true', 'clearing the history empties the list', failures)
+    button = [pixel(OUTPUT / f'start/{name}.ppm', *point(start, 'button')) for name in ('start', 'flowing', 'flowed')]
+    apart = [max(abs(a - b) for a, b in zip(button[0], other)) for other in button[1:]]
+    check(apart[0] > 20 and apart[1] < 4, f'the main button flows once under the pointer and ends as it began {button}', failures)
     lone, choice, inside, formats = lone.result(), choice.result(), inside.result(), formats.result()
     check((lone['names'], lone['subtitled']) == ('2_English.srt', 'true'), f"the only subtitles of the only film show {lone['names']}", failures)
     check((choice['names'], choice['subtitled']) == ('2_English.srt, 3_Dansk.srt, 4_Suomi.srt, 5_Norsk.srt, 10_French.srt', 'false'), f"several are listed in order {choice['names']}", failures)
@@ -313,6 +317,15 @@ def main():
     single, seconds = single.result()
     check(single['size'] == '1100x700', f"the window opens as it was left {single['size']}", failures)
     check(single['name'] == 'ep 2.mkv', f"a second video opens in the same window, handed over in {seconds * 1000:.0f} ms", failures)
+    keyboard = keyboard.result()
+    check(keyboard['tip.early'] == 'false' and keyboard['tip'] == 'true false 字幕|' and keyboard['tip.key'] == '全螢幕|F' and keyboard['tip.left'] == 'true',
+          f"a button says what it does after a moment, on glass {keyboard['tip'], keyboard['tip.key']}", failures)
+    check(keyboard['before'].startswith('false') and keyboard['play'].startswith('true 14 ') and keyboard['released'].startswith('false'), 'the ring shows only for the keyboard', failures)
+    check((keyboard['entered'], keyboard['space'], keyboard['pressed']) == ('false', 'true', 'false'), 'Enter presses the button with the ring, and Space still pauses', failures)
+    check(float(keyboard['slid']) == 90 and (keyboard['speeds'], keyboard['speed'], keyboard['closed']) == ('3', '1.250000', '0'), 'volume and speed can be set without the pointer', failures)
+    check(all(keyboard[key].startswith('true') for key in ('list', 'returned', 'kept', 'settings.ring', 'gear')) and keyboard['subtitles'] == '1 true', 'the ring goes into lists and back, and stays after a choice', failures)
+    check((keyboard['settings'], keyboard['resume.before'], keyboard['resume.after']) == ('true', 'true', 'false'), 'so can the settings', failures)
+    check((keyboard['fullscreen'], keyboard['rested'], keyboard['woken']) == ('true', 'true', 'true') and keyboard['again'].startswith('true 22 '), 'Tab brings the controls back in full screen', failures)
     wheel = wheel.result()
     level = [round(float(wheel[key])) for key in ('wheel', 'wheel-bar', 'wheel-settings')]
     check(level == [75, 80, 80], f'the wheel turns the volume, but not behind the settings {level}', failures)

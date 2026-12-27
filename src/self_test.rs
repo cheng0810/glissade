@@ -332,6 +332,121 @@ fn settings_steps() -> VecDeque<Step> {
     }
 }
 
+/// Goes through the controls with Tab and Enter alone, and reads the words at the pointer.
+fn keyboard_steps() -> VecDeque<Step> {
+    const TAB: &str = "\t";
+    const ENTER: &str = "\n";
+    const ESCAPE: &str = "\u{1b}";
+    let ring = |t: &Test, name: &str| {
+        let keyboard = t.ui.global::<crate::Keyboard>();
+        let (at, width) = (keyboard.get_at(), keyboard.get_width());
+        let text = format!("{} {:.0} {:.0} {width:.0}", keyboard.get_on(), at.x, at.y);
+        t.note(name, text);
+    };
+    let bar = |t: &Test, from_right: f32| {
+        let size =
+            t.ui.window()
+                .size()
+                .to_logical(t.ui.window().scale_factor());
+        t.hover(size.width - from_right, t.ui.get_panel_y() + 42.);
+    };
+    steps! {
+        300 => move |t| { ring(t, "before"); bar(t, 124.); };
+        250 => |t| t.note("tip.early", t.ui.get_tip_shown());
+        400 => move |t| {
+            t.note("tip", format!("{} {} {}", t.ui.get_tip_shown(), t.ui.get_tip_solid(), t.ui.get_tip_text()));
+            t.picture("tip");
+            bar(t, 36.);
+        };
+        600 => |t| {
+            t.note("tip.key", t.ui.get_tip_text());
+            t.picture("tip-right");
+            t.hover(300., 200.);
+        };
+        200 => |t| {
+            t.note("tip.left", !t.ui.get_tip_shown());
+            // The folder and the three buttons of the window, then playing.
+            for _ in 0..5 { t.key(TAB); }
+        };
+        400 => move |t| {
+            ring(t, "play");
+            t.picture("ring");
+            t.key(ENTER);
+        };
+        300 => |t| { t.note("entered", t.ui.get_playing()); t.key(" "); };
+        300 => |t| {
+            t.note("space", t.ui.get_playing());
+            // To the video before. There is none after it, so then to the volume.
+            t.key(TAB);
+        };
+        300 => |t| t.key(TAB);
+        300 => move |t| { ring(t, "volume"); t.key(TAB); };
+        300 => |t| { t.key("\u{f702}"); t.key("\u{f702}"); };
+        200 => |t| {
+            t.note("slid", t.player.mpv.read("volume"));
+            t.picture("ring-volume");
+            // Past the chapters.
+            t.key(TAB);
+            t.key(TAB);
+        };
+        300 => |t| t.key(ENTER);
+        400 => move |t| {
+            t.note("speeds", t.ui.get_menu());
+            ring(t, "list");
+            t.picture("ring-list");
+            t.key(TAB);
+        };
+        200 => |t| t.key(ENTER);
+        400 => move |t| {
+            t.note("speed", t.player.mpv.read("speed"));
+            t.note("closed", t.ui.get_menu());
+            ring(t, "returned");
+            t.key(TAB);
+        };
+        200 => |t| t.key(ENTER);
+        400 => |t| { t.picture("ring-subtitles"); t.key(TAB); };
+        200 => |t| t.key(ENTER);
+        400 => move |t| {
+            t.note("subtitles", format!("{} {}", t.ui.get_menu(), t.ui.get_subtitled()));
+            ring(t, "kept");
+            t.key(ESCAPE);
+        };
+        300 => |t| t.key(TAB);
+        100 => |t| t.key(ENTER);
+        300 => move |t| {
+            t.note("settings", t.ui.get_settings_open());
+            ring(t, "settings.ring");
+            // The six tabs, then the first switch.
+            for _ in 0..7 { t.key(TAB); }
+        };
+        300 => |t| { t.picture("ring-settings"); t.note("resume.before", t.ui.get_settings().resume); t.key(ENTER); };
+        200 => |t| { t.note("resume.after", t.ui.get_settings().resume); t.key(ESCAPE); };
+        300 => move |t| { ring(t, "gear"); t.key(TAB); };
+        200 => |t| t.key(ENTER);
+        900 => move |t| {
+            t.note("fullscreen", t.ui.window().is_fullscreen());
+            rest(&t.ui);
+        };
+        600 => |t| {
+            // The controls left, and the first Tab brings them back.
+            t.note("rested", !t.ui.get_visible_controls());
+            t.key(TAB);
+        };
+        400 => move |t| {
+            ring(t, "again");
+            t.note("woken", t.ui.get_visible_controls());
+            t.picture("ring-fullscreen");
+            t.key(ESCAPE);
+        };
+        800 => move |t| {
+            t.ui.invoke_release_focus();
+            ring(t, "released");
+            t.key(" ");
+        };
+        300 => |t| t.note("pressed", t.ui.get_playing());
+    }
+}
+
 /// The right edge of the volume button while it is closed.
 fn volume(t: &Test) -> f32 {
     use slint::Model;
@@ -388,8 +503,13 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 t.note("films", names.join(","));
                 t.note_point("card", t.ui.get_start_x() + 20., t.ui.get_start_y() + 60.);
                 t.picture("start");
-                t.right_click(100., 100.);
+                let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
+                let y = t.ui.get_start_y() + 118.;
+                t.note_point("button", size.width / 2., y - 15.);
+                t.hover(size.width / 2., y);
             };
+            900 => |t| t.picture("flowing");
+            2200 => |t| { t.picture("flowed"); t.right_click(100., 100.); };
             300 => |t| { t.picture("start-menu"); t.key("\u{1b}"); t.ui.set_settings_open(true); };
             300 => |t| {
                 t.picture("start-settings");
@@ -508,6 +628,10 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             500 => |t| t.state("after");
         };
         wait_until_loaded(test, steps);
+        return;
+    }
+    if std::env::var_os("GLIDE_TEST_KEYBOARD").is_some() {
+        wait_until_loaded(test, keyboard_steps());
         return;
     }
     if std::env::var_os("GLIDE_TEST_LONE").is_some() {
@@ -750,7 +874,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             400 => |t| {
                 t.beside("speed");
                 // The fifth is 1.5×.
-                t.click(t.ui.get_menu_x() + 100., t.ui.get_menu_y() + 12. + 4. * 44. + 20.);
+                t.click(t.ui.get_menu_x() + 100., t.ui.get_menu_y() + 12. + 4. * 42. + 19.);
             };
             200 => |t| {
                 t.beside("chosen");

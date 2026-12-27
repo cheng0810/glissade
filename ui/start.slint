@@ -1,4 +1,5 @@
-import { DarkGlass } from "components.slint";
+import { DarkGlass, Look, MainButton } from "components.slint";
+import { Reach } from "look.slint";
 
 // A film that was not seen to the end. `part` is negative when its length is unknown.
 export struct UnfinishedFilm { path: string, name: string, at: string, part: float }
@@ -8,7 +9,8 @@ component FilmRow inherits Rectangle {
     callback clicked;
     height: 50px;
     border-radius: 14px;
-    background: touch.pressed ? #ffffff33 : touch.has-hover ? #ffffff1f : transparent;
+    background: Look.back(false, touch.has-hover, touch.pressed);
+    animate background { duration: 120ms; }
     accessible-role: button;
     accessible-label: root.film.name + " " + root.film.at;
     accessible-action-default => { root.clicked(); }
@@ -21,6 +23,7 @@ component FilmRow inherits Rectangle {
         Rectangle { x: 0; width: parent.width * clamp(root.film.part, 0, 1); border-radius: 1.5px; background: @linear-gradient(90deg, #ff8a70 0%, #ffe59a 100%); }
     }
     Text { x: parent.width - self.width - 14px; y: root.film.part < 0 ? 8px : 26px; text: root.film.at; color: #ffffffbf; font-size: 13px; }
+    Reach { round: 14px; pressed => { root.clicked(); } }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -32,7 +35,7 @@ export component StartCard inherits DarkGlass {
     callback open-film(string);
     width: 400px;
     height: rows.preferred-height;
-    border-radius: 28px;
+    border-radius: 26px;
     rows := VerticalLayout {
         padding: 28px; padding-top: 32px; padding-bottom: root.films.length > 0 ? 18px : 32px;
         Text { text: root.notice != "" ? root.notice : @tr("把影片拖進來"); color: white; font-size: 20px; horizontal-alignment: center; wrap: word-wrap; }
@@ -41,13 +44,7 @@ export component StartCard inherits DarkGlass {
         Rectangle { height: 18px; }
         HorizontalLayout {
             alignment: center;
-            Rectangle {
-                width: 148px; height: 44px; border-radius: 22px;
-                background: open.has-hover ? @linear-gradient(135deg, #ffdca0 0%, #ff9c84 100%) : @linear-gradient(135deg, #ffcf86 0%, #ff8a70 100%);
-                accessible-role: button; accessible-label: @tr("開啟檔案"); accessible-action-default => { root.open-video(); }
-                Text { text: @tr("開啟檔案"); color: #2a1b3e; font-size: 14px; font-weight: 600; }
-                open := TouchArea { mouse-cursor: pointer; clicked => { root.open-video(); } }
-            }
+            MainButton { text: @tr("開啟檔案"); clicked => { root.open-video(); } }
         }
         if root.films.length > 0: VerticalLayout {
             padding-top: 26px;

@@ -1,0 +1,84 @@
+// The names and values are in `docs/design.md`.
+export global Look {
+    // Whether this computer can draw glass, and whether it should.
+    in property <bool> able: true;
+    in property <bool> wanted: true;
+    out property <bool> glass: root.able && root.wanted;
+    // Whether Windows shows animations.
+    in property <bool> moves: true;
+    out property <color> text: #eef3fb;
+    out property <color> faint: #aeb9cc;
+    out property <color> hover: #ffffff1a;
+    out property <color> pressed: #ffffff33;
+    out property <color> selected: #a98bdc68;
+    out property <color> selected-hover: #a98bdc88;
+    out property <color> value: #b79be8;
+    out property <color> action: #ffc08a;
+    out property <color> track: #ffffff14;
+    // Behind a control without a background of its own.
+    public pure function back(selected: bool, over: bool, down: bool) -> color {
+        return selected ? (over ? root.selected-hover : root.selected) : down ? root.pressed : over ? root.hover : #ffffff00;
+    }
+}
+
+// The words for the button below the pointer. The window draws them.
+export global Tip {
+    in-out property <string> words;
+    in-out property <string> key;
+    in-out property <Point> at;
+    in-out property <length> width;
+    in-out property <length> height;
+    in-out property <int> ticks;
+    public function show(words: string, key: string, at: Point, width: length, height: length) {
+        root.words = words; root.key = key; root.at = at; root.width = width; root.height = height; root.ticks = 0;
+    }
+    // Another button may have shown its own meanwhile.
+    public function hide(words: string) { if (root.words == words) { root.words = ""; } }
+}
+
+// Where the ring around the control with the keyboard is. The window draws it, because lists and
+// panels would clip it.
+export global Keyboard {
+    in-out property <bool> on;
+    in-out property <Point> at;
+    in-out property <length> width;
+    in-out property <length> height;
+    in-out property <length> round;
+    // A key reached something. Without, what had the focus is gone.
+    in-out property <bool> heard;
+    // Changes when the chosen entry of an open list should take the focus.
+    in-out property <int> asked;
+}
+
+struct Spot { at: Point, width: length, height: length, round: length }
+
+// Makes a control usable from the keyboard: Tab goes there and Enter presses it. All other keys go
+// on to the window, so that Space still pauses.
+export component Reach inherits FocusScope {
+    in property <length> round: self.height / 2;
+    // A slider, which takes the arrows too.
+    in property <bool> slides;
+    // The entry of a list that gets the focus when the list opens from the keyboard.
+    in property <bool> first;
+    callback pressed;
+    callback slid(int);
+    focus-on-click: false;
+    property <Spot> spot: self.has-focus ? { at: self.absolute-position, width: self.width, height: self.height, round: self.round } : { at: { x: 0px, y: 0px }, width: 0px, height: 0px, round: 0px };
+    function tell() {
+        if (self.has-focus) {
+            Keyboard.at = root.spot.at; Keyboard.width = root.spot.width; Keyboard.height = root.spot.height; Keyboard.round = root.spot.round;
+        }
+    }
+    changed spot => { root.tell(); }
+    property <int> asked: Keyboard.asked;
+    changed asked => { if (root.first) { self.focus(); } }
+    init => { if (root.first && Keyboard.on) { self.focus(); } }
+    focus-gained(reason) => { Keyboard.on = true; Keyboard.heard = true; root.tell(); }
+    key-pressed(event) => {
+        Keyboard.heard = true;
+        if (event.modifiers.control || event.modifiers.alt) { return reject; }
+        if (event.text == Key.Return) { root.pressed(); return accept; }
+        if (root.slides && (event.text == Key.LeftArrow || event.text == Key.RightArrow)) { root.slid(event.text == Key.LeftArrow ? -1 : 1); return accept; }
+        return reject;
+    }
+}

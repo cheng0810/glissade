@@ -109,6 +109,7 @@ HDR video is shown in SDR, because the window has an ordinary OpenGL surface.
 | `S` | Screenshot |
 | `T` | Keep the window on top |
 | `F` `F11`, double-click | Full screen |
+| `Tab`, `Enter` | Go to the next button, and press it |
 | `Ctrl+O` | Open a file |
 | `Ctrl+,` | Settings, where the other keys can be changed |
 

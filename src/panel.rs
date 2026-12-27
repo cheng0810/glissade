@@ -5,15 +5,30 @@ use crate::{
     lang,
     lang::{say, tr},
     mpv::Value,
-    pictures, settings,
+    pictures, refill, settings,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{
+    ffi::c_void,
     path::{Path, PathBuf},
     rc::Rc,
 };
 
 const DEFAULT_DEVICE: &str = "auto";
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn SystemParametersInfoW(action: u32, given: u32, value: *mut c_void, change: u32) -> i32;
+}
+
+/// Whether animations are on in the settings of Windows.
+pub fn windows_moves() -> bool {
+    const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
+    let mut on = 1_i32;
+    // SAFETY: this action writes a BOOL to `value`, and nothing when it fails.
+    unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
+    on != 0
+}
 
 impl Player {
     /// Shows what was saved. mpv has got the same choices as options already.
@@ -64,7 +79,7 @@ impl Player {
                 key: key.into(),
             })
             .collect();
-        ui.set_key_rows(ModelRc::new(VecModel::from(rows)));
+        ui.set_key_rows(refill(ui.get_key_rows(), rows));
     }
 
     /// Asks mpv for the sound devices, which takes a moment, so not before it is needed.

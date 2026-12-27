@@ -1,4 +1,5 @@
 import { FolderIcon } from "context-menu.slint";
+import { Look, Tip, Reach } from "look.slint";
 
 // Drawn in place of the system title bar, so the window reads as one surface.
 
@@ -19,7 +20,7 @@ component CaptionButton inherits Rectangle {
     property <length> size: snap(10px);
     width: snap(46px);
     height: 32px;
-    background: touch.pressed ? (root.danger ? #c42b1c : #f4f7fc40) : touch.has-hover ? (root.danger ? #e81123 : #f4f7fc24) : transparent;
+    background: touch.pressed ? (root.danger ? #c42b1c : Look.pressed) : touch.has-hover ? (root.danger ? #e81123 : Look.hover) : #ffffff00;
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
@@ -44,8 +45,10 @@ component CaptionButton inherits Rectangle {
             vertical-alignment: center;
         }
     }
+    Reach { round: 0px; pressed => { root.clicked(); } }
     touch := TouchArea {
-        clicked => { root.clicked(); }
+        changed has-hover => { if (self.has-hover) { Tip.show(root.label, "", root.absolute-position, root.width, root.height); } else { Tip.hide(root.label); } }
+        clicked => { Tip.hide(root.label); root.clicked(); }
     }
 }
 
@@ -72,12 +75,19 @@ export component TitleBar inherits Rectangle {
     }
     Image { x: 12px; y: 8px; width: 16px; height: 16px; source: root.icon; }
     // Before the title, so that it stays in place whatever the title is.
-    Rectangle {
+    folder := Rectangle {
         x: 38px; width: 34px; height: 26px; border-radius: 13px;
-        background: open.pressed ? #ffffff40 : open.has-hover ? #ffffff24 : transparent;
+        background: Look.back(false, open.has-hover, open.pressed);
+        animate background { duration: 120ms; }
         accessible-role: AccessibleRole.button; accessible-label: @tr("開啟檔案"); accessible-action-default => { root.open-video(); }
         FolderIcon { }
-        open := TouchArea { mouse-cursor: pointer; clicked => { root.open-video(); } }
+        Reach { pressed => { root.open-video(); } }
+        open := TouchArea {
+            property <string> label: @tr("開啟檔案");
+            mouse-cursor: pointer;
+            changed has-hover => { if (self.has-hover) { Tip.show(self.label, "Ctrl+O", folder.absolute-position, folder.width, folder.height); } else { Tip.hide(self.label); } }
+            clicked => { Tip.hide(self.label); root.open-video(); }
+        }
     }
     Text {
         x: 80px;

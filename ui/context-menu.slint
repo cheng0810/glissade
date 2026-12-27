@@ -1,4 +1,5 @@
-import { DarkGlass } from "components.slint";
+import { DarkGlass, Look } from "components.slint";
+import { Reach } from "look.slint";
 import { KeyRow } from "settings-panel.slint";
 
 // Windows' own folder glyph is upright, so this one is drawn.
@@ -6,7 +7,7 @@ export component FolderIcon inherits Path {
     width: 17px; height: 17px;
     viewbox-width: 24; viewbox-height: 24;
     commands: "M3 18.5 V6.5 A1.5 1.5 0 0 1 4.5 5 H9.5 L12 7.5 H19.5 A1.5 1.5 0 0 1 21 9 V18.5 A1.5 1.5 0 0 1 19.5 20 H4.5 A1.5 1.5 0 0 1 3 18.5 Z M3 11 H21";
-    stroke: #eef3fb; stroke-width: 1.3px; fill: transparent;
+    stroke: Look.text; stroke-width: 1.3px; fill: transparent;
 }
 
 component Row inherits Rectangle {
@@ -20,21 +21,24 @@ component Row inherits Rectangle {
     in property <bool> active;
     callback clicked;
     callback hovered(bool);
+    public function take-focus() { reach.focus(); }
     height: 38px;
     border-radius: 12px;
-    background: touch.has-hover || root.active ? #ffffff1c : transparent;
+    background: Look.back(false, touch.has-hover || root.active, touch.pressed);
+    animate background { duration: 120ms; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
     if root.folder: FolderIcon { x: 12px; }
-    if !root.folder: Text { x: 12px; width: 18px; text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: 15px; color: #eef3fb; vertical-alignment: center; }
-    Text { x: 42px; text: root.label; font-size: 13px; color: #eef3fb; vertical-alignment: center; }
-    Text { x: parent.width - self.width - (root.leads-on ? 30px : 12px); text: root.hint; font-size: 12px; color: #aeb9cc; vertical-alignment: center; }
+    if !root.folder: Text { x: 12px; width: 18px; text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: 15px; color: Look.text; vertical-alignment: center; }
+    Text { x: 42px; text: root.label; font-size: 13px; color: Look.text; vertical-alignment: center; }
+    Text { x: parent.width - self.width - (root.leads-on ? 30px : 12px); text: root.hint; font-size: 12px; color: Look.faint; vertical-alignment: center; }
     if root.leads-on || root.checked: Text {
         x: parent.width - self.width - (root.checked ? 34px : 12px);
         text: root.checked ? "\u{e73e}" : "\u{e76c}"; font-family: "Segoe MDL2 Assets"; font-size: root.checked ? 13px : 10px;
-        color: #aeb9cc; vertical-alignment: center;
+        color: Look.faint; vertical-alignment: center;
     }
+    reach := Reach { round: 12px; pressed => { root.clicked(); } }
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -79,13 +83,14 @@ export component ContextMenu inherits DarkGlass {
     callback toggle-fullscreen;
     callback open-settings;
     in property <bool> chapters;
+    public function take-focus() { top.take-focus(); }
     width: 256px;
     height: rows.preferred-height;
     border-radius: 22px;
     TouchArea { }
     rows := VerticalLayout {
         padding: 10px;
-        Row { folder: true; label: @tr("開啟檔案…"); hint: "Ctrl+O"; clicked => { root.open-video(); } hovered(over) => { root.hover(0, 0, over); } }
+        top := Row { folder: true; label: @tr("開啟檔案…"); hint: "Ctrl+O"; clicked => { root.open-video(); } hovered(over) => { root.hover(0, 0, over); } }
         Line { }
         if root.loaded: Row { glyph: root.playing ? "\u{e769}" : "\u{e768}"; label: root.playing ? @tr("暫停") : @tr("播放"); hint: root.keys[0].key; clicked => { root.toggle-play(); } hovered(over) => { root.hover(1, 0, over); } }
         if root.loaded && root.chapters: Row { glyph: "\u{e8fd}"; label: @tr("章節"); leads-on: true; clicked => { root.open-menu(4); } active: root.menu == 4; hovered(over) => { root.hover(2, 4, over); } }

@@ -1,14 +1,17 @@
 import { DarkGlass, Look } from "components.slint";
+import { Reach } from "look.slint";
 
 export struct ChapterRow { name: string, at: string, picture: image }
 
 component Chapter inherits Rectangle {
     in property <ChapterRow> chapter;
     in property <bool> current;
+    in property <bool> first;
     callback clicked;
     height: 59px;
     border-radius: 12px;
-    background: root.current ? #ffffff2b : touch.has-hover ? #ffffff1c : transparent;
+    background: Look.back(root.current, touch.has-hover, touch.pressed);
+    animate background { duration: 120ms; }
     accessible-role: button;
     accessible-label: root.chapter.name + " " + root.chapter.at;
     accessible-checkable: true;
@@ -18,13 +21,14 @@ component Chapter inherits Rectangle {
     Rectangle {
         x: 6px; width: 84px; height: 47px; border-radius: 8px; background: #00000059; clip: true;
         Image { width: 100%; height: 100%; source: root.chapter.picture; image-fit: cover; }
-        if root.current: Rectangle { border-radius: 8px; border-width: 2px; border-color: Look.accent; }
+        if root.current: Rectangle { border-radius: 8px; border-width: 2px; border-color: Look.value; }
     }
     Text {
-        x: 102px; width: time.x - self.x - 10px; text: root.chapter.name; color: root.current ? Look.accent : #eef3fb; font-size: 13px;
+        x: 102px; width: time.x - self.x - 10px; text: root.chapter.name; color: root.current ? white : Look.text; font-size: 13px;
         vertical-alignment: center; overflow: elide;
     }
-    time := Text { x: parent.width - self.width - 12px; text: root.chapter.at; color: root.current ? Look.accent : #ffffffa6; font-size: 13px; vertical-alignment: center; }
+    time := Text { x: parent.width - self.width - 12px; text: root.chapter.at; color: root.current ? white : Look.faint; font-size: 13px; vertical-alignment: center; }
+    Reach { round: 12px; first: root.first; pressed => { root.clicked(); } }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -43,7 +47,7 @@ export component ChapterList inherits DarkGlass {
         init => { self.content-y = -clamp((root.now - 2) * 63px, 0px, max(0px, self.content-height - self.height)); }
         for chapter[index] in root.chapters: Chapter {
             y: index * 63px;
-            chapter: chapter; current: index == root.now;
+            chapter: chapter; current: index == root.now; first: index == max(0, root.now);
             clicked => { root.chosen(index); }
         }
     }

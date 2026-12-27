@@ -1,4 +1,5 @@
 import { DarkGlass, Look, Choice, Stepper } from "components.slint";
+import { Tip, Reach, Keyboard } from "look.slint";
 
 // What each number means is in `src/settings.rs`.
 export struct Settings {
@@ -15,7 +16,7 @@ component Row inherits HorizontalLayout {
     in property <string> label;
     height: 38px;
     padding-left: 12px; padding-right: 12px; spacing: 8px;
-    Text { text: root.label; color: #eef3fb; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+    Text { text: root.label; color: Look.text; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
     @children
 }
 
@@ -59,6 +60,7 @@ component SwitchRow inherits Row {
                 animate x, width { duration: 180ms; easing: ease-out; }
                 animate background { duration: 180ms; }
             }
+            Reach { pressed => { root.toggled(); } }
             touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
         }
     }
@@ -72,10 +74,12 @@ component Segment inherits Rectangle {
     height: 26px; border-radius: 13px;
     min-width: words.preferred-width + root.room;
     horizontal-stretch: 1;
-    background: root.on ? #ffffff38 : touch.has-hover ? #ffffff1c : transparent;
+    background: Look.back(root.on, touch.has-hover, touch.pressed);
+    animate background { duration: 120ms; }
     accessible-role: button; accessible-label: root.text; accessible-checkable: true; accessible-checked: root.on;
     accessible-action-default => { root.clicked(); }
-    words := Text { text: root.text; font-size: 12px; color: root.on ? white : #aeb9cc; horizontal-alignment: center; vertical-alignment: center; }
+    words := Text { text: root.text; font-size: 12px; color: root.on ? white : Look.faint; horizontal-alignment: center; vertical-alignment: center; }
+    Reach { round: 13px; pressed => { root.clicked(); } }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -85,7 +89,7 @@ component SegmentRow inherits Row {
     callback chosen(int);
     Middle {
         Rectangle {
-            border-radius: 15px; background: #ffffff14;
+            border-radius: 15px; background: Look.track;
             HorizontalLayout {
                 padding: 2px;
                 for option[i] in root.options: Segment { text: option; on: i == root.index; clicked => { root.chosen(i); } }
@@ -107,17 +111,20 @@ component Chip inherits Rectangle {
     in property <string> label;
     in property <string> arrow;
     in property <bool> lit;
-    in property <color> ink: #eef3fb;
+    in property <color> ink: Look.text;
     callback clicked;
     height: 30px; border-radius: 15px;
     width: min(190px, words.preferred-width + (root.arrow != "" ? 44px : 24px));
-    background: root.lit ? Look.on : touch.has-hover ? #ffffff2b : #ffffff14;
+    background: root.lit ? Look.back(true, touch.has-hover, false) : touch.pressed ? #ffffff47 : touch.has-hover ? #ffffff2e : Look.track;
+    animate background { duration: 120ms; }
+    public function take-focus() { reach.focus(); }
     accessible-role: button; accessible-label: root.label + " " + root.text; accessible-action-default => { root.clicked(); }
     words := Text {
         x: 12px; width: parent.width - (root.arrow != "" ? 40px : 24px); text: root.text; font-size: 13px; color: root.lit ? white : root.ink;
         horizontal-alignment: root.arrow != "" ? left : center; vertical-alignment: center; overflow: elide;
     }
-    Text { x: parent.width - 24px; text: root.arrow; font-family: "Segoe MDL2 Assets"; font-size: 10px; color: #aeb9cc; vertical-alignment: center; }
+    Text { x: parent.width - 24px; text: root.arrow; font-family: "Segoe MDL2 Assets"; font-size: 10px; color: Look.faint; vertical-alignment: center; }
+    reach := Reach { pressed => { root.clicked(); } }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -131,7 +138,7 @@ component SelectRow inherits VerticalLayout {
     Row {
         label: root.label;
         Middle {
-            Chip {
+            chip := Chip {
                 label: root.label; text: root.options[root.index]; arrow: root.open ? "\u{e70e}" : "\u{e70d}";
                 clicked => { root.open = !root.open; }
             }
@@ -139,7 +146,7 @@ component SelectRow inherits VerticalLayout {
     }
     if root.open: VerticalLayout {
         padding-left: 12px; padding-right: 12px; padding-bottom: 6px;
-        for option[i] in root.options: Choice { height: 34px; label: option; selected: i == root.index; clicked => { root.open = false; root.chosen(i); } }
+        for option[i] in root.options: Choice { height: 34px; label: option; selected: i == root.index; clicked => { if (Keyboard.on) { chip.take-focus(); } root.open = false; root.chosen(i); } }
     }
 }
 
@@ -169,6 +176,7 @@ export component SettingsPanel inherits DarkGlass {
     }
     pure function signed(value: int) -> string { return (value > 0 ? "+" : "") + value; }
 
+    public function take-focus() { shut-reach.focus(); }
     changed tab => { root.capturing = -1; root.asked = false; }
     changed visible => { root.capturing = -1; root.asked = false; }
 
@@ -177,16 +185,23 @@ export component SettingsPanel inherits DarkGlass {
     border-radius: 24px;
     TouchArea { }
 
-    Text { x: 20px; y: 14px; height: 28px; text: @tr("設定"); font-size: 16px; font-weight: 600; color: #eef3fb; vertical-alignment: center; }
+    Text { x: 20px; y: 14px; height: 28px; text: @tr("設定"); font-size: 16px; font-weight: 600; color: Look.text; vertical-alignment: center; }
     Rectangle {
         x: parent.width - 46px; y: 12px; width: 32px; height: 32px; border-radius: 16px;
-        background: shut.has-hover ? #ffffff24 : transparent;
+        background: Look.back(false, shut.has-hover, shut.pressed);
+        animate background { duration: 120ms; }
         accessible-role: button; accessible-label: @tr("關閉設定"); accessible-action-default => { root.close(); }
-        Text { text: "\u{e8bb}"; font-family: "Segoe MDL2 Assets"; font-size: 12px; color: #eef3fb; horizontal-alignment: center; vertical-alignment: center; }
-        shut := TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+        Text { text: "\u{e8bb}"; font-family: "Segoe MDL2 Assets"; font-size: 12px; color: Look.text; horizontal-alignment: center; vertical-alignment: center; }
+        shut-reach := Reach { pressed => { root.close(); } }
+        shut := TouchArea {
+            property <string> label: @tr("關閉設定");
+            mouse-cursor: pointer;
+            changed has-hover => { if (self.has-hover) { Tip.show(self.label, "Esc", self.absolute-position, self.width, self.height); } else { Tip.hide(self.label); } }
+            clicked => { Tip.hide(self.label); root.close(); }
+        }
     }
     Rectangle {
-        x: 12px; y: 54px; width: parent.width - 24px; height: 32px; border-radius: 16px; background: #ffffff14;
+        x: 12px; y: 54px; width: parent.width - 24px; height: 32px; border-radius: 16px; background: Look.track;
         HorizontalLayout {
             padding: 3px;
             for name[i] in [@tr("播放"), @tr("畫面"), @tr("聲音"), @tr("字幕"), @tr("按鍵"), @tr("一般")]: Segment {
@@ -216,10 +231,12 @@ export component SettingsPanel inherits DarkGlass {
                 StepperRow { label: @tr("飽和度"); text: signed(root.s.saturation); stepped(by) => { root.s.saturation = clamp(root.s.saturation + by * 2, -100, 100); root.apply(); } reset => { root.s.saturation = 0; root.apply(); } }
                 Line { }
                 Rectangle {
-                    height: 38px; border-radius: 12px; background: more.has-hover ? #ffffff14 : transparent;
+                    height: 38px; border-radius: 12px; background: Look.back(false, more.has-hover, more.pressed);
+                    animate background { duration: 120ms; }
                     accessible-role: button; accessible-label: @tr("進階"); accessible-action-default => { root.advanced = !root.advanced; }
-                    Text { x: 12px; text: @tr("進階"); font-size: 13px; color: #aeb9cc; vertical-alignment: center; }
-                    Text { x: parent.width - 24px; text: root.advanced ? "\u{e70e}" : "\u{e70d}"; font-family: "Segoe MDL2 Assets"; font-size: 10px; color: #aeb9cc; vertical-alignment: center; }
+                    Text { x: 12px; text: @tr("進階"); font-size: 13px; color: Look.faint; vertical-alignment: center; }
+                    Text { x: parent.width - 24px; text: root.advanced ? "\u{e70e}" : "\u{e70d}"; font-family: "Segoe MDL2 Assets"; font-size: 10px; color: Look.faint; vertical-alignment: center; }
+                    Reach { round: 12px; pressed => { root.advanced = !root.advanced; } }
                     more := TouchArea { mouse-cursor: pointer; clicked => { root.advanced = !root.advanced; } }
                 }
                 if root.advanced: SegmentRow { label: @tr("去交錯"); options: [@tr("自動"), @tr("開"), @tr("關")]; index: root.s.deinterlace; chosen(i) => { root.s.deinterlace = i; root.apply(); } }
@@ -242,11 +259,17 @@ export component SettingsPanel inherits DarkGlass {
                     label: @tr("顏色");
                     for shade[i] in [#ffffff, #ffe59a, #9fe0ff]: Middle {
                         Rectangle {
-                            width: 28px; height: 28px; border-radius: 14px; border-width: 2px; border-color: i == root.s.color ? Look.accent : transparent;
-                            accessible-role: button; accessible-label: i == 0 ? @tr("白色") : i == 1 ? @tr("淺黃色") : @tr("淺藍色"); accessible-checkable: true; accessible-checked: i == root.s.color;
+                            width: 28px; height: 28px; border-radius: 14px; border-width: 2px; border-color: i == root.s.color ? Look.value : transparent;
+                            property <string> label: i == 0 ? @tr("白色") : i == 1 ? @tr("淺黃色") : @tr("淺藍色");
+                            accessible-role: button; accessible-label: self.label; accessible-checkable: true; accessible-checked: i == root.s.color;
                             accessible-action-default => { root.s.color = i; root.apply(); }
                             Rectangle { width: 20px; height: 20px; border-radius: 10px; background: shade; }
-                            TouchArea { mouse-cursor: pointer; clicked => { root.s.color = i; root.apply(); } }
+                            Reach { pressed => { root.s.color = i; root.apply(); } }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                changed has-hover => { if (self.has-hover) { Tip.show(parent.label, "", self.absolute-position, self.width, self.height); } else { Tip.hide(parent.label); } }
+                                clicked => { root.s.color = i; root.apply(); }
+                            }
                         }
                     }
                 }
@@ -272,12 +295,12 @@ export component SettingsPanel inherits DarkGlass {
                     label: @tr("播放紀錄");
                     Middle {
                         Chip {
-                            label: @tr("播放紀錄"); text: root.asked ? @tr("確定清除？") : @tr("清除"); ink: root.asked ? #ff9a8f : #eef3fb;
+                            label: @tr("播放紀錄"); text: root.asked ? @tr("確定清除？") : @tr("清除"); ink: root.asked ? #ff9a8f : Look.text;
                             clicked => { if (root.asked) { root.forget-films(); } root.asked = !root.asked; }
                         }
                     }
                 }
-                Row { label: @tr("版本"); Text { text: root.version; font-size: 13px; color: #aeb9cc; vertical-alignment: center; } }
+                Row { label: @tr("版本"); Text { text: root.version; font-size: 13px; color: Look.faint; vertical-alignment: center; } }
             }
         }
     }
