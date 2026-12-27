@@ -42,6 +42,9 @@ impl Player {
             self.mpv.set(name, &value);
         }
         self.show_look(ui);
+        if old.resume != new.resume {
+            self.show_unfinished(ui);
+        }
         if old.boost && !new.boost && ui.get_volume() > 100. {
             self.mpv.set("volume", "100");
         }
@@ -191,6 +194,8 @@ pub fn install(ui: &AppWindow, player: &Rc<Player>) {
         let mut memory = player.memory.borrow_mut();
         memory.forget_films();
         memory.save();
+        drop(memory);
+        player.show_unfinished(&ui);
         ui.invoke_announce(
             say!("播放紀錄已清除", "The play history is cleared").into(),
             SharedString::new(),

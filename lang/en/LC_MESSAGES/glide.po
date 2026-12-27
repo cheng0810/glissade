@@ -316,3 +316,9 @@ msgstr "Previous frame"
 
 msgid "下一格"
 msgstr "Next frame"
+
+msgid "或按 Ctrl+O 選一部"
+msgstr "or press Ctrl+O to choose one"
+
+msgid "繼續看"
+msgstr "Continue watching"

@@ -20,7 +20,7 @@ mod window_state;
 
 use glass::{Area, Kind, Pane};
 use lang::{say, tr};
-use memory::{Memory, resume_point};
+use memory::{Memory, Unfinished, resume_point};
 use mpv::{Event, Mpv, Value};
 use preview::{Picture, Previews, Request};
 use slint::{
@@ -49,6 +49,8 @@ const PREVIEW_ROOM: (f64, f64) = (192., 108.);
 /// Previews along the timeline, about two pixels apart.
 const PREVIEW_STEPS: f32 = 480.;
 const KEPT_PREVIEWS: usize = 128;
+/// How many films the start screen offers to go on with.
+const SHOWN_UNFINISHED: usize = 2;
 /// How often the state is kept while playing, in case Glide does not end properly.
 const SAVE: Duration = Duration::from_secs(30);
 const SUBTITLES: [&str; 8] = ["srt", "ass", "ssa", "vtt", "sub", "sup", "smi", "idx"];
@@ -214,11 +216,59 @@ impl Player {
     }
 
     /// Keeps where the film is, the volume and the size of subtitles.
+    /// Lists the films to go on with on the start screen.
+    fn show_unfinished(&self, ui: &AppWindow) {
+        let memory = self.memory.borrow();
+        let films = if memory.settings.resume {
+            memory.unfinished()
+        } else {
+            Vec::new()
+        };
+        drop(memory);
+        self.list_unfinished(ui, &films);
+        // A drive may be slow or gone, so looking for the files does not hold up the window.
+        std::thread::spawn(move || {
+            let there = films
+                .iter()
+                .filter(|film| Path::new(&film.0).is_file())
+                .take(SHOWN_UNFINISHED);
+            let there: Vec<_> = there.cloned().collect();
+            if !films.starts_with(&there) || there.len() < films.len().min(SHOWN_UNFINISHED) {
+                let _ = slint::invoke_from_event_loop(move || {
+                    with_player(|player| {
+                        if let Some(ui) = player.ui.upgrade() {
+                            player.list_unfinished(&ui, &there);
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    fn list_unfinished(&self, ui: &AppWindow, films: &[Unfinished]) {
+        let films = films.iter().take(SHOWN_UNFINISHED);
+        let rows = films.map(|(path, position, duration)| {
+            let name = Path::new(path).file_name().unwrap_or_default();
+            UnfinishedFilm {
+                path: path.into(),
+                name: name.to_string_lossy().as_ref().into(),
+                at: clock(*position).into(),
+                part: if *duration > 0. {
+                    (position / duration) as f32
+                } else {
+                    -1.
+                },
+            }
+        });
+        ui.set_unfinished(ModelRc::new(VecModel::from(rows.collect::<Vec<_>>())));
+    }
+
     fn remember(&self) {
         let mut memory = self.memory.borrow_mut();
         if self.ready.get() && self.forgotten.get() != self.file.get() {
             let position = resume_point(self.position.get(), self.duration.get());
-            memory.keep_film(&self.path.borrow(), position, self.delay.get());
+            let duration = self.duration.get();
+            memory.keep_film(&self.path.borrow(), position, self.delay.get(), duration);
         }
         memory.save();
     }
@@ -530,6 +580,7 @@ fn layout(ui: &AppWindow, picture: Option<(f64, f64)>) -> Layout {
         scale,
         picture,
         panes: panes.collect(),
+        dusk: ui.get_dusk(),
     }
 }
 
@@ -658,6 +709,8 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
         .mpv
         .set("speed", &speed.to_string()));
     on!(on_step_file, |player, ui, by| player.step_file(by));
+    on!(on_open_unfinished, |player, ui, path| player
+        .open(Path::new(path.as_str())));
     on!(on_restart, |player, ui| player
         .mpv
         .command(&["seek", "0", "absolute"]));
@@ -774,6 +827,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let executable = std::env::current_exe()?;
     let library = executable.with_file_name("mpv").join("libmpv-2.dll");
     let file = std::env::args_os().nth(1);
+    let opening = file.is_some();
     let memory = Memory::load();
     if let Some(file) = &file
         && memory.settings.single_window
@@ -862,7 +916,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     install(&ui, &player);
     panel::install(&ui, &player);
+    ui.set_opening(opening);
     player.show_settings(&ui);
+    if !opening {
+        player.show_unfinished(&ui);
+    }
     if player.memory.borrow().settings.device != "auto" {
         player.find_devices();
     }
@@ -921,7 +979,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             RenderingState::AfterRendering => {
                 #[cfg(feature = "self-test")]
-                self_test::note_renderer();
+                {
+                    self_test::note_renderer();
+                    self_test::note_launch(weak.upgrade().is_some_and(|ui| ui.get_loaded()));
+                }
                 if let Some(video) = &*slot.borrow() {
                     video.shown();
                 }

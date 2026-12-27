@@ -1,7 +1,7 @@
 //! Glass: the video, blurred, below the panels that lie on it and in the bars around it.
 //! The picture is made small first, so the blur costs little even for a large one.
 use crate::gl::{self, Functions, Target};
-use std::{ffi::CStr, rc::Rc};
+use std::{cell::OnceCell, ffi::CStr, rc::Rc};
 
 /// Where a pane is, in pixels from the upper left corner.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -37,6 +37,39 @@ void main() {
     vec2 part = vec2(gl_VertexID & 1, gl_VertexID >> 1);
     gl_Position = vec4(mix(corners.xy, corners.zw, part), 0.0, 1.0);
 }";
+/// The start screen: the scene of the icon, with the light gliding off a wave at dusk.
+const DUSK: &str = "
+uniform vec2 target; out vec4 color;
+// The height of the light, which is level where it ends.
+float rise(float part) {
+    float low = smoothstep(-0.12, 1.0, 0.0);
+    float bend = (smoothstep(-0.12, 1.0, part) - low) / (1.0 - low);
+    return 0.845 + 0.045 * sin(part * 6.2832) * (1.0 - part) - 0.575 * bend;
+}
+void main() {
+    vec2 at = vec2(gl_FragCoord.x, target.y - gl_FragCoord.y) / target;
+    float wide = target.x / target.y;
+    vec3 sky = mix(vec3(0.110, 0.078, 0.251), vec3(0.353, 0.200, 0.565), smoothstep(0.0, 0.45, at.y));
+    sky = mix(sky, vec3(0.753, 0.376, 0.498), smoothstep(0.45, 0.72, at.y));
+    sky = mix(sky, vec3(1.0, 0.604, 0.439), smoothstep(0.70, 0.87, at.y));
+    // The light rises along an S from the left. Its thickness grows towards the round end.
+    float end = 0.855;
+    float part = clamp(at.x / end, 0.0, 1.0);
+    float middle = rise(part);
+    float slope = (rise(part + 0.005) - rise(part - 0.005)) / (0.01 * end * wide);
+    float beyond = max(at.x - end, 0.0) * wide;
+    float away = length(vec2(beyond, (at.y - middle) / sqrt(1.0 + slope * slope)));
+    float thick = mix(0.0015, 0.030, part * sqrt(part));
+    vec3 light = mix(mix(vec3(1.0, 0.541, 0.439), vec3(1.0, 0.706, 0.431), smoothstep(0.0, 0.6, part)), vec3(1.0, 0.898, 0.604), smoothstep(0.6, 1.0, part));
+    sky = mix(sky, light, 0.45 * part * exp(-max(away - thick, 0.0) * 22.0));
+    sky = mix(sky, light, clamp((thick - away) * target.y + 0.5, 0.0, 1.0));
+    float far = 0.838 + 0.055 * cos((at.x - 0.26) * 6.8);
+    float near = 0.915 + 0.027 * cos((at.x - 0.50) * 7.8);
+    sky = mix(sky, vec3(0.114, 0.110, 0.290), clamp((at.y - far) * target.y + 0.5, 0.0, 1.0));
+    sky = mix(sky, vec3(0.047, 0.086, 0.220), clamp((at.y - near) * target.y + 0.5, 0.0, 1.0));
+    sky += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+    color = vec4(sky, 1.0);
+}";
 /// The mean of 4 by 4 pixels, so that small bright things do not flicker.
 const SHRINK: &str = "
 uniform sampler2D image; uniform vec2 target; uniform vec2 texel; out vec4 color;
@@ -69,7 +102,7 @@ void main() {
     vec2 at = vec2(gl_FragCoord.x, target.y - gl_FragCoord.y);
     vec3 light = texture(image, map.xy + map.zw * at).rgb;
     float bright = dot(light, vec3(0.2126, 0.7152, 0.0722));
-    light = max(mix(vec3(bright), light, 1.3), 0.0);
+    light = max(mix(vec3(bright), light, 1.6), 0.0);
     // White becomes a middle gray, for white text to stay readable, and dark colors hardly change.
     light *= look.w / (1.0 + 1.8 * bright);
     // Hides the steps of a dark, smooth gradient.
@@ -152,6 +185,8 @@ const LEVELS: usize = 5;
 
 pub struct Glass {
     gl: Rc<Functions>,
+    /// Only the start screen needs it.
+    dusk: OnceCell<Option<Program>>,
     shrink: Program,
     down: Program,
     up: Program,
@@ -170,6 +205,7 @@ impl Glass {
         // SAFETY: the context is current.
         unsafe { (gl.glGenVertexArrays)(1, &mut vertices) };
         Ok(Self {
+            dusk: OnceCell::new(),
             shrink,
             down,
             up,
@@ -178,6 +214,30 @@ impl Glass {
             vertices,
             gl,
         })
+    }
+
+    /// Paints the start screen in place of a video.
+    pub fn paint_dusk(&self, canvas: &Target) {
+        let gl = &*self.gl;
+        let dusk = self.dusk.get_or_init(|| Program::new(gl, DUSK).ok());
+        let Some(dusk) = dusk else { return };
+        // SAFETY: the context is current, and all names are valid.
+        unsafe {
+            for test in [
+                gl::SCISSOR_TEST,
+                gl::DEPTH_TEST,
+                gl::STENCIL_TEST,
+                gl::CULL_FACE,
+                gl::BLEND,
+            ] {
+                gl::glDisable(test);
+            }
+            (gl.glBindVertexArray)(self.vertices);
+            (gl.glActiveTexture)(gl::TEXTURE0);
+            self.pass(dusk, canvas, canvas, 0);
+            (gl.glUseProgram)(0);
+            (gl.glBindVertexArray)(0);
+        }
     }
 
     /// Draws the panes into `target`, which has `size`. The video is at `place` in it, and its
@@ -215,12 +275,14 @@ impl Glass {
             }
             (gl.glBindVertexArray)(self.vertices);
             (gl.glActiveTexture)(gl::TEXTURE0);
-            self.pass(&self.shrink, video, &self.levels[0]);
+            self.pass(&self.shrink, video, &self.levels[0], video.texture);
             for index in 1..depth {
-                self.pass(&self.down, &self.levels[index - 1], &self.levels[index]);
+                let from = &self.levels[index - 1];
+                self.pass(&self.down, from, &self.levels[index], from.texture);
             }
             for index in (1..depth - 1).rev() {
-                self.pass(&self.up, &self.levels[index + 1], &self.levels[index]);
+                let from = &self.levels[index + 1];
+                self.pass(&self.up, from, &self.levels[index], from.texture);
             }
 
             (gl.glBindFramebuffer)(gl::FRAMEBUFFER, target);
@@ -263,7 +325,7 @@ impl Glass {
 
     /// # Safety
     /// The context must be current.
-    unsafe fn pass(&self, program: &Program, from: &Target, to: &Target) {
+    unsafe fn pass(&self, program: &Program, from: &Target, to: &Target, texture: u32) {
         let gl = &*self.gl;
         let ((width, height), source) = (to.size.get(), from.size.get());
         let [corners, target, texel, ..] = program.places;
@@ -272,7 +334,7 @@ impl Glass {
             (gl.glBindFramebuffer)(gl::FRAMEBUFFER, to.framebuffer);
             gl::glViewport(0, 0, width, height);
             (gl.glUseProgram)(program.name);
-            gl::glBindTexture(gl::TEXTURE_2D, from.texture);
+            gl::glBindTexture(gl::TEXTURE_2D, texture);
             (gl.glUniform4f)(corners, -1., -1., 1., 1.);
             (gl.glUniform2f)(target, width as f32, height as f32);
             (gl.glUniform2f)(texel, 1. / source.0 as f32, 1. / source.1 as f32);
@@ -288,6 +350,9 @@ impl Drop for Glass {
         }
         // SAFETY: Slint's context is current while it tears rendering down.
         unsafe {
+            if let Some(Some(dusk)) = self.dusk.get() {
+                (self.gl.glDeleteProgram)(dusk.name);
+            }
             for program in [&self.shrink, &self.down, &self.up, &self.pane] {
                 (self.gl.glDeleteProgram)(program.name);
             }

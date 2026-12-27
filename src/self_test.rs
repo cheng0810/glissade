@@ -281,6 +281,9 @@ fn volume(t: &Test) -> f32 {
 }
 
 pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Video>>>) {
+    if std::env::var_os("GLIDE_TEST_LAUNCH").is_some() {
+        return;
+    }
     let folder = PathBuf::from(std::env::var_os("GLIDE_TEST_OUTPUT").expect("GLIDE_TEST_OUTPUT"));
     let test = Rc::new(Test {
         ui: ui.clone_strong(),
@@ -306,6 +309,33 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
     }
     if std::env::var_os("GLIDE_TEST_SETTINGS").is_some() {
         wait_until_loaded(test, settings_steps());
+        return;
+    }
+    if std::env::var_os("GLIDE_TEST_START").is_some() {
+        let steps = steps! {
+            600 => |_| ();
+            // Counted from the first frame, which comes late on a busy computer.
+            600 => |t| {
+                use slint::Model;
+                let films = t.ui.get_unfinished();
+                let names: Vec<_> = films.iter().map(|film| format!("{} {}", film.name, film.at)).collect();
+                t.note("films", names.join(","));
+                t.note_point("card", t.ui.get_start_x() + 20., t.ui.get_start_y() + 60.);
+                t.picture("start");
+                t.right_click(100., 100.);
+            };
+            300 => |t| { t.picture("start-menu"); t.key("\u{1b}"); t.ui.set_settings_open(true); };
+            300 => |t| {
+                t.picture("start-settings");
+                t.ui.set_settings_open(false);
+                // The first film, above the second.
+                t.click(t.ui.get_start_x() + 100., t.ui.get_start_y() + t.ui.get_start_height() - 18. - 75.);
+            };
+            1200 => |t| { t.state("chosen"); t.note("loaded", t.ui.get_loaded() && !t.ui.get_dusk()); t.picture("chosen"); };
+            0 => |t| { t.ui.invoke_forget_films(); };
+            200 => |t| { use slint::Model; t.note("forgotten", t.ui.get_unfinished().row_count() == 0); };
+        };
+        advance(test, steps);
         return;
     }
     if std::env::var_os("GLIDE_TEST_SINGLE").is_some() {
@@ -537,4 +567,39 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         steps.push_back((3000, Box::new(|_| ())));
     }
     wait_until_loaded(test, steps);
+}
+
+/// How long after the process began the window had its first frame, and the video its own.
+/// Called after every frame when `GLIDE_TEST_LAUNCH` names a file for the result.
+pub fn note_launch(loaded: bool) {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn GetProcessTimes(
+            process: *mut std::ffi::c_void,
+            created: *mut u64,
+            ended: *mut u64,
+            kernel: *mut u64,
+            user: *mut u64,
+        ) -> i32;
+        fn GetSystemTimePreciseAsFileTime(now: *mut u64);
+    }
+    thread_local!(static FIRST: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) });
+    let Some(result) = std::env::var_os("GLIDE_TEST_LAUNCH") else {
+        return;
+    };
+    let (mut created, mut now, mut other) = (0, 0, [0; 3]);
+    let [ended, kernel, user] = &mut other;
+    // SAFETY: all point to a value of 64 bits, which is what a FILETIME is.
+    unsafe {
+        GetProcessTimes(GetCurrentProcess(), &mut created, ended, kernel, user);
+        GetSystemTimePreciseAsFileTime(&mut now);
+    }
+    let time = (now - created) as f64 / 10_000.;
+    let first = FIRST.get().unwrap_or(time);
+    FIRST.set(Some(first));
+    if loaded || std::env::args_os().len() < 2 {
+        std::fs::write(result, format!("{first:.1} {time:.1}")).expect("Unable to save the times");
+        let _ = slint::quit_event_loop();
+    }
 }

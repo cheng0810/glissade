@@ -11,6 +11,7 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - Play, pause, seeking, frame steps, speed, volume and full screen
 - A timeline with chapter marks, and a picture, the time and the chapter under the pointer
 - Subtitles in a file beside the video, dropped on the window, or chosen in the menu, with their size and delay
+- **Continue watching**: the start screen lists the last two unfinished films
 - Continuing where a film stopped, and remembering the volume and the size of subtitles
 - The previous and next video of the folder, which follows by itself at the end
 - A settings panel for playing, picture, sound, subtitles, keys and the app itself, in Chinese and English
@@ -39,6 +40,7 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | --- | --- |
 | `.\build.cmd test` | Unit tests |
 | `.\build.cmd gui-test` | Plays generated videos on an isolated desktop and checks the picture. Needs Python and FFmpeg |
+| `python launch_test.py` | After `gui-test`: how long the first frame and the first picture take |
 
 `fetch-mpv.ps1` downloads a pinned libmpv build into `.tools/mpv` and checks its hash. It needs 7-Zip or MSYS2's `bsdtar`.
 
@@ -62,6 +64,7 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | `src/self_test.rs`, `gui_test.py` | The integration test |
 | `ui/main.slint` | The window, the controls and how far subtitles move |
 | `ui/context-menu.slint` | The right-click menu |
+| `ui/start.slint` | The card on the start screen |
 | `ui/ribbon.slint` | The timeline, drawn as the light of the icon |
 | `ui/hints.slint` | What a key did, for a moment over the video |
 

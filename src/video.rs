@@ -88,6 +88,8 @@ pub struct Layout {
     /// The size of the film, which may leave black borders.
     pub picture: Option<(f64, f64)>,
     pub panes: Vec<Pane>,
+    /// The start screen instead of a video.
+    pub dusk: bool,
 }
 
 /// How long drawing took, for the tests.
@@ -177,7 +179,8 @@ impl Video {
         let width = layout.width.max(1) as c_int;
         let glass = self.glass.as_ref().filter(|_| !layout.panes.is_empty());
         // Without anything around or on it, the video needs no copy.
-        let whole = bars == 0 && glass.is_none();
+        let dusk = self.glass.as_ref().filter(|_| layout.dusk);
+        let whole = bars == 0 && glass.is_none() && dusk.is_none();
         if !whole {
             self.canvas.resize(&self.gl, (width, height));
         }
@@ -201,6 +204,9 @@ impl Video {
         ];
         // SAFETY: valid context and parameters that outlive the call.
         unsafe { (self.mpv.api.mpv_render_context_render)(self.context, params.as_ptr()) };
+        if let Some(glass) = dusk {
+            glass.paint_dusk(&self.canvas);
+        }
         if !whole {
             copy(&self.gl, &self.canvas, name as u32, layout.bottom as c_int);
         }

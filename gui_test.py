@@ -74,7 +74,7 @@ def make_media():
         (folder / f'film.zh-TW.{extension}').write_text(text, encoding='utf-8')
 
 
-def play(name, video, speed_only=False, resume=None, mode=None, window=None):
+def play(name, video, speed_only=False, resume=None, mode=None, window=None, films=None):
     folder = OUTPUT / name
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -87,10 +87,13 @@ def play(name, video, speed_only=False, resume=None, mode=None, window=None):
     if window:
         (folder / 'data').mkdir()
         (folder / 'data/window.txt').write_text(window)
+    if films:
+        (folder / 'data').mkdir(exist_ok=True)
+        (folder / 'data/films.txt').write_text(films, encoding='utf-8')
     if speed_only:
         env['GLIDE_TEST_SPEED'] = '1'
     executable = ROOT / 'target/self-test/release/glide.exe'
-    background_run.run([executable, video], cwd=ROOT, env=env, timeout=40)
+    background_run.run([executable, *([video] if video else [])], cwd=ROOT, env=env, timeout=40)
     lines = (folder / 'report.txt').read_text(encoding='utf-8').splitlines()
     return dict(line.split('=', 1) for line in lines)
 
@@ -202,11 +205,21 @@ def main():
         shots = list((folder / 'data/pictures').glob('film *.png'))
         size = len(shots) == 1 and shots[0].read_bytes()[16:24]
         expect(size == (1280).to_bytes(4, 'big') + (720).to_bytes(4, 'big'), f'a screenshot has the size of the video {[s.name for s in shots]}')
-    with ThreadPoolExecutor(3) as pool:
+    # Of three films, the latest is gone. The second was written before lengths were kept.
+    films = '30.0\t0.0\tC:\\gone.mkv\t60.0\n' + ''.join(
+        f'{at}\t0.0\t{MEDIA / place}{length}\n' for at, place, length in ((20.0, 'srt/film.mkv', '\t60.0'), (15.0, 'halves.mkv', '')))
+    with ThreadPoolExecutor(4) as pool:
+        start = pool.submit(play, 'start', None, mode='START', films=films)
         series = pool.submit(play, 'series', MEDIA / 'series/ep 1.mkv', mode='SERIES', window='60 50 1100 700 1\n')
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
         single = pool.submit(hand_over)
         again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
+    start = start.result()
+    check(start['films'] == 'film.mkv 0:20,halves.mkv 0:15', f"the start screen lists what is unfinished and still there {start['films']}", failures)
+    sky, card = pixel(OUTPUT / 'start/start.ppm', .1, .3), pixel(OUTPUT / 'start/start.ppm', *point(start, 'card'))
+    check(sky[2] > sky[1] + 40 and card != sky, f'dusk is painted, with a card of glass on it {sky, card}', failures)
+    check(start['loaded'] == 'true' and 20 <= float(start['chosen.position']) < 24, f"a press goes on with the film {start['chosen.position']}", failures)
+    check(start['forgotten'] == 'true', 'clearing the history empties the list', failures)
     series = series.result()
     order = [series[key] for key in ('first', 'second', 'third', 'last', 'back')]
     check(order == ['ep 1.mkv false true', 'ep 2.mkv true true', 'ep 10.mkv true false', 'ep 10.mkv true false', 'ep 2.mkv true true'],

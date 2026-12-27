@@ -1,0 +1,62 @@
+import { DarkGlass } from "components.slint";
+
+// A film that was not seen to the end. `part` is negative when its length is unknown.
+export struct UnfinishedFilm { path: string, name: string, at: string, part: float }
+
+component FilmRow inherits Rectangle {
+    in property <UnfinishedFilm> film;
+    callback clicked;
+    height: 50px;
+    border-radius: 14px;
+    background: touch.pressed ? #ffffff33 : touch.has-hover ? #ffffff1f : transparent;
+    accessible-role: button;
+    accessible-label: root.film.name + " " + root.film.at;
+    accessible-action-default => { root.clicked(); }
+    Text {
+        x: 14px; y: 8px; width: parent.width - 28px - (root.film.part < 0 ? 64px : 0px);
+        text: root.film.name; color: white; font-size: 13px; overflow: elide;
+    }
+    if root.film.part >= 0: Rectangle {
+        x: 14px; y: 34px; width: parent.width - 28px - 64px; height: 3px; border-radius: 1.5px; background: #ffffff40;
+        Rectangle { x: 0; width: parent.width * clamp(root.film.part, 0, 1); border-radius: 1.5px; background: @linear-gradient(90deg, #ff8a70 0%, #ffe59a 100%); }
+    }
+    Text { x: parent.width - self.width - 14px; y: root.film.part < 0 ? 8px : 26px; text: root.film.at; color: #ffffffbf; font-size: 13px; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// What Glide shows before there is a video.
+export component StartCard inherits DarkGlass {
+    in property <string> notice;
+    in property <[UnfinishedFilm]> films;
+    callback open-video;
+    callback open-film(string);
+    width: 400px;
+    height: rows.preferred-height;
+    border-radius: 28px;
+    rows := VerticalLayout {
+        padding: 28px; padding-top: 32px; padding-bottom: root.films.length > 0 ? 18px : 32px;
+        Text { text: root.notice != "" ? root.notice : @tr("把影片拖進來"); color: white; font-size: 20px; horizontal-alignment: center; wrap: word-wrap; }
+        Rectangle { height: 6px; }
+        Text { text: @tr("或按 Ctrl+O 選一部"); color: #ffffffbf; font-size: 13px; horizontal-alignment: center; }
+        Rectangle { height: 18px; }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 148px; height: 44px; border-radius: 22px;
+                background: open.has-hover ? @linear-gradient(135deg, #ffdca0 0%, #ff9c84 100%) : @linear-gradient(135deg, #ffcf86 0%, #ff8a70 100%);
+                accessible-role: button; accessible-label: @tr("開啟檔案"); accessible-action-default => { root.open-video(); }
+                Text { text: @tr("開啟檔案"); color: #2a1b3e; font-size: 14px; font-weight: 600; }
+                open := TouchArea { mouse-cursor: pointer; clicked => { root.open-video(); } }
+            }
+        }
+        if root.films.length > 0: VerticalLayout {
+            padding-top: 26px;
+            Rectangle { height: 1px; background: #ffffff2b; }
+            Rectangle {
+                height: 36px;
+                Text { x: 14px; y: 14px; text: @tr("繼續看"); color: #ffffffbf; font-size: 12px; }
+            }
+            for film in root.films: FilmRow { film: film; clicked => { root.open-film(film.path); } }
+        }
+    }
+}

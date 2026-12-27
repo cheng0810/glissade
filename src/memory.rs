@@ -9,7 +9,12 @@ struct Film {
     position: f64,
     delay: f64,
     path: String,
+    /// 0 when a version before this was kept wrote it.
+    duration: f64,
 }
+
+/// A film to go on with: where it is, where it stopped, and how long it is.
+pub type Unfinished = (String, f64, f64);
 
 pub struct Memory {
     folder: Option<PathBuf>,
@@ -83,12 +88,16 @@ impl Memory {
             .1
             .lines()
             .filter_map(|line| {
-                let mut parts = line.splitn(3, '\t');
+                let mut parts = line.split('\t');
                 let mut number = || parts.next()?.parse().ok().filter(|n: &f64| n.is_finite());
+                let (position, delay) = (number()?, number()?);
+                let path = parts.next()?.to_owned();
+                let duration = parts.next().and_then(|n| n.parse().ok());
                 Some(Film {
-                    position: number()?,
-                    delay: number()?,
-                    path: parts.next()?.to_owned(),
+                    position,
+                    delay,
+                    path,
+                    duration: duration.unwrap_or(0.),
                 })
             })
             .take(KEPT_FILMS)
@@ -109,8 +118,8 @@ impl Memory {
         for film in &self.films {
             let _ = writeln!(
                 films,
-                "{:.1}\t{:.1}\t{}",
-                film.position, film.delay, film.path
+                "{:.1}\t{:.1}\t{}\t{:.1}",
+                film.position, film.delay, film.path, film.duration
             );
         }
         (settings, films)
@@ -132,7 +141,15 @@ impl Memory {
             .map_or((0., 0.), |film| (film.position, film.delay))
     }
 
-    pub fn keep_film(&mut self, path: &str, position: f64, delay: f64) {
+    /// The films that were not seen to the end, the latest first.
+    pub fn unfinished(&self) -> Vec<Unfinished> {
+        let films = self.films.iter().filter(|film| film.position > 0.);
+        films
+            .map(|film| (film.path.clone(), film.position, film.duration))
+            .collect()
+    }
+
+    pub fn keep_film(&mut self, path: &str, position: f64, delay: f64, duration: f64) {
         self.films
             .retain(|film| !film.path.eq_ignore_ascii_case(path));
         if position > 0. || delay != 0. {
@@ -143,6 +160,7 @@ impl Memory {
                     position,
                     delay,
                     path,
+                    duration,
                 },
             );
             self.films.truncate(KEPT_FILMS);
@@ -180,8 +198,10 @@ mod tests {
         memory.subtitle_scale = 1.3;
         memory.settings.skip = 30;
         assert!(memory.keys.assign(0, "p"));
-        memory.keep_film("C:\\a.mkv", 61.5, -0.5);
-        memory.keep_film("C:\\山谷 清晨.mkv", 100., 0.);
+        memory.keep_film("C:\\a.mkv", 61.5, -0.5, 200.);
+        memory.keep_film("C:\\山谷 清晨.mkv", 100., 0., 5400.);
+        let latest = memory.unfinished()[0].clone();
+        assert_eq!(latest, ("C:\\山谷 清晨.mkv".into(), 100., 5400.));
         let read = Memory::parse(None, memory.texts());
         assert_eq!((read.volume, read.subtitle_scale), (70., 1.3));
         assert_eq!(read.films, memory.films);
@@ -190,7 +210,7 @@ mod tests {
         assert_eq!(read.film("c:\\A.mkv"), (61.5, -0.5));
         assert_eq!(read.film("C:\\b.mkv"), (0., 0.));
         // Seen to the end, with subtitles in time: nothing to keep.
-        memory.keep_film("C:\\a.mkv", 0., 0.);
+        memory.keep_film("C:\\a.mkv", 0., 0., 200.);
         assert_eq!(memory.films.len(), 1);
     }
 
@@ -203,6 +223,7 @@ mod tests {
         let read = Memory::parse(None, (texts.0.into(), texts.1.into()));
         assert_eq!((read.volume, read.subtitle_scale), (100., 1.));
         assert_eq!(read.films.len(), 1);
+        assert_eq!(read.unfinished(), [("b".into(), 12., 0.)]);
     }
 
     #[test]
