@@ -180,13 +180,21 @@ pub fn install(ui: &AppWindow, player: &Rc<Player>) {
         if let Some(folder) = player.pictures_folder().filter(|folder| folder.is_dir()) {
             dialog = dialog.set_directory(folder);
         }
-        if let Some(folder) = crate::over_window(&ui, dialog).pick_folder() {
-            let mut settings = ui.get_settings();
-            settings.pictures = folder.to_string_lossy().as_ref().into();
-            ui.set_settings(settings);
-            player.apply_settings(&ui);
-            player.show_pictures_folder(&ui);
-        }
+        crate::choose(
+            &ui,
+            dialog,
+            rfd::FileDialog::pick_folder,
+            |player, folder| {
+                let Some(ui) = player.ui.upgrade() else {
+                    return;
+                };
+                let mut settings = ui.get_settings();
+                settings.pictures = folder.to_string_lossy().as_ref().into();
+                ui.set_settings(settings);
+                player.apply_settings(&ui);
+                player.show_pictures_folder(&ui);
+            },
+        );
     });
     on!(on_forget_films, |player, ui| {
         // The film that plays now is not written down again either.

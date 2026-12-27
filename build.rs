@@ -12,7 +12,15 @@ fn main() {
         .join("mpv");
     if library.exists() {
         std::fs::create_dir_all(&folder).expect("Unable to create the mpv folder");
-        std::fs::copy(library, folder.join("libmpv-2.dll")).expect("Unable to copy libmpv");
+        // A Glide that is running keeps the file from being replaced, which it rarely needs.
+        let copy = folder.join("libmpv-2.dll");
+        let state = |file: &Path| {
+            let data = file.metadata().ok()?;
+            Some((data.len(), data.modified().ok()?))
+        };
+        if state(library) != state(&copy) {
+            std::fs::copy(library, copy).expect("Unable to copy libmpv");
+        }
     } else {
         println!("cargo:warning=libmpv is missing. Run fetch-mpv.ps1, then build again.");
     }

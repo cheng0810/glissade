@@ -30,16 +30,36 @@ component SwitchRow inherits Row {
     in property <bool> on;
     callback toggled;
     Middle {
+        // Like the timeline: turned on, a trail of light widens towards the bead.
         Rectangle {
-            width: 40px; height: 22px; border-radius: 11px;
-            background: root.on ? Look.on : #ffffff38;
+            width: 46px; height: 24px; border-radius: 12px;
+            background: touch.has-hover ? #00000059 : #00000040;
+            border-width: 1px; border-color: root.on ? #ffc08a73 : #ffffff33;
+            animate border-color { duration: 180ms; }
             accessible-role: switch; accessible-label: root.label; accessible-checkable: true; accessible-checked: root.on;
             accessible-action-default => { root.toggled(); }
-            Rectangle {
-                x: root.on ? 20px : 2px; width: 18px; height: 18px; border-radius: 9px; background: white;
-                animate x { duration: 100ms; }
+            trail := Rectangle {
+                x: 8px; y: 0; height: parent.height; clip: true;
+                width: bead.x + bead.width / 2 - self.x;
+                opacity: root.on ? 1 : 0;
+                animate opacity { duration: 180ms; }
+                Path {
+                    x: 0; y: 7px; width: 26px; height: 10px;
+                    viewbox-width: 26; viewbox-height: 10;
+                    commands: "M 0 4.6 C 9 4.4 16 2.6 26 0 L 26 10 C 16 7.4 9 5.6 0 5.4 Z";
+                    fill: @linear-gradient(90deg, #a25cf0 0%, #ff8a70 50%, #ffcf86 100%);
+                }
             }
-            TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
+            bead := Rectangle {
+                x: root.on ? 27px : 6px;
+                width: root.on ? 14px : 10px; height: self.width; border-radius: self.width / 2;
+                y: (parent.height - self.height) / 2;
+                background: root.on ? #ffe59a : #ffffff8c;
+                drop-shadow-blur: root.on ? 9px : 0px; drop-shadow-color: root.on ? #ffb46ecc : transparent;
+                animate x, width { duration: 180ms; easing: ease-out; }
+                animate background { duration: 180ms; }
+            }
+            touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
         }
     }
 }

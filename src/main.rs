@@ -196,6 +196,7 @@ impl Player {
                 position = 0.;
             }
             self.ready.set(false);
+            self.position.set(f64::NAN);
             self.path.replace(text.clone().into_owned());
             self.show_delay(delay);
             self.file.set(self.file.get() + 1);
@@ -215,7 +216,6 @@ impl Player {
         self.wake();
     }
 
-    /// Keeps where the film is, the volume and the size of subtitles.
     /// Lists the films to go on with on the start screen.
     fn show_unfinished(&self, ui: &AppWindow) {
         let memory = self.memory.borrow();
@@ -263,9 +263,12 @@ impl Player {
         ui.set_unfinished(ModelRc::new(VecModel::from(rows.collect::<Vec<_>>())));
     }
 
+    /// Keeps where the film is, the volume and the size of subtitles.
     fn remember(&self) {
         let mut memory = self.memory.borrow_mut();
-        if self.ready.get() && self.forgotten.get() != self.file.get() {
+        // Not before mpv has told where this film is, or its record would be lost.
+        let known = self.ready.get() && self.position.get().is_finite();
+        if known && self.forgotten.get() != self.file.get() {
             let position = resume_point(self.position.get(), self.duration.get());
             let duration = self.duration.get();
             memory.keep_film(&self.path.borrow(), position, self.delay.get(), duration);
@@ -634,18 +637,38 @@ fn track_label(track: &Value, id: i32) -> String {
     }
 }
 
-fn pick_file(ui: &AppWindow, name: &str, extensions: &[&str]) -> Option<std::path::PathBuf> {
+fn choose_file(ui: &AppWindow, name: &str, extensions: &[&str]) {
     let dialog = rfd::FileDialog::new()
         .add_filter(name, extensions)
         .add_filter(tr("所有檔案", "All files"), &["*"]);
-    over_window(ui, dialog).pick_file()
+    choose(ui, dialog, rfd::FileDialog::pick_file, |player, path| {
+        player.open(&path)
+    });
 }
 
-fn over_window(ui: &AppWindow, dialog: rfd::FileDialog) -> rfd::FileDialog {
+/// Asks on a thread, because a dialog here would keep the video from being drawn.
+fn choose(
+    ui: &AppWindow,
+    dialog: rfd::FileDialog,
+    pick: fn(rfd::FileDialog) -> Option<PathBuf>,
+    then: fn(&Rc<Player>, PathBuf),
+) {
+    // A second press may come before the first dialog blocks the window.
+    static OPEN: AtomicBool = AtomicBool::new(false);
+    if OPEN.swap(true, Ordering::Relaxed) {
+        return;
+    }
     let owned = ui
         .window()
         .with_winit_window(|window| dialog.clone().set_parent(window));
-    owned.unwrap_or(dialog)
+    let dialog = owned.unwrap_or(dialog);
+    std::thread::spawn(move || {
+        let path = pick(dialog);
+        OPEN.store(false, Ordering::Relaxed);
+        if let Some(path) = path {
+            let _ = slint::invoke_from_event_loop(move || with_player(|player| then(player, path)));
+        }
+    });
 }
 
 fn install(ui: &AppWindow, player: &Rc<Player>) {
@@ -764,16 +787,16 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
     on!(on_label_at, |player, ui, part| player.label_at(part).into());
     on!(on_preview_at, |player, ui, part| player
         .preview_at(&ui, part));
-    on!(on_open_video, |player, ui| {
-        if let Some(path) = pick_file(&ui, tr("影片", "Videos"), &VIDEOS) {
-            player.open(&path);
-        }
-    });
-    on!(on_open_subtitle, |player, ui| {
-        if let Some(path) = pick_file(&ui, tr("字幕", "Subtitles"), &SUBTITLES) {
-            player.open(&path);
-        }
-    });
+    on!(on_open_video, |player, ui| choose_file(
+        &ui,
+        tr("影片", "Videos"),
+        &VIDEOS
+    ));
+    on!(on_open_subtitle, |player, ui| choose_file(
+        &ui,
+        tr("字幕", "Subtitles"),
+        &SUBTITLES
+    ));
     on!(on_toggle_fullscreen, |player, ui| {
         let full = !ui.window().is_fullscreen();
         ui.window().set_fullscreen(full);

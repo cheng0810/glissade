@@ -208,12 +208,17 @@ def main():
     # Of three films, the latest is gone. The second was written before lengths were kept.
     films = '30.0\t0.0\tC:\\gone.mkv\t60.0\n' + ''.join(
         f'{at}\t0.0\t{MEDIA / place}{length}\n' for at, place, length in ((20.0, 'srt/film.mkv', '\t60.0'), (15.0, 'halves.mkv', '')))
-    with ThreadPoolExecutor(4) as pool:
+    # As Glide writes them, whichever Python this is.
+    films = films.replace('/', '\\')
+    with ThreadPoolExecutor(5) as pool:
+        dialog = pool.submit(play, 'dialog', MEDIA / 'plain.mkv', mode='DIALOG')
         start = pool.submit(play, 'start', None, mode='START', films=films)
         series = pool.submit(play, 'series', MEDIA / 'series/ep 1.mkv', mode='SERIES', window='60 50 1100 700 1\n')
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
         single = pool.submit(hand_over)
         again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
+    dialog = dialog.result()
+    check(int(dialog['frames']) >= 20 and dialog['after.playing'] == 'true', f"the video goes on behind the file dialog, {dialog['frames']} frames in 1.5 s", failures)
     start = start.result()
     check(start['films'] == 'film.mkv 0:20,halves.mkv 0:15', f"the start screen lists what is unfinished and still there {start['films']}", failures)
     sky, card = pixel(OUTPUT / 'start/start.ppm', .1, .3), pixel(OUTPUT / 'start/start.ppm', *point(start, 'card'))

@@ -398,8 +398,9 @@ export component AppWindow inherits Window {
                 }
             }
             times := HorizontalLayout {
-                x: transport.width + 12px; width: self.preferred-width; spacing: 7px;
+                x: transport.width + 12px; width: self.preferred-width; spacing: 5px;
                 Text { text: root.position-text; color: white; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                Text { text: "/"; color: #ffffff80; font-size: 13px; vertical-alignment: center; }
                 Text { text: root.duration-text; color: #ffffffa6; font-size: 13px; vertical-alignment: center; }
             }
             // The chapter, in the middle, as far as there is room between the two sides.

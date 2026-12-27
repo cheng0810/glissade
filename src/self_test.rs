@@ -10,6 +10,8 @@ use std::{
     fmt::Write,
     path::PathBuf,
     rc::Rc,
+    sync::atomic::{AtomicU32, Ordering},
+    thread::JoinHandle,
     time::{Duration, Instant},
 };
 
@@ -19,12 +21,48 @@ unsafe extern "system" {
 }
 const GL_RENDERER: u32 = 0x1F01;
 
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn FindWindowW(class: *const u16, title: *const u16) -> isize;
+    fn PostMessageW(window: isize, message: u32, first: usize, second: isize) -> i32;
+}
+const WM_CLOSE: u32 = 0x0010;
+static FRAMES: AtomicU32 = AtomicU32::new(0);
+
+/// Counts the frames drawn in 1.5 seconds while a file dialog is open, then closes it.
+/// On a thread, because the dialog might hold up the window.
+fn watch_dialog() -> JoinHandle<Option<u32>> {
+    std::thread::spawn(|| {
+        let class: Vec<u16> = "#32770\0".encode_utf16().collect();
+        // SAFETY: the class name ends with a zero, and a title is not asked for.
+        // The test has a desktop of its own, so the only dialog there is ours.
+        let find = || unsafe { FindWindowW(class.as_ptr(), std::ptr::null()) };
+        let pause = |time| std::thread::sleep(Duration::from_millis(time));
+        let mut tries = 0;
+        while find() == 0 {
+            tries += 1;
+            if tries > 100 {
+                return None;
+            }
+            pause(50);
+        }
+        pause(700);
+        let before = FRAMES.load(Ordering::Relaxed);
+        pause(1500);
+        let drawn = FRAMES.load(Ordering::Relaxed) - before;
+        // SAFETY: a message without pointers.
+        unsafe { PostMessageW(find(), WM_CLOSE, 0, 0) };
+        Some(drawn)
+    })
+}
+
 thread_local! {
     static RENDERER: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 /// Notes the graphics card. Called while the context is current.
 pub fn note_renderer() {
+    FRAMES.fetch_add(1, Ordering::Relaxed);
     // SAFETY: the context is current, and the string is static.
     let name = unsafe { std::ffi::CStr::from_ptr(glGetString(GL_RENDERER)) };
     RENDERER.set(name.to_string_lossy().into_owned());
@@ -331,7 +369,12 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 // The first film, above the second.
                 t.click(t.ui.get_start_x() + 100., t.ui.get_start_y() + t.ui.get_start_height() - 18. - 75.);
             };
-            1200 => |t| { t.state("chosen"); t.note("loaded", t.ui.get_loaded() && !t.ui.get_dusk()); t.picture("chosen"); };
+            1200 => |t| {
+                let path = t.player.path.borrow().clone();
+                let memory = t.player.memory.borrow();
+                t.note("chosen.path", format!("{path} {:?} {}", memory.film(&path), memory.settings.resume));
+                drop(memory);
+                t.state("chosen"); t.note("loaded", t.ui.get_loaded() && !t.ui.get_dusk()); t.picture("chosen"); };
             0 => |t| { t.ui.invoke_forget_films(); };
             200 => |t| { use slint::Model; t.note("forgotten", t.ui.get_unfinished().row_count() == 0); };
         };
@@ -346,6 +389,23 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 std::fs::write(t.folder.join("ready"), "").unwrap();
             };
             5000 => |t| t.note("name", t.ui.get_name());
+        };
+        wait_until_loaded(test, steps);
+        return;
+    }
+    if std::env::var_os("GLIDE_TEST_DIALOG").is_some() {
+        let watch = Rc::new(RefCell::new(None));
+        let watched = watch.clone();
+        let steps = steps! {
+            300 => move |t| {
+                watch.replace(Some(watch_dialog()));
+                t.ui.invoke_open_video();
+            };
+            3500 => move |t| {
+                let drawn = watched.take().unwrap().join().unwrap();
+                t.note("frames", drawn.map_or(-1, |frames| frames as i32));
+            };
+            500 => |t| t.state("after");
         };
         wait_until_loaded(test, steps);
         return;
