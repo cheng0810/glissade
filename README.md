@@ -65,6 +65,7 @@ The installer is for the current user and needs no administrator. It adds Glide 
 | `src/video.rs` | mpv's render API, drawing into Slint's OpenGL framebuffer, between the bars in a window |
 | `src/glass.rs`, `src/gl.rs` | The blurred video behind panels and in the bars |
 | `src/preview.rs` | Timeline pictures, from a second mpv on its own thread |
+| `src/still.rs` | The first picture of a film while the player still loads |
 | `src/main.rs` | Player state, commands and window events |
 | `src/settings.rs`, `src/keys.rs` | The choices and the keys: how they are saved, and what they mean |
 | `src/panel.rs`, `ui/settings-panel.slint` | The settings panel |

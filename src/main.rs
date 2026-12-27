@@ -16,6 +16,7 @@ mod preview;
 mod self_test;
 mod settings;
 mod single;
+mod still;
 mod title_bar;
 mod video;
 mod window_state;
@@ -44,6 +45,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
+use still::{Decoding, Still};
 use video::{Layout, Video};
 
 slint::include_modules!();
@@ -153,6 +155,9 @@ pub struct Player {
     forgotten: Cell<u32>,
     window: window_state::Tracker,
     awake: Awake,
+    /// The first picture, until the film plays.
+    still: RefCell<Option<Rc<Still>>>,
+    decoding: Option<Decoding>,
     media_keys: RefCell<Option<MediaKeys>>,
     chapters: RefCell<Vec<Chapter>>,
     idle: Timer,
@@ -427,6 +432,7 @@ impl Player {
                     self.take_media_keys();
                 }
                 Event::Failed(reason) => {
+                    self.end_still(&ui);
                     ui.set_loaded(false);
                     ui.set_notice(
                         say!(
@@ -436,7 +442,7 @@ impl Player {
                         .into(),
                     );
                 }
-                Event::Restarted => {}
+                Event::Restarted => self.end_still(&ui),
                 Event::Answered(worked) => {
                     let text = if worked {
                         {
@@ -453,6 +459,27 @@ impl Player {
             }
         }
         self.tell_windows(&ui);
+    }
+
+    /// Shows the first picture, if it is there by now.
+    fn show_still(&self) {
+        let still = self.decoding.as_ref().and_then(Decoding::take);
+        if let (Some(ui), Some(still)) = (self.ui.upgrade(), still) {
+            self.size.set(still.size);
+            self.still.replace(Some(Rc::new(still)));
+            ui.set_covered(true);
+            ui.window().request_redraw();
+        }
+    }
+
+    fn end_still(&self, ui: &AppWindow) {
+        if let Some(decoding) = &self.decoding {
+            decoding.stop();
+        }
+        if self.still.take().is_some() {
+            ui.set_covered(false);
+            ui.window().request_redraw();
+        }
     }
 
     fn changed(&self, ui: &AppWindow, name: &str, value: &Value) {
@@ -714,7 +741,7 @@ impl Player {
 }
 
 /// Where the video and the glass go, in pixels.
-fn layout(ui: &AppWindow, picture: Option<(f64, f64)>) -> Layout {
+fn layout(ui: &AppWindow, picture: Option<(f64, f64)>, still: Option<Rc<Still>>) -> Layout {
     let size = ui.window().size();
     let scale = ui.window().scale_factor();
     let pixels = |length: f32| (length * scale).round();
@@ -747,6 +774,7 @@ fn layout(ui: &AppWindow, picture: Option<(f64, f64)>) -> Layout {
         picture,
         panes: panes.collect(),
         dusk: ui.get_dusk(),
+        still,
     }
 }
 
@@ -1029,6 +1057,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Ok(());
     }
+    // Meanwhile the window opens.
+    let decoding = file
+        .as_ref()
+        .and_then(|file| still::wanted(Path::new(file), &memory))
+        .map(|film| {
+            Decoding::start(library.clone(), film, || {
+                let _ = slint::invoke_from_event_loop(|| {
+                    with_player(|player| player.show_still());
+                });
+            })
+        });
     let placement = memory
         .settings
         .remember_window
@@ -1097,6 +1136,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         forgotten: Cell::new(u32::MAX),
         window,
         awake: Awake::default(),
+        still: RefCell::default(),
+        decoding,
         media_keys: RefCell::default(),
         chapters: RefCell::default(),
         idle: Timer::default(),
@@ -1155,6 +1196,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Err(error) => no_video(&weak, &error),
             },
             RenderingState::BeforeRendering => {
+                with_player(|player| player.show_still());
                 // The first frame is on the screen by now.
                 if shown.get() {
                     with_player(|player| {
@@ -1166,6 +1208,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         {
                             no_video(&weak, &error);
                         }
+                        player.show_still();
+                        // The film itself needs the processor from here on.
+                        if let Some(decoding) = &player.decoding {
+                            decoding.stop();
+                        }
                         if let Some(file) = player.waiting.take() {
                             let _ = slint::invoke_from_event_loop(move || {
                                 with_player(|player| player.open(&file));
@@ -1174,16 +1221,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     });
                 }
                 if let (Some(ui), Some(video)) = (weak.upgrade(), &*slot.borrow()) {
-                    let mut picture = None;
-                    with_player(|player| picture = Some(player.size.get()));
-                    video.draw(&layout(&ui, picture));
+                    let (mut picture, mut still) = (None, None);
+                    with_player(|player| {
+                        picture = Some(player.size.get());
+                        still = player.still.borrow().clone();
+                    });
+                    video.draw(&layout(&ui, picture, still));
                 }
             }
             RenderingState::AfterRendering => {
                 #[cfg(feature = "self-test")]
                 {
                     self_test::note_renderer();
-                    self_test::note_launch(weak.upgrade().is_some_and(|ui| ui.get_loaded()));
+                    if let Some(video) = &*slot.borrow() {
+                        self_test::note_launch(video.seen.get());
+                    }
                 }
                 if let Some(video) = &*slot.borrow() {
                     video.shown();

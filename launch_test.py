@@ -21,7 +21,9 @@ def launch(executable, video, name):
     result.unlink(missing_ok=True)
     env = dict(os.environ, GLIDE_TEST_LAUNCH=str(result), GLIDE_DATA=str(folder / 'data'))
     background_run.run([executable, *video], cwd=gui_test.ROOT, env=env, timeout=20)
-    return tuple(map(float, result.read_text().split()))
+    times = tuple(map(float, result.read_text().split()))
+    # Up to 0.2.0 the first picture was where the film began to play.
+    return times if len(times) == 3 else (*times, times[-1])
 
 
 def main():
@@ -36,18 +38,18 @@ def main():
         # The settings may differ between versions, so each run finds the same files.
         lines = [f'20.0\t0.0\t{gui_test.MEDIA / folder / "film.mkv"}\t60.0\n' for folder in ('srt', 'ass')]
         (data / 'films.txt').write_text(''.join(lines), encoding='utf-8')
-    times = {executable: ([], [], []) for executable in executables}
+    times = {executable: ([], [], [], []) for executable in executables}
     for run in range(RUNS + 1):
         for executable in executables:
-            alone, _ = launch(executable, [], 'alone')
-            window, video = launch(executable, [film], 'video')
+            alone, *_ = launch(executable, [], 'alone')
+            window, picture, plays = launch(executable, [film], 'video')
             # The first run fills the caches.
             if run:
-                for kept, time in zip(times[executable], (alone, window, video)):
+                for kept, time in zip(times[executable], (alone, window, picture, plays)):
                     kept.append(time)
     for executable, kept in times.items():
         print(executable.name)
-        for label, values in zip(('start screen', 'window with a video', 'first picture of the video'), kept):
+        for label, values in zip(('start screen', 'window with a video', 'first picture of the video', 'the video plays'), kept):
             values.sort()
             print(f'  {label:27} median {statistics.median(values):6.1f} ms, fastest {values[0]:6.1f}, slowest {values[-1]:6.1f}')
 

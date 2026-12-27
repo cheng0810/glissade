@@ -3,10 +3,11 @@ use crate::{
     gl::{self, Functions, Lookup, Target},
     glass::{self, Area, Glass, Pane},
     mpv::{Mpv, Raw},
+    still::Still,
 };
 use slint::GraphicsAPI;
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     ffi::{CStr, c_char, c_int, c_void},
     ptr,
     rc::Rc,
@@ -97,6 +98,8 @@ pub struct Layout {
     pub panes: Vec<Pane>,
     /// The start screen instead of a video.
     pub dusk: bool,
+    /// Covers the film until it plays.
+    pub still: Option<Rc<Still>>,
 }
 
 /// How long drawing took, for the tests.
@@ -110,14 +113,27 @@ pub struct Timing {
     pub glass: Duration,
 }
 
+/// What was on the canvas so far, for the tests.
+#[cfg(feature = "self-test")]
+#[derive(Clone, Copy, Default, PartialEq, PartialOrd)]
+pub enum Seen {
+    #[default]
+    Nothing,
+    Still,
+    Film,
+}
+
 pub struct Video {
     mpv: Rc<Mpv>,
     /// mpv's renderer. It is missing until `connect`.
     context: Cell<Raw>,
     gl: Rc<Functions>,
     canvas: Target,
+    still: RefCell<Option<Target>>,
     glass: Option<Glass>,
     timing: Cell<Timing>,
+    #[cfg(feature = "self-test")]
+    pub seen: Cell<Seen>,
 }
 
 impl Video {
@@ -136,8 +152,11 @@ impl Video {
             context: Cell::new(ptr::null_mut()),
             gl,
             canvas,
+            still: RefCell::default(),
             glass: glass.ok(),
             timing: Cell::default(),
+            #[cfg(feature = "self-test")]
+            seen: Cell::default(),
         })
     }
 
@@ -192,7 +211,7 @@ impl Video {
         let glass = self.glass.as_ref().filter(|_| !layout.panes.is_empty());
         // Without anything around or on it, the video needs no copy.
         let dusk = self.glass.as_ref().filter(|_| layout.dusk);
-        let whole = bars == 0 && glass.is_none() && dusk.is_none();
+        let whole = bars == 0 && glass.is_none() && dusk.is_none() && layout.still.is_none();
         if !whole {
             self.canvas.resize(&self.gl, (width, height));
         }
@@ -225,6 +244,11 @@ impl Video {
                 gl::glClearColor(0., 0., 0., 1.);
                 gl::glClear(gl::COLOR_BUFFER_BIT);
             }
+        }
+        self.cover(layout.still.as_deref());
+        #[cfg(feature = "self-test")]
+        if !whole && std::env::var_os("GLIDE_TEST_LAUNCH").is_some() {
+            self.look(layout.still.is_some());
         }
         if let Some(glass) = dusk {
             glass.paint_dusk(&self.canvas);
@@ -271,11 +295,92 @@ impl Video {
         self.timing.set(timing);
     }
 
+    /// Paints the still over the canvas, and forgets it once there is none.
+    fn cover(&self, still: Option<&Still>) {
+        let mut kept = self.still.borrow_mut();
+        let Some(still) = still else {
+            if let Some(target) = kept.take() {
+                target.delete(&self.gl);
+            }
+            return;
+        };
+        let from = kept.get_or_insert_with(|| {
+            let target = Target::new(&self.gl, gl::RGBA8);
+            let size = (
+                still.picture.width() as c_int,
+                still.picture.height() as c_int,
+            );
+            target.fill(&self.gl, size, still.picture.as_bytes());
+            target
+        });
+        let (width, height) = self.canvas.size.get();
+        let whole = Area {
+            x: 0.,
+            y: 0.,
+            width: width as f32,
+            height: height as f32,
+        };
+        let place = glass::fit(whole, Some(still.size));
+        let (left, right) = (place.x.round(), (place.x + place.width).round());
+        let (top, bottom) = (place.y.round(), (place.y + place.height).round());
+        // SAFETY: Slint's context is current, and both framebuffers are complete.
+        unsafe {
+            gl::glDisable(gl::SCISSOR_TEST);
+            (self.gl.glBindFramebuffer)(gl::FRAMEBUFFER, self.canvas.framebuffer);
+            gl::glClearColor(0., 0., 0., 1.);
+            gl::glClear(gl::COLOR_BUFFER_BIT);
+            (self.gl.glBindFramebuffer)(gl::READ_FRAMEBUFFER, from.framebuffer);
+            let (width, height) = from.size.get();
+            // The rows of the picture begin at the top, those of the canvas at the bottom.
+            (self.gl.glBlitFramebuffer)(
+                0,
+                0,
+                width,
+                height,
+                left as c_int,
+                bottom as c_int,
+                right as c_int,
+                top as c_int,
+                gl::COLOR_BUFFER_BIT,
+                gl::LINEAR,
+            );
+        }
+    }
+
     pub fn shown(&self) {
         let context = self.context.get();
         if !context.is_null() {
             // SAFETY: valid context.
             unsafe { (self.mpv.api.mpv_render_context_report_swap)(context) };
+        }
+    }
+
+    /// Finds out what the canvas shows, for the tests: the still, or the film.
+    #[cfg(feature = "self-test")]
+    fn look(&self, still: bool) {
+        let seen = if still { Seen::Still } else { Seen::Film };
+        if self.seen.get() >= seen {
+            return;
+        }
+        let (width, height) = self.canvas.size.get();
+        let mut pixels = vec![0_u8; (width * height * 4) as usize];
+        // SAFETY: Slint's context is current, and there is room for all pixels.
+        unsafe {
+            (self.gl.glBindFramebuffer)(gl::READ_FRAMEBUFFER, self.canvas.framebuffer);
+            gl::glReadPixels(
+                0,
+                0,
+                width,
+                height,
+                gl::RGBA,
+                gl::UNSIGNED_BYTE,
+                pixels.as_mut_ptr().cast(),
+            );
+        }
+        let bright = |pixel: &&[u8]| pixel[..3].iter().any(|part| *part > 90);
+        if pixels.chunks_exact(4).filter(bright).count() > pixels.len() / 16 {
+            self.seen.set(seen);
+            crate::self_test::keep_canvas(still, (width, height), &pixels);
         }
     }
 
@@ -288,6 +393,7 @@ impl Video {
 impl Drop for Video {
     fn drop(&mut self) {
         self.canvas.delete(&self.gl);
+        self.cover(None);
         let context = self.context.get();
         if !context.is_null() {
             // SAFETY: Slint's context is current while it tears rendering down.

@@ -1,5 +1,5 @@
 //! Drives the real window for `gui_test.py` and writes what happened.
-use crate::{AppWindow, Player, Video, rest};
+use crate::{AppWindow, Player, Video, rest, video::Seen};
 use slint::{
     ComponentHandle, LogicalPosition, SharedString, Timer, TimerMode,
     platform::{PointerEventButton, WindowEvent},
@@ -727,9 +727,23 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
     wait_until_loaded(test, steps);
 }
 
-/// How long after the process began the window had its first frame, and the video its own.
-/// Called after every frame when `GLIDE_TEST_LAUNCH` names a file for the result.
-pub fn note_launch(loaded: bool) {
+/// Keeps the first picture of each kind next to the result of `note_launch`.
+pub fn keep_canvas(still: bool, (width, height): (i32, i32), pixels: &[u8]) {
+    let Some(folder) = std::env::var_os("GLIDE_TEST_CANVAS") else {
+        return;
+    };
+    let mut image = format!("P6\n{width} {height}\n255\n").into_bytes();
+    // OpenGL begins at the bottom.
+    for row in pixels.chunks_exact(width as usize * 4).rev() {
+        image.extend(row.chunks_exact(4).flat_map(|pixel| &pixel[..3]));
+    }
+    let name = if still { "still.ppm" } else { "film.ppm" };
+    std::fs::write(PathBuf::from(folder).join(name), image).expect("Unable to save the picture");
+}
+
+/// How long after the process began the window had its first frame, the video its first picture,
+/// and the film began to play. Called after every frame when `GLIDE_TEST_LAUNCH` names a file.
+pub fn note_launch(seen: Seen) {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetCurrentProcess() -> *mut std::ffi::c_void;
@@ -742,7 +756,7 @@ pub fn note_launch(loaded: bool) {
         ) -> i32;
         fn GetSystemTimePreciseAsFileTime(now: *mut u64);
     }
-    thread_local!(static FIRST: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) });
+    thread_local!(static FIRST: std::cell::Cell<[Option<f64>; 2]> = const { std::cell::Cell::new([None; 2]) });
     let Some(result) = std::env::var_os("GLIDE_TEST_LAUNCH") else {
         return;
     };
@@ -754,10 +768,14 @@ pub fn note_launch(loaded: bool) {
         GetSystemTimePreciseAsFileTime(&mut now);
     }
     let time = (now - created) as f64 / 10_000.;
-    let first = FIRST.get().unwrap_or(time);
-    FIRST.set(Some(first));
-    if loaded || std::env::args_os().len() < 2 {
-        std::fs::write(result, format!("{first:.1} {time:.1}")).expect("Unable to save the times");
+    let [window, picture] = FIRST.get();
+    let window = window.unwrap_or(time);
+    let picture = picture.or((seen != Seen::Nothing).then_some(time));
+    FIRST.set([Some(window), picture]);
+    if seen == Seen::Film || std::env::args_os().len() < 2 {
+        let picture = picture.unwrap_or(time);
+        std::fs::write(result, format!("{window:.1} {picture:.1} {time:.1}"))
+            .expect("Unable to save the times");
         let _ = slint::quit_event_loop();
     }
 }

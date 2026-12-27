@@ -63,6 +63,27 @@ unsafe extern "system" {
     );
     #[cfg(feature = "self-test")]
     pub fn glFinish();
+    #[cfg(feature = "self-test")]
+    pub fn glReadPixels(
+        x: c_int,
+        y: c_int,
+        width: c_int,
+        height: c_int,
+        format: u32,
+        kind: u32,
+        pixels: *mut c_void,
+    );
+    pub fn glTexSubImage2D(
+        target: u32,
+        level: c_int,
+        x: c_int,
+        y: c_int,
+        width: c_int,
+        height: c_int,
+        format: u32,
+        kind: u32,
+        pixels: *const c_void,
+    );
     pub fn glClearColor(red: f32, green: f32, blue: f32, alpha: f32);
     pub fn glClear(mask: u32);
 }
@@ -139,6 +160,28 @@ impl Target {
             texture,
             size: Default::default(),
             format,
+        }
+    }
+
+    /// A picture of 8 bits a color, as large as given.
+    pub fn fill(&self, gl: &Functions, size: (c_int, c_int), pixels: &[u8]) {
+        assert_eq!(pixels.len(), size.0 as usize * size.1 as usize * 4);
+        self.resize(gl, size);
+        // SAFETY: the context is current, and `pixels` has as many as are read.
+        unsafe {
+            glBindTexture(TEXTURE_2D, self.texture);
+            glTexSubImage2D(
+                TEXTURE_2D,
+                0,
+                0,
+                0,
+                size.0,
+                size.1,
+                RGBA,
+                UNSIGNED_BYTE,
+                pixels.as_ptr().cast(),
+            );
+            glBindTexture(TEXTURE_2D, 0);
         }
     }
 

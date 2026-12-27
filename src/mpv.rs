@@ -270,8 +270,7 @@ impl Mpv {
         self.command(&["set", name, value]);
     }
 
-    /// Waits for mpv's core, so only for tests.
-    #[cfg_attr(not(feature = "self-test"), allow(dead_code))]
+    /// Waits for mpv's core, so not for the thread of the window but in tests.
     pub fn read(&self, name: &str) -> String {
         let name = c(name);
         // SAFETY: the returned string is copied, then freed once.

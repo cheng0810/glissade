@@ -30,6 +30,9 @@ export component AppWindow inherits Window {
     in property <bool> loaded;
     // Glide was started with a video, which is about to show.
     in property <bool> opening;
+    // The first picture is there, but the film does not play yet.
+    in property <bool> covered;
+    property <bool> filled: root.loaded || root.covered;
     in property <[UnfinishedFilm]> unfinished;
     out property <bool> dusk: !root.loaded && Look.able && (!root.opening || root.notice != "");
     property <bool> start-shown: !root.loaded && (!root.opening || root.notice != "") && !(root.settings-open && settings.x < welcome.x + welcome.width);
@@ -139,8 +142,8 @@ export component AppWindow inherits Window {
     // In a window the controls have a bar of their own below the video. In full screen they
     // float over it and leave when nothing happens.
     property <bool> docked: !root.fullscreen;
-    out property <length> video-top: root.docked && root.loaded ? 32px : 0px;
-    out property <length> video-bottom: root.docked && root.loaded ? panel.height : 0px;
+    out property <length> video-top: root.docked && root.filled ? 32px : 0px;
+    out property <length> video-bottom: root.docked && root.filled ? panel.height : 0px;
     out property <length> panel-x: panel.x;
     out property <length> panel-y: panel.y;
     out property <length> panel-width: panel.width;
@@ -171,10 +174,10 @@ export component AppWindow inherits Window {
     out property <length> menu-bottom: root.menu-y + root.menu-height;
 
     property <bool> context-on-panel: context.y + context.height > panel.y && root.visible-controls;
-    out property <[Place]> panes: !Look.glass || !(root.loaded || root.dusk) ? [] : [
+    out property <[Place]> panes: !Look.glass || !(root.filled || root.dusk) ? [] : [
         { x: welcome.x, y: welcome.y, width: welcome.width, height: welcome.height, radius: welcome.border-radius, strength: root.start-shown ? 1 : 0, kind: 0 },
-        { x: 0px, y: panel.y, width: panel.width, height: panel.height, radius: 0px, strength: root.docked && root.loaded ? 1 : 0, kind: 1 },
-        { x: 0px, y: 0px, width: root.width, height: 32px, radius: 0px, strength: root.docked && root.loaded ? 1 : 0, kind: 2 },
+        { x: 0px, y: panel.y, width: panel.width, height: panel.height, radius: 0px, strength: root.docked && root.filled ? 1 : 0, kind: 1 },
+        { x: 0px, y: 0px, width: root.width, height: 32px, radius: 0px, strength: root.docked && root.filled ? 1 : 0, kind: 2 },
         { x: 0px, y: panel.y - 8px, width: panel.width, height: panel.height + 8px, radius: 0px, strength: root.docked || !root.loaded ? 0 : root.fade, kind: 3 },
         { x: middle.x, y: middle.y, width: middle.width, height: middle.height, radius: middle.width / 2, strength: middle.opacity, kind: 0 },
         { x: corner.x, y: corner.y, width: corner.width, height: corner.height, radius: 14px, strength: corner.opacity, kind: 0 },
@@ -295,7 +298,7 @@ export component AppWindow inherits Window {
     }
 
     // `src/glass.rs` paints the dusk below this.
-    if !root.loaded: Rectangle {
+    if !root.filled: Rectangle {
         background: root.dusk ? transparent : @linear-gradient(160deg, #2a1f49 0%, #0e1222 100%);
     }
     welcome := StartCard {

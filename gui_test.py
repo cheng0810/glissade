@@ -59,6 +59,11 @@ def make_media():
                      '-filter_complex', 'concat=n=2', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', 48, '-pix_fmt', 'yuv420p', halves])
     for job in jobs:
         ffmpeg(*job)
+    # One second to a picture, so that the first is easy to catch, and no 16:9.
+    for name, colors in (('slow', []), ('hdr', ['-x265-params', 'log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc'])):
+        if not (MEDIA / f'{name}.mkv').exists():
+            codec = ['-c:v', 'libx265', '-pix_fmt', 'yuv420p10le', *colors] if colors else ['-c:v', 'libx264', '-pix_fmt', 'yuv420p']
+            ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=1000x700:r=1:d=20', *codec, '-preset', 'ultrafast', MEDIA / f'{name}.mkv')
     # Twelve chapters without names.
     parts = MEDIA / 'parts.mkv'
     if not parts.exists():
@@ -117,6 +122,18 @@ def hand_over():
         background_run.run([ROOT / 'target/self-test/release/glide.exe', MEDIA / 'series/ep 2.mkv'], cwd=ROOT, env=env, timeout=4)
         seconds = time.perf_counter() - start
         return first.result(), seconds
+
+
+def first_picture(name, film, films=''):
+    """What the window shows of a film before the player is ready, and what the player shows first."""
+    folder = OUTPUT / 'first' / name
+    shutil.rmtree(folder, ignore_errors=True)
+    (folder / 'data').mkdir(parents=True)
+    (folder / 'data/films.txt').write_text(films, encoding='utf-8')
+    env = dict(os.environ, GLIDE_TEST_LAUNCH=str(folder / 'times.txt'), GLIDE_TEST_CANVAS=str(folder), GLIDE_DATA=str(folder / 'data'))
+    background_run.run([ROOT / 'target/self-test/release/glide.exe', film], cwd=ROOT, env=env, timeout=40)
+    canvas = lambda kind: (folder / f'{kind}.ppm').read_bytes().split(b'\n', 3)[1:] if (folder / f'{kind}.ppm').exists() else None
+    return canvas('still'), canvas('film')
 
 
 def white_rows(path, top, bottom):
@@ -223,10 +240,18 @@ def main():
         dialog = pool.submit(play, 'dialog', MEDIA / 'plain.mkv', mode='DIALOG')
         start = pool.submit(play, 'start', None, mode='START', films=films)
         series = pool.submit(play, 'series', MEDIA / 'series/ep 1.mkv', mode='SERIES', window='60 50 1100 700 1\n')
+        slow = MEDIA / 'slow.mkv'
+        stills = [pool.submit(first_picture, *given) for given in (
+            ('slow', slow), ('hdr', MEDIA / 'hdr.mkv'), ('resumed', slow, f'10.0\t0.0\t{slow}\t20.0\n'))]
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
         single = pool.submit(hand_over)
         wheel = pool.submit(play, 'wheel', MEDIA / 'halves.mkv', mode='WHEEL')
         again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
+    (still, film), *others = [still.result() for still in stills]
+    same = still and still[0] == film[0]
+    apart = sum(abs(a - b) for a, b in zip(still[2][::7], film[2][::7])) / len(film[2][::7]) if same else 255
+    check(apart < 3, f'the first picture shows early, just as the player shows it, {apart:.2f} of 255 apart', failures)
+    check(all(still is None and film for still, film in others), 'but not in HDR or from the middle', failures)
     parts = parts.result()
     check(parts['colors'] == 'r' * 6 + 'g' * 6 and parts['second'] in ('第 2 章', 'Chapter 2'), f"every chapter has its own picture {parts['colors']}", failures)
     dialog = dialog.result()

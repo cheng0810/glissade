@@ -21,7 +21,7 @@ const SW_SIZE: c_int = 17;
 const SW_FORMAT: c_int = 18;
 const SW_STRIDE: c_int = 19;
 const SW_POINTER: c_int = 20;
-const UPDATE_FRAME: u64 = 1;
+pub const UPDATE_FRAME: u64 = 1;
 /// How long the second mpv stays after its last picture.
 const UNUSED: Duration = Duration::from_secs(30);
 const OPEN_LIMIT: Duration = Duration::from_secs(5);
@@ -76,7 +76,7 @@ struct State {
 }
 
 #[derive(Default)]
-struct Shared {
+pub struct Shared {
     state: Mutex<State>,
     changed: Condvar,
 }
@@ -89,8 +89,14 @@ impl Shared {
         change(&mut self.lock());
         self.changed.notify_all();
     }
+    pub fn close(&self) {
+        self.update(|state| state.closed = true);
+    }
+    pub fn closed(&self) -> bool {
+        self.lock().closed
+    }
     /// Waits for mpv. False once the time is up or the thread should end.
-    fn wait_for_mpv(&self, until: Instant) -> bool {
+    pub fn wait_for_mpv(&self, until: Instant) -> bool {
         let left = until.saturating_duration_since(Instant::now());
         let (mut state, _) = self
             .changed
@@ -152,7 +158,7 @@ impl Previews {
 
 impl Drop for Previews {
     fn drop(&mut self) {
-        self.shared.update(|state| state.closed = true);
+        self.shared.close();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -192,7 +198,7 @@ fn work(shared: &Arc<Shared>, library: &std::path::Path, deliver: fn((u32, i32),
             continue;
         };
         if engine.is_none() {
-            engine = Engine::new(library, shared)
+            engine = Engine::new(library, shared, OPTIONS)
                 .inspect_err(|error| eprintln!("No timeline previews: {error}"))
                 .ok();
         }
@@ -202,17 +208,21 @@ fn work(shared: &Arc<Shared>, library: &std::path::Path, deliver: fn((u32, i32),
     }
 }
 
-struct Engine {
-    mpv: Mpv,
+pub struct Engine {
+    pub mpv: Mpv,
     context: Raw,
     shared: Arc<Shared>,
     path: String,
 }
 
 impl Engine {
-    fn new(library: &std::path::Path, shared: &Arc<Shared>) -> Result<Self, String> {
+    pub fn new(
+        library: &std::path::Path,
+        shared: &Arc<Shared>,
+        options: &[(&str, &str)],
+    ) -> Result<Self, String> {
         let target = Arc::as_ptr(shared).cast_mut().cast();
-        let mpv = Mpv::new(library, OPTIONS, &[], signal, target)?;
+        let mpv = Mpv::new(library, options, &[], signal, target)?;
         let params = [Param::new(API_TYPE, c"sw".as_ptr()), Param::END];
         let mut context = ptr::null_mut();
         // SAFETY: valid handle, and `shared` outlives the context.
@@ -267,9 +277,7 @@ impl Engine {
                     _ => {}
                 }
             }
-            // SAFETY: valid context, used by this thread only.
-            if unsafe { (self.mpv.api.mpv_render_context_update)(self.context) } & UPDATE_FRAME != 0
-            {
+            if self.update() & UPDATE_FRAME != 0 {
                 picture = self.draw(request.width, request.height);
             }
             if settled && picture.is_some() {
@@ -281,7 +289,13 @@ impl Engine {
         }
     }
 
-    fn draw(&self, width: u32, height: u32) -> Option<Picture> {
+    /// What mpv wants after a signal.
+    pub fn update(&self) -> u64 {
+        // SAFETY: valid context, used by this thread only.
+        unsafe { (self.mpv.api.mpv_render_context_update)(self.context) }
+    }
+
+    pub fn draw(&self, width: u32, height: u32) -> Option<Picture> {
         // Rows of a multiple of 64 bytes are faster to write.
         let stride = (width as usize * 4).next_multiple_of(64);
         let mut rows = vec![0u8; stride * height as usize + 64];
