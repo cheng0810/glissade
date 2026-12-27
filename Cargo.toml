@@ -1,0 +1,28 @@
+[package]
+name = "glide"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+build = "build.rs"
+
+[features]
+self-test = []
+
+[dependencies]
+libloading = "0.8"
+slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2", "unstable-winit-030"] }
+rfd = "0.15"
+
+[build-dependencies]
+slint-build = "=1.18.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+panic = "abort"
+strip = true
+
+[patch.crates-io]
+i-slint-backend-winit = { path = "vendor/i-slint-backend-winit" }
+icu_segmenter_data = { path = "vendor/icu_segmenter_data" }

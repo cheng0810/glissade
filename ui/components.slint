@@ -1,0 +1,127 @@
+// The dark counterparts of Glint's glass surfaces and buttons.
+export component DarkGlass inherits Rectangle {
+    border-radius: 26px;
+    background: @linear-gradient(155deg, #1c2638e6 0%, #141c2bd9 100%);
+    border-width: 1px;
+    border-color: #ffffff2e;
+    drop-shadow-blur: 26px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: #00000060;
+}
+
+export component GlassButton inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    // Shown in place of the glyph.
+    in property <string> text;
+    // 1 play, 2 pause: drawn, because the font has only thin outlines.
+    in property <int> symbol;
+    // -10 or 10: a turning arrow around the number of seconds.
+    in property <int> skip;
+    in property <bool> primary;
+    in property <bool> selected;
+    callback clicked;
+    width: root.primary ? 52px : root.text != "" ? 58px : 44px;
+    height: root.primary ? 52px : 44px;
+    border-radius: self.height / 2;
+    background: root.primary ? (touch.pressed ? #1b60c4 : touch.has-hover ? #4a96f7 : @linear-gradient(170deg, #5aa5ff 0%, #2b7be6 55%, #1f68d2 100%))
+        : touch.pressed ? #ffffff40 : touch.has-hover ? #ffffff24 : root.selected ? #ffffff2b : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    if root.skip == 0 && root.symbol == 0: Text {
+        text: root.text != "" ? root.text : root.glyph;
+        font-family: root.text != "" ? "" : "Segoe MDL2 Assets";
+        font-size: root.text != "" ? 13px : 17px;
+        color: #eef3fb;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.symbol == 1: Path {
+        x: (parent.width - 16px) / 2 + 1.5px; width: 16px; height: 18px;
+        viewbox-width: 16; viewbox-height: 18;
+        commands: "M2 1.5 L15 9 L2 16.5 Z"; fill: white; stroke: white; stroke-width: 1.5px;
+    }
+    if root.symbol == 2: Rectangle {
+        width: 14px; height: 17px;
+        Rectangle { x: 0; width: 5px; border-radius: 1.5px; background: white; }
+        Rectangle { x: 9px; width: 5px; border-radius: 1.5px; background: white; }
+    }
+    if root.skip != 0: Rectangle {
+        width: 24px;
+        height: 24px;
+        Path {
+            width: 24px; height: 24px;
+            viewbox-width: 24; viewbox-height: 24;
+            commands: root.skip < 0 ? "M4 12 A8 8 0 1 0 6.6 6.1 M4 4 L4 8.5 L8.5 8.5" : "M20 12 A8 8 0 1 1 17.4 6.1 M20 4 L20 8.5 L15.5 8.5";
+            stroke: #eef3fb; stroke-width: 1.6px; fill: transparent;
+        }
+        Text { x: 0; y: 0.5px; width: 24px; height: 24px; text: "10"; font-size: 8px; font-weight: 700; color: #eef3fb; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A thin track with a round handle.
+export component Track inherits Rectangle {
+    in property <float> value;
+    in property <string> label;
+    in property <color> fill: #5aa5ff;
+    in property <length> thickness: 4px;
+    in property <[float]> marks;
+    out property <bool> hovered: touch.has-hover || touch.pressed;
+    out property <bool> pressed: touch.pressed;
+    out property <float> aim: clamp(touch.mouse-x / touch.width, 0, 1);
+    callback moved(float);
+    callback released(float);
+    property <float> part: clamp(root.value, 0, 1);
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: round(root.part * 100);
+    Rectangle {
+        height: root.thickness; border-radius: self.height / 2; background: #ffffff4d;
+    }
+    Rectangle {
+        x: 0; width: root.width * root.part; height: root.thickness; border-radius: self.height / 2; background: root.fill;
+    }
+    for mark in root.marks: Rectangle {
+        x: root.width * mark - 1.5px; width: 3px; height: root.thickness; background: #1a2334;
+    }
+    Rectangle {
+        x: root.width * root.part - self.width / 2;
+        width: 14px; height: 14px; border-radius: 7px; background: white;
+        drop-shadow-blur: 4px; drop-shadow-offset-y: 1px; drop-shadow-color: #00000066;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        moved => { root.moved(root.aim); }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left) {
+                if (event.kind == PointerEventKind.down) { root.moved(root.aim); }
+                if (event.kind == PointerEventKind.up) { root.released(root.aim); }
+            }
+        }
+    }
+}
+
+export component Choice inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked;
+    height: 40px;
+    border-radius: 12px;
+    background: root.selected ? #3f8cf03d : touch.has-hover ? #ffffff1c : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    Text {
+        x: 12px; width: parent.width - 44px; text: root.label; color: #eef3fb; font-size: 13px;
+        vertical-alignment: center; overflow: elide;
+    }
+    if root.selected: Text {
+        x: parent.width - 28px; text: "\u{e73e}"; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: #eef3fb;
+        vertical-alignment: center;
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

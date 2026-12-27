@@ -1,0 +1,139 @@
+"""Play generated videos in Glide on an isolated desktop and check what it shows."""
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import background_run
+
+ROOT = Path(__file__).resolve().parent
+OUTPUT = ROOT / 'test-output'
+MEDIA = OUTPUT / 'media'
+PANEL_TOP, PANEL_HEIGHT = 28 + 104, 104
+
+ASS = '''[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
+Style: Default,Microsoft JhengHei UI,44,&H00FFFFFF,&H00000000,&H00000000,1,1,2,0,2,20,20,34
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:01:00.00,Default,,0,0,0,,湖面起霧了，我們再等一下。
+Dialogue: 0,0:00:00.00,0:01:00.00,Default,,0,0,0,,{\\an5\\pos(640,200)}渡口
+'''
+
+
+def ffmpeg(*args):
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', *map(str, args)], check=True)
+
+
+def make_media():
+    MEDIA.mkdir(parents=True, exist_ok=True)
+    (MEDIA / 'chapters.txt').write_text(
+        ';FFMETADATA1\n' + ''.join(
+            f'[CHAPTER]\nTIMEBASE=1/1\nSTART={a}\nEND={b}\ntitle={t}\n'
+            for a, b, t in ((0, 11, '啟程'), (11, 34, '湖面'), (34, 60, '渡口'))), encoding='utf-8')
+    plain = MEDIA / 'plain.mkv'
+    jobs = []
+    if not plain.exists():
+        jobs.append(['-f', 'lavfi', '-i', 'color=0x24405c:s=1280x720:r=24:d=60', '-f', 'lavfi', '-i', 'sine=220:d=60',
+                     '-i', MEDIA / 'chapters.txt', '-map_metadata', 2, '-map', 0, '-map', 1,
+                     '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', plain])
+    for name, size, codec in (('fhd60', '1920x1080', 'libx264'), ('uhd60', '3840x2160', 'libx265')):
+        path = MEDIA / f'{name}.mkv'
+        if not path.exists():
+            jobs.append(['-f', 'lavfi', '-i', f'testsrc2=s={size}:r=60:d=12', '-c:v', codec, '-preset', 'ultrafast',
+                         '-pix_fmt', 'yuv420p', path])
+    for job in jobs:
+        ffmpeg(*job)
+    srt = '1\n00:00:00,000 --> 00:01:00,000\n湖面起霧了，我們再等一下。\n'
+    for name, extension, text in (('srt', 'srt', srt), ('ass', 'ass', ASS)):
+        folder = MEDIA / name
+        folder.mkdir(exist_ok=True)
+        if not (folder / 'film.mkv').exists():
+            shutil.copy(plain, folder / 'film.mkv')
+        (folder / f'film.zh-TW.{extension}').write_text(text, encoding='utf-8')
+
+
+def play(name, video, speed_only=False):
+    folder = OUTPUT / name
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    env = dict(os.environ, GLIDE_TEST_OUTPUT=str(folder))
+    if speed_only:
+        env['GLIDE_TEST_SPEED'] = '1'
+    executable = ROOT / 'target/self-test/release/glide.exe'
+    background_run.run([executable, video], cwd=ROOT, env=env, timeout=40)
+    lines = (folder / 'report.txt').read_text(encoding='utf-8').splitlines()
+    return dict(line.split('=', 1) for line in lines)
+
+
+def white_rows(path, top, bottom):
+    """The first and last row between two parts of the height that hold white text."""
+    with open(path, 'rb') as file:
+        assert file.readline() == b'P6\n'
+        width, height = map(int, file.readline().split())
+        file.readline()
+        pixels = file.read()
+    rows = [y for y in range(int(height * top), int(height * bottom))
+            if b'\xff\xff\xff\xff\xff\xff' in pixels[(y * width + width // 5) * 3:(y * width + width * 4 // 5) * 3]]
+    return (rows[0], rows[-1], height) if rows else None
+
+
+def check(condition, message, failures):
+    print(('ok    ' if condition else 'FAIL  ') + message)
+    if not condition:
+        failures.append(message)
+
+
+def main():
+    make_media()
+    failures = []
+    with ThreadPoolExecutor(2) as pool:
+        runs = {name: pool.submit(play, name, MEDIA / name / 'film.mkv') for name in ('srt', 'ass')}
+        reports = {name: run.result() for name, run in runs.items()}
+    for name, report in reports.items():
+        number = lambda key: float(report[key])
+        expect = lambda condition, message: check(condition, f'{name}: {message}', failures)
+        expect(report['hidden.shown'] == 'false' and number('hidden.sub-pos') == 100, 'subtitles are down without controls')
+        expect(report['shown.shown'] == 'true' and number('shown.sub-pos') < 95, 'subtitles are up with controls')
+        expect(number('shown.sub-pos') < number('moving.sub-pos') < 100, 'the move is animated')
+        expect(report['idle.shown'] == 'false' and number('idle.sub-pos') == 100, 'both return after two idle seconds')
+        expect(report['paused.playing'] == 'false' and report['paused.shown'] == 'true', 'the play button pauses and keeps the controls')
+        expect(report['resumed.playing'] == 'true', 'the space key resumes')
+        expect(abs(number('sought.position') - number('duration') / 2) < 1.5, 'seeking goes to the middle')
+        expect(report['menu.shown'] == 'true', 'an open menu keeps the controls')
+        expect(report['subtitles-off'] == 'true', 'subtitles turn off')
+        expect(report['double-click.fullscreen'] == 'true' and report['double-click.playing'] == 'true',
+               'a double-click fills the screen and keeps playing')
+        expect(report['escape.fullscreen'] == 'false', 'Escape leaves full screen')
+        folder = OUTPUT / name
+        low = white_rows(folder / 'hidden.ppm', .5, 1)
+        # Above the panel only: the panel has white text of its own.
+        high = white_rows(folder / 'shown.ppm', .5, 1 - PANEL_TOP / 720)
+        expect(low and low[1] > low[2] * .9, f'subtitles sit near the bottom {low}')
+        expect(high and high[1] < high[2] * (1 - PANEL_TOP / 720) - 4, f'subtitles are clear of the panel {high}')
+        expect(low and high and abs((low[1] - low[0]) - (high[1] - high[0])) <= 2, 'the whole line moved')
+        if name == 'ass':
+            signs = [white_rows(folder / f'{state}.ppm', .15, .45) for state in ('hidden', 'shown')]
+            expect(signs[0] and signs[0] == signs[1], f'a positioned sign stays where it is {signs}')
+    for name in ('fhd60', 'uhd60'):
+        report = play(name, MEDIA / f'{name}.mkv', speed_only=True)
+        drops = int(report['drops-after']) - int(report['drops-before'])
+        print(f"      {name}: {report['frames']} draws in 4 s, average {float(report['draw-average-ms']):.2f} ms, "
+              f"longest {float(report['draw-longest-ms']):.2f} ms, dropped {drops}, "
+              f"decoder {report['hwdec']}, {report['renderer']}")
+        check(drops <= 3, f'{name}: plays without dropping frames', failures)
+    if failures:
+        sys.exit(f'{len(failures)} checks failed.')
+    print('PASS')
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,217 @@
+import { DarkGlass, GlassButton, Track as Bar, Choice } from "components.slint";
+import { TitleBar, ResizeEdges } from "title-bar.slint";
+
+export struct Track { id: int, label: string, selected: bool }
+
+export component AppWindow inherits Window {
+    title: root.name == "" ? "Glide" : root.name + " — Glide";
+    preferred-width: 1280px;
+    preferred-height: 720px;
+    min-width: 760px;
+    min-height: 430px;
+    no-frame: true;
+    background: black;
+    default-font-family: "Microsoft JhengHei UI";
+
+    in property <string> name;
+    in property <string> notice;
+    in property <bool> loaded;
+    in property <bool> playing;
+    in property <bool> ended;
+    in property <float> position;
+    in property <float> duration;
+    in property <string> position-text: "0:00";
+    in property <string> duration-text: "0:00";
+    in property <[float]> chapters;
+    in property <float> volume: 100;
+    in property <bool> muted;
+    in property <string> speed-text: "1×";
+    in property <[Track]> subtitles;
+    in property <[Track]> sounds;
+    in property <bool> subtitled;
+    in property <bool> fullscreen;
+    in property <bool> window-maximized;
+    in-out property <bool> shown: true;
+    // 0 none, 1 subtitles, 2 sound.
+    in-out property <int> menu;
+    in-out property <float> subtitle-scale: 1;
+    out property <bool> seeking: timeline.pressed;
+
+    callback wake;
+    callback toggle-play;
+    callback seek-to(float, bool);
+    callback seek-by(int);
+    callback step-frame(bool);
+    callback set-level(float);
+    callback toggle-mute;
+    callback next-speed;
+    callback choose-subtitle(int);
+    callback choose-sound(int);
+    callback scale-subtitles(float);
+    callback lift-subtitles(float);
+    pure callback label-at(float) -> string;
+    callback open-video;
+    callback open-subtitle;
+    callback toggle-fullscreen;
+    callback drag-window;
+    callback resize-window(int);
+    callback window-menu(length, length);
+    callback minimize-window;
+    callback toggle-maximized;
+    callback close-window;
+
+    property <bool> visible-controls: root.shown || !root.loaded;
+    property <float> fade: root.visible-controls ? 1 : 0;
+    animate fade { duration: 200ms; }
+
+    // Subtitles make room for the controls and return when they leave. mpv's default bottom
+    // margin is 34 of 720 parts, and `sub-pos` counts from that line up to the top edge.
+    property <length> margin: root.height * 34 / 720;
+    property <length> clearance: panel.height + 28px + 12px;
+    property <float> lift: root.shown && root.loaded ? 100 * max(0, (root.clearance - root.margin) / (root.height - root.margin)) : 0;
+    animate lift { duration: 220ms; easing: ease-out; }
+    changed lift => { root.lift-subtitles(root.lift); }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            root.wake();
+            if (event.text == Key.Escape) {
+                if (root.menu != 0) { root.menu = 0; } else if (root.fullscreen) { root.toggle-fullscreen(); }
+                return accept;
+            }
+            if (event.text == "o" && event.modifiers.control) { root.open-video(); return accept; }
+            if (event.text == "f" || event.text == Key.F11) { root.toggle-fullscreen(); return accept; }
+            if (!root.loaded) { return reject; }
+            if (event.text == " ") { root.toggle-play(); return accept; }
+            if (event.text == Key.LeftArrow) { root.seek-by(-10); return accept; }
+            if (event.text == Key.RightArrow) { root.seek-by(10); return accept; }
+            if (event.text == Key.UpArrow) { root.set-level(root.volume + 5); return accept; }
+            if (event.text == Key.DownArrow) { root.set-level(root.volume - 5); return accept; }
+            if (event.text == ",") { root.step-frame(false); return accept; }
+            if (event.text == ".") { root.step-frame(true); return accept; }
+            if (event.text == "m") { root.toggle-mute(); return accept; }
+            return reject;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: root.visible-controls ? default : none;
+        clicked => {
+            if (root.menu != 0) { root.menu = 0; } else if (root.loaded) { root.toggle-play(); }
+        }
+        double-clicked => { root.toggle-fullscreen(); }
+    }
+
+    if !root.loaded: Rectangle {
+        background: @linear-gradient(160deg, #1b2538 0%, #0d1422 100%);
+        VerticalLayout {
+            alignment: center; spacing: 18px;
+            Text { text: root.notice != "" ? root.notice : "把影片拖進來"; color: #eef3fb; font-size: 20px; horizontal-alignment: center; }
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 132px; height: 44px; border-radius: 22px;
+                    background: open.has-hover ? #4a96f7 : #2b7be6;
+                    accessible-role: button; accessible-label: "開啟檔案"; accessible-action-default => { root.open-video(); }
+                    Text { text: "開啟檔案"; color: white; font-size: 14px; }
+                    open := TouchArea { mouse-cursor: pointer; clicked => { root.open-video(); } }
+                }
+            }
+        }
+    }
+
+    if root.fade > 0 && !root.fullscreen: Rectangle {
+        y: 0; height: 32px; opacity: root.fade;
+        background: root.loaded ? @linear-gradient(180deg, #0b1220b3 0%, #0b122066 100%) : transparent;
+        TitleBar {
+            width: parent.width;
+            title: root.title;
+            maximized: root.window-maximized;
+            drag-window => { root.drag-window(); }
+            window-menu(x, y) => { root.window-menu(x, y); }
+            minimize-window => { root.minimize-window(); }
+            toggle-maximized => { root.toggle-maximized(); }
+            close-window => { root.close-window(); }
+        }
+    }
+
+    if root.menu != 0 && root.loaded: DarkGlass {
+        property <[Track]> tracks: root.menu == 1 ? root.subtitles : root.sounds;
+        x: panel.x + panel.width - self.width;
+        y: panel.y - self.height - 12px;
+        width: 268px;
+        height: choices.preferred-height;
+        border-radius: 22px;
+        // Presses between the choices do not reach the video.
+        TouchArea { }
+        choices := VerticalLayout {
+            padding: 12px; spacing: 4px;
+            for track in tracks: Choice {
+                label: track.label; selected: track.selected;
+                clicked => { if (root.menu == 1) { root.choose-subtitle(track.id); } else { root.choose-sound(track.id); } }
+            }
+            if root.menu == 1: Choice { label: "關閉字幕"; selected: !root.subtitled; clicked => { root.choose-subtitle(0); } }
+            if root.menu == 1: Choice { label: "載入字幕檔…"; clicked => { root.menu = 0; root.open-subtitle(); } }
+            if root.menu == 1: HorizontalLayout {
+                height: 40px; padding-left: 12px; padding-right: 14px; spacing: 14px;
+                Text { text: "大小"; color: #eef3fb; font-size: 13px; vertical-alignment: center; }
+                Bar {
+                    label: "字幕大小"; value: (root.subtitle-scale - 0.5) / 1.5;
+                    moved(part) => { root.subtitle-scale = 0.5 + part * 1.5; root.scale-subtitles(root.subtitle-scale); }
+                }
+            }
+        }
+    }
+
+    panel := DarkGlass {
+        width: min(960px, root.width - 48px);
+        height: 104px;
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 28px;
+        visible: root.fade > 0 && root.loaded;
+        opacity: root.fade;
+        TouchArea { }
+        timeline := Bar {
+            x: 20px; y: 0; width: parent.width - 40px; height: 40px;
+            label: "播放進度"; thickness: 6px; marks: root.chapters;
+            value: self.pressed ? self.aim : root.duration > 0 ? root.position / root.duration : 0;
+            moved(part) => { root.seek-to(part, false); }
+            released(part) => { root.seek-to(part, true); }
+        }
+        Rectangle {
+            y: 42px; height: 52px;
+            HorizontalLayout {
+                x: 10px; width: self.preferred-width; spacing: 4px;
+                VerticalLayout { alignment: center; GlassButton { label: "靜音"; glyph: root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}"; clicked => { root.toggle-mute(); } } }
+                Bar { width: 88px; label: "音量"; fill: #eef3fb; value: root.muted ? 0 : root.volume / 100; moved(part) => { root.set-level(part * 100); } }
+                Text { text: "    " + root.position-text + " / " + root.duration-text; color: #eef3fb; font-size: 13px; vertical-alignment: center; }
+            }
+            HorizontalLayout {
+                x: (parent.width - self.width) / 2; width: self.preferred-width; spacing: 6px;
+                VerticalLayout { alignment: center; GlassButton { label: "倒退 10 秒"; skip: -10; clicked => { root.seek-by(-10); } } }
+                GlassButton { primary: true; label: root.playing && !root.ended ? "暫停" : "播放"; symbol: root.playing && !root.ended ? 2 : 1; clicked => { root.toggle-play(); } }
+                VerticalLayout { alignment: center; GlassButton { label: "快轉 10 秒"; skip: 10; clicked => { root.seek-by(10); } } }
+            }
+            HorizontalLayout {
+                x: parent.width - self.width - 10px; width: self.preferred-width; spacing: 2px;
+                VerticalLayout { alignment: center; GlassButton { label: "播放速度"; text: root.speed-text; clicked => { root.next-speed(); } } }
+                VerticalLayout { alignment: center; GlassButton { label: "字幕"; glyph: "\u{e7f0}"; selected: root.menu == 1; clicked => { root.menu = root.menu == 1 ? 0 : 1; root.wake(); } } }
+                VerticalLayout { alignment: center; GlassButton { label: "音軌"; glyph: "\u{e8d6}"; selected: root.menu == 2; clicked => { root.menu = root.menu == 2 ? 0 : 2; root.wake(); } } }
+                VerticalLayout { alignment: center; GlassButton { label: "全螢幕"; glyph: root.fullscreen ? "\u{e73f}" : "\u{e740}"; clicked => { root.toggle-fullscreen(); } } }
+            }
+        }
+    }
+
+    if timeline.hovered && panel.visible: Rectangle {
+        x: clamp(panel.x + 20px + timeline.width * timeline.aim - self.width / 2, 8px, root.width - self.width - 8px);
+        y: panel.y - self.height - 6px;
+        width: hint.preferred-width + 20px; height: 28px; border-radius: 9px; background: #0b1220e6;
+        hint := Text { text: root.label-at(timeline.aim); color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+    }
+
+    if !root.window-maximized && !root.fullscreen: ResizeEdges {
+        width: root.width; height: root.height;
+        resize-window(direction) => { root.resize-window(direction); }
+    }
+}
