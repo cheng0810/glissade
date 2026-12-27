@@ -6,10 +6,11 @@ import { StartCard, UnfinishedFilm } from "start.slint";
 import { ChapterList, ChapterRow } from "chapters.slint";
 import { Ribbon } from "ribbon.slint";
 import { PictureMenu, View } from "picture.slint";
+import { FilmList, FilmRow, ListIcon } from "film-list.slint";
 import { MiniControls } from "mini.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
 import { SettingsPanel, Settings, KeyRow } from "settings-panel.slint";
-export { Settings, KeyRow, Look, Keyboard, UnfinishedFilm, View }
+export { Settings, KeyRow, Look, Keyboard, UnfinishedFilm, View, FilmRow }
 
 // A name too long for the list is cut between its start and its end.
 export struct Track { id: int, label: string, start: string, end: string, selected: bool }
@@ -79,6 +80,7 @@ export component AppWindow inherits Window {
         // An entry that disappears cannot take its words back.
         Tip.words = "";
         root.want-chapter-pictures(root.menu == 4);
+        root.want-list-pictures();
         // The focus goes back to what opened the list.
         if (root.menu == 0 && !root.settings-open && Keyboard.on) {
             if (root.context-open) { context.take-focus(); } else if (root.menu-before == 1) { subtitle-button.take-focus(); } else if (root.menu-before == 3) { speed-button.take-focus(); } else { keys.focus(); }
@@ -104,6 +106,39 @@ export component AppWindow inherits Window {
     in property <bool> pinned;
     in-out property <Settings> settings;
     in-out property <bool> settings-open;
+    in-out property <bool> list-open;
+    in property <[FilmRow]> list-rows;
+    in property <string> list-text;
+    // The film that plays, or -1.
+    in property <int> list-now: -1;
+    // Whether the user has arranged it. Then it has a button.
+    in property <bool> list-own;
+    // The first row in view.
+    in-out property <int> list-top;
+    changed list-top => { root.want-list-pictures(); }
+    callback look-at-list();
+    callback want-list-pictures();
+    callback play-film(int);
+    callback move-film(int, int);
+    callback remove-film(int);
+    callback use-folder();
+    callback add-films();
+    out property <length> list-x: root.width - 360px - 12px;
+    out property <length> list-y: (root.docked ? 32px : 0px) + 12px;
+    out property <length> list-height: clamp(root.list-rows.length * 63px - 4px + 112px, 238px, max(238px, panel.y - root.list-y - (root.docked ? 20px : 4px)));
+    public function show-list(open: bool) {
+        if (open) {
+            if (root.mini) { root.toggle-mini(); }
+            root.menu = 0; root.context-open = false; root.settings-open = false;
+        }
+        root.list-open = open;
+        if (open) { root.look-at-list(); }
+        root.wake();
+    }
+    changed list-open => {
+        Tip.words = "";
+        if (Keyboard.on) { if (root.list-open) { Keyboard.asked += 1; } else { keys.focus(); } }
+    }
     in-out property <int> settings-tab <=> settings.tab;
     in property <[KeyRow]> key-rows;
     in property <[string]> devices;
@@ -232,6 +267,7 @@ export component AppWindow inherits Window {
         { x: toast.x, y: toast.y, width: toast.width, height: toast.height, radius: toast.border-radius, strength: toast.visible && !root.mini ? 1 : 0, kind: 0 },
         { x: root.menu-x, y: root.menu-y, width: root.menu-width, height: root.menu-height, radius: 22px, strength: root.menu != 0 && !root.menu-solid ? 1 : 0, kind: 0 },
         { x: settings.x, y: settings.y, width: settings.width, height: settings.height, radius: settings.border-radius, strength: root.settings-open ? 1 : 0, kind: 0 },
+        { x: root.list-x, y: root.list-y, width: 360px, height: root.list-height, radius: 24px, strength: root.list-open && root.loaded ? 1 : 0, kind: 0 },
         { x: context.x, y: context.y, width: context.width, height: context.height, radius: 22px, strength: root.context-open && !context.solid ? 1 : 0, kind: 0 },
         { x: tip.x, y: tip.y, width: tip.width, height: tip.height, radius: tip.border-radius, strength: tip.solid ? 0 : tip.opacity, kind: 0 },
     ];
@@ -239,7 +275,7 @@ export component AppWindow inherits Window {
     property <float> hovered-part: timeline.hovered && panel.visible ? timeline.aim : -1;
     // Everything but the video leaves it.
     changed mini => {
-        if (root.mini) { root.close-menus(); root.settings-open = false; }
+        if (root.mini) { root.close-menus(); root.settings-open = false; root.list-open = false; }
         Tip.words = "";
         keys.focus();
     }
@@ -257,11 +293,12 @@ export component AppWindow inherits Window {
         if (root.mini) { root.toggle-mini(); }
         root.menu = 0; root.context-open = false;
         root.settings-open = open;
+        if (open) { root.list-open = false; }
         if (open) { root.find-devices(); }
         root.wake();
     }
     function close-menus() { root.menu = 0; root.context-open = false; }
-    function show-menu(kind: int) { root.settings-open = false; root.context-open = false; root.menu = kind; root.wake(); }
+    function show-menu(kind: int) { root.settings-open = false; root.list-open = false; root.context-open = false; root.menu = kind; root.wake(); }
     public function stop-hurry() { if (root.hurrying) { root.hurrying = false; root.hurry(false); } }
     function show-hint(kind: int, word: string) {
         // Presses in a row add up.
@@ -278,6 +315,7 @@ export component AppWindow inherits Window {
         if (action == 12 && !root.mini) { root.toggle-pinned(); }
         if (!root.loaded) { return; }
         if (action == 13) { root.toggle-mini(); }
+        if (action == 14) { root.show-list(!root.list-open); }
         if (action == 0) { root.play-or-pause(); }
         if (action == 1) { root.show-hint(1, ""); root.seek-by(-root.settings.skip); }
         if (action == 2) { root.show-hint(2, ""); root.seek-by(root.settings.skip); }
@@ -296,7 +334,7 @@ export component AppWindow inherits Window {
     property <bool> tip-high: !root.mini && Tip.at.y > panel.y;
     property <length> ring-left: max(1px, Keyboard.at.x - 4px);
     property <length> ring-top: max(1px, Keyboard.at.y - 4px);
-    property <length> corner-right: root.settings-open ? settings.x - 12px : root.width - (root.mini ? 10px : 20px);
+    property <length> corner-right: root.list-open ? root.list-x - 12px : root.settings-open ? settings.x - 12px : root.width - (root.mini ? 10px : 20px);
     property <length> corner-top: root.mini ? 50px : root.docked ? 48px : 28px;
     out property <length> settings-x: settings.x;
     out property <length> settings-y: settings.y;
@@ -320,7 +358,7 @@ export component AppWindow inherits Window {
                 return accept;
             }
             if (event.text == Key.Escape) {
-                if (root.context-open && root.menu == 0) { root.context-open = false; } else if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.mini) { root.toggle-mini(); } else if (root.fullscreen) { root.toggle-fullscreen(); }
+                if (root.context-open && root.menu == 0) { root.context-open = false; } else if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.list-open) { root.list-open = false; } else if (root.mini) { root.toggle-mini(); } else if (root.fullscreen) { root.toggle-fullscreen(); }
                 return accept;
             }
             // Into what lies on top, before all else.
@@ -328,6 +366,7 @@ export component AppWindow inherits Window {
                 if (root.menu != 0 && root.loaded && (root.menu != 2 || root.sounds.length > 0)) { Keyboard.asked += 1; return accept; }
                 if (root.context-open) { context.take-focus(); return accept; }
                 if (root.settings-open) { settings.take-focus(); return accept; }
+                if (root.list-open) { Keyboard.asked += 1; return accept; }
             }
             if (event.modifiers.control) {
                 if (event.text == "o" || event.text == "O") { root.open-video(); return accept; }
@@ -369,7 +408,7 @@ export component AppWindow inherits Window {
             }
             clicked => {
                 if (self.dragged) { return; }
-                if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.loaded) { root.play-or-pause(); }
+                if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.list-open) { root.list-open = false; } else if (root.loaded) { root.play-or-pause(); }
             }
             double-clicked => { if (self.dragged) { return; } if (root.mini) { root.toggle-mini(); } else { root.toggle-fullscreen(); } }
             // Also gets what the controls do not use. Touchpads send parts of a notch, which add up.
@@ -479,6 +518,7 @@ export component AppWindow inherits Window {
                             Text { x: 144px; width: 46px; text: root.muted ? @tr("靜音") : round(root.volume) + "%"; color: root.muted ? Look.faint : Look.text; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
                         }
                     }
+                    if root.list-own: GlassButton { label: @tr("播放清單"); hint: root.key-rows[14].key; symbol: 3; selected: root.list-open; clicked => { root.show-list(!root.list-open); } ListIcon { } }
                     if root.chapter-rows.length > 0: GlassButton { label: @tr("章節"); glyph: "\u{e8fd}"; selected: root.menu == 4 && !root.context-open; clicked => { root.show-menu(root.menu == 4 ? 0 : 4); } }
                     speed-button := GlassButton { label: @tr("播放速度"); text: root.speed + "×"; selected: root.menu == 3 && !root.context-open; clicked => { root.show-menu(root.menu == 3 ? 0 : 3); } }
                     subtitle-button := GlassButton { label: @tr("字幕"); glyph: "\u{e7f0}"; selected: root.menu == 1 && !root.context-open; clicked => { root.show-menu(root.menu == 1 ? 0 : 1); } }
@@ -542,6 +582,18 @@ export component AppWindow inherits Window {
             choose-pictures => { root.choose-pictures(); }
             forget-films => { root.forget-films(); }
             reset-keys => { root.reset-keys(); }
+        }
+
+        if root.list-open && root.loaded: FilmList {
+            x: root.list-x; y: root.list-y; width: 360px; height: root.list-height;
+            films: root.list-rows; now: root.list-now; text: root.list-text; own: root.list-own; top <=> root.list-top;
+            part: root.duration > 0 ? root.position / root.duration : 0;
+            chosen(index) => { root.play-film(index); }
+            moved(from, to) => { root.move-film(from, to); }
+            removed(index) => { root.remove-film(index); }
+            add => { root.add-films(); }
+            use-folder => { root.use-folder(); }
+            close => { root.list-open = false; }
         }
 
         if root.mini && root.loaded: MiniControls {
@@ -638,12 +690,14 @@ export component AppWindow inherits Window {
             visible: root.context-open;
             room: root.height - root.video-top - 16px;
             toggle-mini => { root.close-menus(); root.toggle-mini(); }
-            solid: !Look.glass || !root.loaded || root.settings-open || root.context-on-panel;
-            // Opens to the other side of the pointer where there is no room. The controls count as
+            open-list => { root.show-list(true); }
+            solid: !Look.glass || !root.loaded || root.list-open || root.settings-open || root.context-on-panel;
+            // Opens to the other side of the pointer where there is no room, and with none above
+            // either it moves up no more than it must. The controls count as
             // the edge, because glass blurs only the video and their words would show through.
             x: root.context-at-x + self.width + 8px <= root.width ? root.context-at-x : max(8px, root.context-at-x - self.width);
             property <length> floor: root.visible-controls && root.loaded ? panel.y - 4px : root.height - 8px;
-            y: root.context-at-y + self.height <= self.floor ? root.context-at-y : max(root.video-top + 8px, min(root.context-at-y, self.floor) - self.height);
+            y: root.context-at-y + self.height <= self.floor ? root.context-at-y : root.context-at-y <= self.floor && root.context-at-y - self.height >= root.video-top + 8px ? root.context-at-y - self.height : max(root.video-top + 8px, self.floor - self.height);
             loaded: root.loaded; playing: root.playing && !root.ended; pinned: root.pinned; fullscreen: root.fullscreen;
             speed: root.speed + "×"; keys: root.key-rows; chapters: root.chapter-rows.length > 0;
             menu: root.menu;
@@ -667,7 +721,7 @@ export component AppWindow inherits Window {
             property <bool> shown: Tip.words != "" && Tip.ticks >= 8 && (!root.tip-high || root.visible-controls);
             words: Tip.words; key: Tip.key; most: min(760px, root.width - 16px);
             // Glass blurs only the video.
-            solid: !Look.glass || !root.loaded || root.settings-open || root.menu != 0 || root.context-open || root.mini;
+            solid: !Look.glass || !root.loaded || root.settings-open || root.menu != 0 || root.context-open || root.mini || root.list-open;
             opacity: self.shown ? 1 : 0;
             visible: self.shown;
             x: clamp(Tip.at.x + Tip.width / 2 - self.width / 2, 8px, max(8px, root.width - self.width - 8px));

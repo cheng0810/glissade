@@ -20,7 +20,7 @@ export component GlassButton inherits Rectangle {
     in property <string> glyph;
     // Shown in place of the glyph.
     in property <string> text;
-    // 1 play, 2 pause: drawn, because the font has only thin outlines.
+    // 1 play, 2 pause: drawn, because the font has only thin outlines. 3 what the button contains.
     in property <int> symbol;
     in property <bool> selected;
     in property <bool> enabled: true;
@@ -57,6 +57,7 @@ export component GlassButton inherits Rectangle {
         Rectangle { x: 0; width: 5px; border-radius: 1.5px; background: white; }
         Rectangle { x: 9px; width: 5px; border-radius: 1.5px; background: white; }
     }
+    @children
     reach := Reach { enabled: root.enabled; pressed => { root.clicked(); } }
     touch := TouchArea {
         enabled: root.enabled; mouse-cursor: pointer;

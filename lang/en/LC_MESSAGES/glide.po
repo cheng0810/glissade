@@ -361,3 +361,18 @@ msgstr "Mini window"
 
 msgid "回到原本大小"
 msgstr "Back to the window"
+
+msgid "播放清單"
+msgstr "Playlist"
+
+msgid "關閉播放清單"
+msgstr "Close the playlist"
+
+msgid "從清單移除"
+msgstr "Remove from the list"
+
+msgid "加入影片…"
+msgstr "Add videos…"
+
+msgid "改回資料夾"
+msgstr "Use the folder"

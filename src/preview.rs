@@ -65,8 +65,19 @@ pub struct Request {
     /// Not only the nearest frame that can be shown at once.
     pub exact: bool,
     /// Comes back with the picture.
-    pub key: (u32, i32),
+    pub key: Key,
 }
+
+#[derive(Clone)]
+pub enum Key {
+    /// The number of the file and a point in it.
+    Point(u32, i32),
+    /// One that may never have played. It covers the room that was asked for, and its length
+    /// comes with it.
+    Film(PathBuf),
+}
+
+type Deliver = fn(Key, Picture, f64);
 
 #[derive(Default)]
 struct State {
@@ -118,11 +129,11 @@ pub struct Previews {
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
     library: PathBuf,
-    deliver: fn((u32, i32), Picture),
+    deliver: Deliver,
 }
 
 impl Previews {
-    pub fn new(library: PathBuf, deliver: fn((u32, i32), Picture)) -> Self {
+    pub fn new(library: PathBuf, deliver: Deliver) -> Self {
         Self {
             shared: Arc::default(),
             thread: None,
@@ -167,7 +178,7 @@ impl Drop for Previews {
     }
 }
 
-fn work(shared: &Arc<Shared>, library: &std::path::Path, deliver: fn((u32, i32), Picture)) {
+fn work(shared: &Arc<Shared>, library: &std::path::Path, deliver: Deliver) {
     let mut engine: Option<Engine> = None;
     loop {
         let limit = if engine.is_some() {
@@ -204,8 +215,15 @@ fn work(shared: &Arc<Shared>, library: &std::path::Path, deliver: fn((u32, i32),
                 .inspect_err(|error| eprintln!("No timeline previews: {error}"))
                 .ok();
         }
-        if let Some(picture) = engine.as_mut().and_then(|engine| engine.picture(&request)) {
-            deliver(request.key, turned(picture, request.turn));
+        let Some(engine) = &mut engine else { continue };
+        if let Key::Film(_) = request.key {
+            // Without a picture it is not asked for again.
+            let (picture, length) = engine
+                .portrait(&request)
+                .unwrap_or_else(|| (Picture::new(1, 1), 0.));
+            deliver(request.key, picture, length);
+        } else if let Some(picture) = engine.picture(&request) {
+            deliver(request.key, turned(picture, request.turn), 0.);
         }
     }
 }
@@ -261,6 +279,37 @@ impl Engine {
             },
         ]);
         self.settle(request, SEEK_LIMIT)
+    }
+
+    /// What a film looks like after a tenth, and how long it is.
+    fn portrait(&mut self, request: &Request) -> Option<(Picture, f64)> {
+        self.path.clear();
+        self.mpv.command(&["loadfile", &request.path]);
+        self.settle(request, OPEN_LIMIT)?;
+        self.path.clone_from(&request.path);
+        // mpv answers now that its picture was taken.
+        let number = |name: &str| self.mpv.read(name).parse::<f64>().unwrap_or(0.);
+        let quarters = (number("video-params/rotate") / 90.).round() as i32 % 4;
+        let (width, height) = (number("dwidth"), number("dheight"));
+        if width < 1. || height < 1. {
+            return None;
+        }
+        let mut room = (f64::from(request.width), f64::from(request.height));
+        if quarters % 2 != 0 {
+            room = (room.1, room.0);
+        }
+        let factor = (room.0 / width).max(room.1 / height);
+        let side = |length: f64| (length * factor).round().max(2.) as u32;
+        let request = Request {
+            width: side(width),
+            height: side(height),
+            ..request.clone()
+        };
+        let length = number("duration");
+        self.mpv
+            .command(&["seek", "10", "absolute-percent+keyframes"]);
+        let picture = self.settle(&request, SEEK_LIMIT)?;
+        Some((turned(picture, quarters), length))
     }
 
     /// Draws what arrives until mpv has finished a seek. mpv waits for each frame to be drawn.

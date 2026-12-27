@@ -628,6 +628,176 @@ fn mini_steps() -> VecDeque<Step> {
     }
 }
 
+/// The list on the right: what is on it, with real presses and drags. `again` finds it once more.
+fn list_steps(again: bool) -> VecDeque<Step> {
+    let say = |t: &Test, name: &str| {
+        use slint::Model;
+        let ui = &t.ui;
+        let rows = ui.get_list_rows();
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|row| {
+                let picture = row.picture.size();
+                let seen = if row.seen { " seen" } else { "" };
+                let picture = if picture.width > 1 { "" } else { " none" };
+                format!("{} {}{seen}{picture}", row.name, row.length)
+            })
+            .collect();
+        t.note(name, rows.join("|"));
+        let state = (
+            ui.get_list_open(),
+            ui.get_list_now(),
+            ui.get_list_own(),
+            ui.get_list_text(),
+        );
+        let around = (ui.get_has_previous(), ui.get_has_next());
+        t.note(
+            &format!("{name}.state"),
+            format!(
+                "{} {} {} {} {} {}",
+                state.0, state.1, state.2, around.0, around.1, state.3
+            ),
+        );
+        t.picture(name);
+    };
+    // A point of a row, from the left edge of the panel.
+    let place = |t: &Test, x: f32, row: f32| {
+        LogicalPosition::new(
+            t.ui.get_list_x() + x,
+            t.ui.get_list_y() + 54. + 63. * row + 29.,
+        )
+    };
+    if again {
+        return steps! {
+            600 => move |t| { t.key("l"); say(t, "again"); t.key("l"); };
+        };
+    }
+    steps! {
+        500 => move |t| { say(t, "closed"); t.key("l"); };
+        1500 => move |t| {
+            say(t, "folder");
+            // The third film to the first place.
+            let button = PointerEventButton::Left;
+            let window = t.ui.window();
+            window.dispatch_event(WindowEvent::PointerMoved { position: place(t, 200., 2.) });
+            window.dispatch_event(WindowEvent::PointerPressed { position: place(t, 200., 2.), button });
+            window.dispatch_event(WindowEvent::PointerMoved { position: place(t, 200., 1.) });
+            window.dispatch_event(WindowEvent::PointerMoved { position: place(t, 200., 0.1) });
+        };
+        300 => move |t| {
+            t.picture("held");
+            let button = PointerEventButton::Left;
+            t.ui.window().dispatch_event(WindowEvent::PointerReleased { position: place(t, 200., 0.1), button });
+        };
+        300 => move |t| {
+            say(t, "moved");
+            t.note("still", t.player.path.borrow());
+            let other = t.player.path.borrow().replace("series\\ep 1.mkv", "phone.mp4");
+            t.player.add_films(&[PathBuf::from(&other), PathBuf::from(&other), PathBuf::from("no.txt")]);
+        };
+        900 => move |t| {
+            say(t, "added");
+            let position = place(t, 200., 2.);
+            t.hover(position.x, position.y);
+        };
+        200 => move |t| {
+            t.picture("over");
+            // The cross.
+            let position = place(t, 322., 2.);
+            t.click(position.x, position.y);
+        };
+        300 => move |t| {
+            say(t, "removed");
+            t.ui.invoke_seek_to(0.98, true);
+        };
+        // The one from another folder follows by itself.
+        1500 => move |t| {
+            say(t, "followed");
+            t.note("name", t.ui.get_name());
+            let position = place(t, 200., 0.);
+            t.click(position.x, position.y);
+        };
+        900 => move |t| {
+            say(t, "chosen");
+            t.right_click(40., 60.);
+        };
+        300 => move |t| {
+            t.picture("menu");
+            // Without chapters the row after that of the picture.
+            t.hover_row(4);
+            t.click(t.ui.get_context_x() + 100., t.ui.get_context_y() + 99. + 38. * 4. + 19.);
+        };
+        300 => move |t| { say(t, "from-menu"); t.key("\u{1b}"); };
+        200 => |t| { t.note("escaped", !t.ui.get_list_open()); t.picture("button"); };
+    }
+}
+
+/// A folder with more films than fit.
+fn long_list_steps() -> VecDeque<Step> {
+    let say = |t: &Test, name: &str| {
+        use slint::Model;
+        let rows = t.ui.get_list_rows();
+        let ready = rows
+            .iter()
+            .filter(|row| row.picture.size().width > 1)
+            .count();
+        t.note(
+            name,
+            format!("{} {ready} {}", t.ui.get_list_top(), rows.row_count()),
+        );
+        t.picture(name);
+    };
+    let wheel = |t: &Test, by: f32| {
+        let position = LogicalPosition::new(t.ui.get_list_x() + 200., t.ui.get_list_y() + 200.);
+        t.ui.window().dispatch_event(WindowEvent::PointerScrolled {
+            position,
+            delta_x: 0.,
+            delta_y: by,
+        });
+    };
+    steps! {
+        600 => |t| t.key("l");
+        2500 => move |t| { say(t, "opened"); wheel(t, 5000.); };
+        2500 => move |t| {
+            say(t, "scrolled");
+            // Held at the lower edge, a film goes on to the end.
+            let button = PointerEventButton::Left;
+            let (x, y) = (t.ui.get_list_x() + 200., t.ui.get_list_y() + 83.);
+            let window = t.ui.window();
+            window.dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
+            window.dispatch_event(WindowEvent::PointerPressed { position: LogicalPosition::new(x, y), button });
+            let end = t.ui.get_list_y() + t.ui.get_list_height() - 60.;
+            window.dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y + 20.) });
+            window.dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(x, end) });
+        };
+        2000 => |t| {
+            t.picture("held");
+            let button = PointerEventButton::Left;
+            let end = t.ui.get_list_y() + t.ui.get_list_height() - 60.;
+            let position = LogicalPosition::new(t.ui.get_list_x() + 200., end);
+            t.ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+        };
+        400 => move |t| {
+            use slint::Model;
+            say(t, "dropped");
+            t.note("last", t.ui.get_list_rows().iter().last().map(|row| row.name).unwrap_or_default());
+        };
+    }
+}
+
+/// Back to the folder, after the list was found again.
+fn folder_steps() -> VecDeque<Step> {
+    steps! {
+        600 => |t| t.key("l");
+        200 => |t| t.ui.invoke_use_folder();
+        500 => |t| {
+            use slint::Model;
+            t.note("rows", t.ui.get_list_rows().iter().map(|row| row.name).collect::<Vec<_>>().join("|"));
+            t.note("own", t.ui.get_list_own());
+        };
+    }
+}
+
 /// The right edge of the volume button while it is closed.
 fn volume(t: &Test) -> f32 {
     use slint::Model;
@@ -672,6 +842,10 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
     for (name, steps) in [
         ("GLIDE_TEST_VIEW", view_steps as fn() -> VecDeque<Step>),
         ("GLIDE_TEST_MINI", mini_steps),
+        ("GLIDE_TEST_LIST", || list_steps(false)),
+        ("GLIDE_TEST_LISTED", || list_steps(true)),
+        ("GLIDE_TEST_FOLDER", folder_steps),
+        ("GLIDE_TEST_LONG", long_list_steps),
     ] {
         if std::env::var_os(name).is_some() {
             wait_until_loaded(test, steps());
@@ -1091,8 +1265,11 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 t.note("chapter.menu", t.ui.get_menu());
                 t.ui.invoke_seek_to(0.58, true);
             };
-            // The right-click menu opens at the pointer, or to its other side at an edge.
-            0 => |t| t.right_click(400., 150.);
+            // The right-click menu opens at the pointer, or to its other side at an edge. With too
+            // little room on both it moves up.
+            0 => |t| t.right_click(400., 300.);
+            200 => |t| { t.context("moved"); t.key("\u{1b}"); };
+            200 => |t| t.right_click(400., 60.);
             300 => |t| {
                 t.context("context");
                 t.picture("context");

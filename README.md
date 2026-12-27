@@ -23,6 +23,7 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - **Updates**: a message when a new version is out. One press downloads it, and it is installed when Glide closes
 - A right-click menu, screenshots, and keeping the window on top
 - Picture adjustments for each film: proportions, filling the window, zoom and rotation, remembered for the next time
+- A playlist (`L`) that shows the folder, until films are dragged into another order or added from elsewhere
 - A mini window that stays above all others, with the shape of the film
 - Controls in a bar below the video in a window, which never covers it and takes the colors next to it
 - **Panels of glass**, with the video blurred behind them. The fast picture quality does without
@@ -96,7 +97,7 @@ Slint clears the window, `BeforeRendering` lets mpv draw, and Slint then draws t
 
 Timeline pictures come from the nearest keyframe, so they can be a few seconds off. The second mpv starts with the first one and leaves after 30 unused seconds.
 
-`%LOCALAPPDATA%\Glide` holds `settings.txt`, and `films.txt` with the paths and positions of the last 300 films that were not seen to the end. A film whose picture was adjusted keeps its line. `window.txt` and `mini.txt` have the places of the window and the mini window. All are plain text, and deleting them forgets everything. `GLIDE_DATA` names another folder.
+`%LOCALAPPDATA%\Glide` holds `settings.txt`, and `films.txt` with the paths and positions of the last 300 films, and whether they were seen to the end. `playlist.txt` has the paths of a playlist that was arranged. `window.txt` and `mini.txt` have the places of the window and the mini window. All are plain text, and deleting them forgets everything. `GLIDE_DATA` names another folder.
 
 Once a day, ten seconds after the start, Glide asks `github.com` for the latest release. It sends nothing about the user or the films, and **Look for updates** in the settings turns it off. An installer is kept only when its hash is the one in the `SHA256SUMS.txt` of the release. The hash comes from the same place as the installer, so it finds broken downloads, not a release that someone else changed. The portable edition opens the page of the release instead. A release needs the tag `v<version>` with the files of `dist/<version>`, in a public repository. Until then Glide finds nothing and stays silent.
 
@@ -116,6 +117,7 @@ HDR video is shown in SDR, because the window has an ordinary OpenGL surface.
 | `S` | Screenshot |
 | `T` | Keep the window on top |
 | `P` | Mini window, and back |
+| `L` | Playlist |
 | `F` `F11`, double-click | Full screen |
 | `Tab`, `Enter` | Go to the next button, and press it |
 | `Ctrl+O` | Open a file |

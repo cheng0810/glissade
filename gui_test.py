@@ -124,12 +124,12 @@ def make_media():
             (MEDIA / name / 'subs' / f'{file}.srt').write_text(srt, encoding='utf-8')
 
 
-def play(name, video, speed_only=False, resume=None, mode=None, window=None, films=None):
+def play(name, video, speed_only=False, resume=None, mode=None, window=None, films=None, data=None):
     folder = OUTPUT / name
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     # What Glide remembers stays out of the user's own data.
-    env = dict(os.environ, GLIDE_TEST_OUTPUT=str(folder), GLIDE_DATA=str(OUTPUT / (resume or name) / 'data'))
+    env = dict(os.environ, GLIDE_TEST_OUTPUT=str(folder), GLIDE_DATA=str(OUTPUT / (resume or data or name) / 'data'))
     if resume:
         env['GLIDE_TEST_RESUME'] = '1'
     if mode:
@@ -240,6 +240,24 @@ def check_mini(mini, failures):
     check((OUTPUT / 'mini/data/window.txt').read_text().split() == '60 50 1100 700 0'.split() and (OUTPUT / 'mini/data/mini.txt').exists(), 'both places are kept', failures)
 
 
+def check_list(first, again, outside, kept, folder, still, failures):
+    names = lambda text: [' '.join(row.split(' ')[:2]) if row.startswith('ep') else row.split(' ')[0] for row in text.split('|')]
+    state = lambda report, key: report[f'{key}.state'].split(' ')
+    check(state(first, 'closed')[:3] == ['false', '-1', 'false'] or state(first, 'closed')[0] == 'false', 'the list is closed at first', failures)
+    check(first['folder'] == 'ep 1.mkv 0:08|ep 2.mkv 0:08|ep 10.mkv 0:08' and state(first, 'folder')[:3] == ['true', '0', 'false'],
+          f"it shows the folder, with pictures and lengths [{first['folder']}] {first['folder.state']}", failures)
+    check(names(first['moved']) == ['ep 10.mkv', 'ep 1.mkv', 'ep 2.mkv'] and state(first, 'moved')[1:3] == ['1', 'true'] and first['still'].endswith('ep 1.mkv'),
+          f"dragging changes the order while the film plays on [{first['moved']}] {first['moved.state']}", failures)
+    check(names(first['added']) == ['ep 10.mkv', 'ep 1.mkv', 'ep 2.mkv', 'phone.mp4'] and first['added'].endswith('0:20'), f"other videos are added once [{first['added']}]", failures)
+    check(names(first['removed']) == ['ep 10.mkv', 'ep 1.mkv', 'phone.mp4'] and (MEDIA / 'series/ep 2.mkv').exists(), f"the cross takes one off the list only [{first['removed']}]", failures)
+    check(first['name'] == 'phone.mp4' and state(first, 'followed')[1] == '2' and 'ep 1.mkv 0:08 seen' in first['followed'], f"the list goes on by itself and shows what was seen [{first['followed']}]", failures)
+    check(state(first, 'chosen')[1:5] == ['0', 'true', 'false', 'true'], f"a press plays another {first['chosen.state']}", failures)
+    check(state(first, 'from-menu')[0] == 'true' and first['escaped'] == 'true', 'the right-click menu opens it and Escape closes it', failures)
+    check(names(again['again']) == names(first['removed']) and state(again, 'again')[1:3] == ['2', 'true'], f"it is found again the next time [{again['again']}]", failures)
+    check(state(outside, 'again')[2] == 'false' and 'plain.mkv' in outside['again'] and kept, f"a film that is not on it shows its folder, and the list stays {outside['again.state']}", failures)
+    check(folder == {'rows': 'ep 1.mkv|ep 2.mkv|ep 10.mkv', 'own': 'false'} and not still, f'one press goes back to the folder {folder}', failures)
+
+
 def main():
     make_media()
     failures = []
@@ -249,6 +267,19 @@ def main():
     # As Glide writes them, whichever Python this is.
     films = films.replace('/', '\\')
     slow = MEDIA / 'slow.mkv'
+
+    many = MEDIA / 'many'
+    many.mkdir(exist_ok=True)
+    for number in range(1, 15):
+        copy = many / f'第 {number} 集　{"湖畔的早晨和一段很長的旅程紀錄" if number % 4 == 0 else "湖畔"}.mkv'
+        if not copy.exists():
+            shutil.copy(MEDIA / 'series/ep 1.mkv', copy)
+
+    def playlist():
+        first, other = MEDIA / 'series/ep 1.mkv', MEDIA / 'phone.mp4'
+        return (play('list', first, mode='LIST'), play('list-again', other, mode='LISTED', data='list'),
+                play('list-outside', MEDIA / 'plain.mkv', mode='LISTED', data='list'), (OUTPUT / 'list/data/playlist.txt').exists(),
+                play('list-folder', first, mode='FOLDER', data='list'), (OUTPUT / 'list/data/playlist.txt').exists())
 
     def and_again(name, film, **how):
         """The second run finds what the first has kept."""
@@ -260,6 +291,8 @@ def main():
         ass = pool.submit(play, 'ass', MEDIA / 'ass/film.mkv')
         keyboard = pool.submit(play, 'keyboard', MEDIA / 'srt/film.mkv', mode='KEYBOARD')
         mini = pool.submit(play, 'mini', MEDIA / 'halves.mkv', mode='MINI', window='60 50 1100 700 0\n')
+        listed = pool.submit(playlist)
+        long_list = pool.submit(play, 'list-long', many / '第 9 集　湖畔.mkv', mode='LONG')
         view = pool.submit(and_again, 'view', MEDIA / 'halves.mkv', mode='VIEW')
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
         start = pool.submit(play, 'start', None, mode='START', films=films)
@@ -329,7 +362,8 @@ def main():
         expect(number('menu.delay') == .2 and abs(number('menu.scale') - 1.1) < .001, 'the menu changes the size and delay of subtitles')
         expect(report['chapters'] == '3' and report['chapter.now'] == '1' and 11 <= number('chapter.position') < 12.5 and report['chapter.playing'] == 'true' and report['chapter.menu'] == '0',
                f"a press on a chapter plays from its beginning {report['chapter.position']}")
-        expect(report['context.open'] == 'true' and (number('context.x'), number('context.y')) == (400, 150), 'the right-click menu opens at the pointer')
+        expect(report['context.open'] == 'true' and (number('context.x'), number('context.y')) == (400, 60), 'the right-click menu opens at the pointer')
+        expect(number('moved.x') == 400 and 60 < number('moved.y') < 300, f"without room it moves up only as far as it must {report['moved.y']}")
         expect(report['context.closed'] == 'true', 'Escape closes it')
         expect(report['low'] == 'true', 'it stays off the controls, and so stays glass')
         kind = name.upper()
@@ -392,6 +426,11 @@ def main():
     check((keyboard['fullscreen'], keyboard['rested'], keyboard['woken']) == ('true', 'true', 'true') and keyboard['again'].startswith('true 22 '), 'Tab brings the controls back in full screen', failures)
     check_view(*view.result(), failures)
     check_mini(mini.result(), failures)
+    check_list(*listed.result(), failures)
+    long_list = long_list.result()
+    opened, scrolled, dropped = ([int(n) for n in long_list[key].split()] for key in ('opened', 'scrolled', 'dropped'))
+    check(opened[0] > 0 and scrolled[0] == 0 and dropped[0] > 0 and opened[1] >= 5 and scrolled[1] == 14, f'a long list opens at the film, scrolls and finds its pictures {opened} {scrolled} {dropped}', failures)
+    check(long_list['last'] == '第 1 集　湖畔.mkv', f"a film held at the edge goes on to the end [{long_list['last']}]", failures)
     phone = phone.result()['preview'].split()
     ends = [str(color[0] > color[1]).lower() for color in (pixel(OUTPUT / 'phone/film.ppm', .5, y) for y in (.08, .85))]
     width, height = map(int, phone[0].split('x'))

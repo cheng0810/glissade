@@ -12,6 +12,8 @@ struct Film {
     /// 0 when a version before this was kept wrote it.
     duration: f64,
     view: View,
+    /// To its end.
+    seen: bool,
 }
 
 /// A film to go on with: where it is, where it stopped, and how long it is.
@@ -95,12 +97,14 @@ impl Memory {
                 let path = parts.next()?.to_owned();
                 let duration = parts.next().and_then(|n| n.parse().ok());
                 let view = parts.next().and_then(view::read);
+                let seen = parts.next() == Some("seen");
                 Some(Film {
                     position,
                     delay,
                     path,
                     duration: duration.unwrap_or(0.),
                     view: view.unwrap_or_else(view::usual),
+                    seen,
                 })
             })
             .take(KEPT_FILMS)
@@ -121,12 +125,17 @@ impl Memory {
         for film in &self.films {
             let _ = writeln!(
                 films,
-                "{:.1}\t{:.1}\t{}\t{:.1}{}",
+                "{:.1}\t{:.1}\t{}\t{:.1}{}{}",
                 film.position,
                 film.delay,
                 film.path,
                 film.duration,
-                view::text(&film.view)
+                view::text(&film.view),
+                match film.seen {
+                    true if film.view == view::usual() => "\t\tseen",
+                    true => "\tseen",
+                    false => "",
+                }
             );
         }
         (settings, films)
@@ -156,6 +165,16 @@ impl Memory {
             .map_or_else(view::usual, |film| film.view.clone())
     }
 
+    /// Where a film stopped, how long it is, and whether it was seen to its end.
+    pub fn progress(&self, path: &str) -> (f64, f64, bool) {
+        let mut films = self.films.iter();
+        films
+            .find(|film| film.path.eq_ignore_ascii_case(path))
+            .map_or((0., 0., false), |film| {
+                (film.position, film.duration, film.seen)
+            })
+    }
+
     /// The films that were not seen to the end, the latest first.
     pub fn unfinished(&self) -> Vec<Unfinished> {
         let films = self.films.iter().filter(|film| film.position > 0.);
@@ -164,10 +183,19 @@ impl Memory {
             .collect()
     }
 
-    pub fn keep_film(&mut self, path: &str, position: f64, delay: f64, duration: f64, view: View) {
+    pub fn keep_film(
+        &mut self,
+        path: &str,
+        position: f64,
+        delay: f64,
+        duration: f64,
+        view: View,
+        ended: bool,
+    ) {
+        let seen = ended || position == 0. && self.progress(path).2;
         self.films
             .retain(|film| !film.path.eq_ignore_ascii_case(path));
-        if position > 0. || delay != 0. || view != view::usual() {
+        if position > 0. || delay != 0. || view != view::usual() || seen {
             let path = path.to_owned();
             self.films.insert(
                 0,
@@ -177,6 +205,7 @@ impl Memory {
                     path,
                     duration,
                     view,
+                    seen,
                 },
             );
             self.films.truncate(KEPT_FILMS);
@@ -218,8 +247,8 @@ mod tests {
             turn: 1,
             ..view::usual()
         };
-        memory.keep_film("C:\\a.mkv", 61.5, -0.5, 200., view::usual());
-        memory.keep_film("C:\\山谷 清晨.mkv", 100., 0., 5400., turned.clone());
+        memory.keep_film("C:\\a.mkv", 61.5, -0.5, 200., view::usual(), false);
+        memory.keep_film("C:\\山谷 清晨.mkv", 100., 0., 5400., turned.clone(), false);
         let latest = memory.unfinished()[0].clone();
         assert_eq!(latest, ("C:\\山谷 清晨.mkv".into(), 100., 5400.));
         let read = Memory::parse(None, memory.texts());
@@ -230,11 +259,22 @@ mod tests {
         assert_eq!(read.film("c:\\A.mkv"), (61.5, -0.5));
         assert_eq!(read.film("C:\\b.mkv"), (0., 0.));
         // Seen to the end, with subtitles in time: nothing to keep.
-        memory.keep_film("C:\\a.mkv", 0., 0., 200., view::usual());
+        memory.keep_film("C:\\a.mkv", 0., 0., 200., view::usual(), false);
         assert_eq!(memory.films.len(), 1);
         // But not how it was turned.
-        memory.keep_film("C:\\山谷 清晨.mkv", 0., 0., 5400., turned.clone());
+        memory.keep_film("C:\\山谷 清晨.mkv", 0., 0., 5400., turned.clone(), false);
         assert_eq!(memory.view("C:\\山谷 清晨.mkv"), turned);
+        // Nor that it was seen to its end, until it is seen again.
+        for name in ["C:\\b.mkv", "C:\\山谷 清晨.mkv"] {
+            let view = memory.view(name);
+            memory.keep_film(name, 0., 0., 90., view.clone(), true);
+            let mut read = Memory::parse(None, memory.texts());
+            assert_eq!(read.films, memory.films);
+            read.keep_film(name, 0., 0., 90., view.clone(), false);
+            assert_eq!(read.progress(name), (0., 90., true));
+            read.keep_film(name, 40., 0., 90., view, false);
+            assert_eq!(read.progress(name), (40., 90., false));
+        }
     }
 
     #[test]

@@ -92,5 +92,6 @@ Buttons in the control bar are 44 px high. Menu rows are 38 px high.
 - **Continue watching:** the thin bar below each unfinished film keeps its gradient, `90deg, #ff8a70 0%, #ffe59a 100%`. Like the timeline, it shows how far the film was seen. It is the one exception to the shared rule on gradients.
 - **Play and pause:** the large symbol stays in the middle of the video. The shared rules for messages do not apply to it.
 - **Messages** and the small cards for volume and seeking are at the upper right, because subtitles are at the bottom.
+- **Playlist:** a panel on the right, 360 px wide. Its button is in the bar only while the user has a list of their own.
 - **Mini window:** no title bar and no bar. At rest a 3 px line in the colors of the timeline is all that lies on the video. Its buttons are on dark discs, `#0b1220a6`.
 - **Chapters:** the current chapter uses `selected`, and its picture has a `value` border.

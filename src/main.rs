@@ -12,6 +12,7 @@ mod mini;
 mod mpv;
 mod panel;
 mod pictures;
+mod playlist;
 mod preview;
 #[cfg(feature = "self-test")]
 mod self_test;
@@ -31,7 +32,7 @@ use lang::{say, tr};
 use media_keys::{MediaKeys, Press, Shown};
 use memory::{Memory, Unfinished, resume_point};
 use mpv::{Event, Mpv, Value};
-use preview::{Picture, Previews, Request};
+use preview::{Key, Picture, Previews, Request};
 use slint::{
     ComponentHandle, Image, Model, ModelRc, RenderingState, SharedString, Timer, TimerMode,
     VecModel,
@@ -158,8 +159,12 @@ pub struct Player {
     delay: Cell<f64>,
     saver: Timer,
     screenshot: RefCell<String>,
-    /// The videos of the folder that is played.
+    /// What plays one after another.
     files: RefCell<Vec<PathBuf>>,
+    /// The user has arranged them. Otherwise they are the folder as it is.
+    own_list: Cell<bool>,
+    /// What the list shows of them, with their lengths.
+    list_pictures: RefCell<HashMap<PathBuf, (Image, f64)>>,
     /// The names and labels of the sound devices, once the settings were opened.
     devices: RefCell<Vec<(String, String)>>,
     devices_asked: Cell<bool>,
@@ -332,6 +337,7 @@ impl Player {
                 self.delay.get(),
                 duration,
                 view,
+                duration > 0. && self.position.get() > duration * 0.95,
             );
         }
         memory.save();
@@ -341,8 +347,12 @@ impl Player {
     fn look_around(&self) {
         let (path, number) = (PathBuf::from(&*self.path.borrow()), self.file.get());
         let subtitles = self.memory.borrow().settings.load_beside;
+        // The one in use may just have been changed.
+        let keep = self.own_list.get()
+            && folder::place(&self.files.borrow(), &path.to_string_lossy()).is_some();
         std::thread::spawn(move || {
             let files = folder::videos_beside(&path);
+            let arranged = playlist::arranged(&path.to_string_lossy());
             let subtitles = if subtitles && files.len() == 1 {
                 folder::other_subtitles(&path)
             } else {
@@ -351,9 +361,12 @@ impl Player {
             let _ = slint::invoke_from_event_loop(move || {
                 with_player(|player| {
                     if player.file.get() == number {
-                        player.files.replace(files);
+                        if !keep {
+                            player.own_list.set(arranged.is_some());
+                            player.files.replace(arranged.unwrap_or(files));
+                        }
                         player.offer_subtitles(&subtitles);
-                        player.show_neighbors();
+                        player.list_changed();
                     }
                 });
             });
@@ -789,7 +802,7 @@ impl Player {
                     height,
                     turn: self.turned.get(),
                     exact: true,
-                    key: (self.file.get(), -(index as i32) - 1),
+                    key: Key::Point(self.file.get(), -(index as i32) - 1),
                 }
             }));
         }
@@ -836,13 +849,20 @@ impl Player {
                 height,
                 turn: self.turned.get(),
                 exact: false,
-                key: (self.file.get(), step),
+                key: Key::Point(self.file.get(), step),
             });
         }
     }
 
-    fn preview_ready(&self, (file, step): (u32, i32), picture: Picture) {
+    fn preview_ready(&self, key: Key, picture: Picture, length: f64) {
         let Some(ui) = self.ui.upgrade() else { return };
+        let (file, step) = match key {
+            Key::Point(file, step) => (file, step),
+            Key::Film(path) => {
+                self.list_picture_ready(path, Image::from_rgba8(picture), length);
+                return;
+            }
+        };
         if file != self.file.get() {
             return;
         }
@@ -930,6 +950,7 @@ fn rest(ui: &AppWindow) {
         && ui.get_menu() == 0
         && !ui.get_context_open()
         && !ui.get_settings_open()
+        && !ui.get_list_open()
         && !ui.get_seeking()
     {
         ui.set_shown(false);
@@ -1000,11 +1021,11 @@ fn choose_file(ui: &AppWindow, name: &str, extensions: &[&str]) {
 }
 
 /// Asks on a thread, because a dialog here would keep the video from being drawn.
-fn choose(
+fn choose<T: Send + 'static>(
     ui: &AppWindow,
     dialog: rfd::FileDialog,
-    pick: fn(rfd::FileDialog) -> Option<PathBuf>,
-    then: fn(&Rc<Player>, PathBuf),
+    pick: fn(rfd::FileDialog) -> Option<T>,
+    then: fn(&Rc<Player>, T),
 ) {
     // A second press may come before the first dialog blocks the window.
     static OPEN: AtomicBool = AtomicBool::new(false);
@@ -1016,10 +1037,11 @@ fn choose(
         .with_winit_window(|window| dialog.clone().set_parent(window));
     let dialog = owned.unwrap_or(dialog);
     std::thread::spawn(move || {
-        let path = pick(dialog);
+        let chosen = pick(dialog);
         OPEN.store(false, Ordering::Relaxed);
-        if let Some(path) = path {
-            let _ = slint::invoke_from_event_loop(move || with_player(|player| then(player, path)));
+        if let Some(chosen) = chosen {
+            let _ =
+                slint::invoke_from_event_loop(move || with_player(|player| then(player, chosen)));
         }
     });
 }
@@ -1205,7 +1227,14 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
                     });
                 }
             }
-            WindowEvent::DroppedFile(path) => handler.open(path),
+            WindowEvent::DroppedFile(path) => {
+                let listed = handler.ui.upgrade().is_some_and(|ui| ui.get_list_open());
+                if listed && has_extension(path, &VIDEOS) {
+                    handler.add_films(std::slice::from_ref(path));
+                } else {
+                    handler.open(path);
+                }
+            }
             // The release of a key goes to the next window.
             WindowEvent::Focused(false) => {
                 if let Some(ui) = handler.ui.upgrade() {
@@ -1336,6 +1365,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         saver: Timer::default(),
         screenshot: RefCell::default(),
         files: RefCell::default(),
+        own_list: Cell::default(),
+        list_pictures: RefCell::default(),
         devices: RefCell::default(),
         devices_asked: Cell::default(),
         usual_speed: Cell::new(1.),
@@ -1355,9 +1386,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         turned: Cell::default(),
         view: RefCell::new(view::usual()),
         mini: Cell::default(),
-        previews: RefCell::new(Some(Previews::new(library, |key, picture| {
+        previews: RefCell::new(Some(Previews::new(library, |key, picture, length| {
             let _ = slint::invoke_from_event_loop(move || {
-                with_player(|player| player.preview_ready(key, picture));
+                with_player(|player| player.preview_ready(key, picture, length));
             });
         }))),
         kept_previews: RefCell::default(),
@@ -1367,6 +1398,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     install(&ui, &player);
     panel::install(&ui, &player);
+    playlist::install(&ui, &player);
     ui.set_opening(opening);
     player.show_settings(&ui);
     if !opening {

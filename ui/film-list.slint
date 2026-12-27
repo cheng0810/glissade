@@ -1,0 +1,189 @@
+import { DarkGlass, Look } from "components.slint";
+import { Tip, Reach } from "look.slint";
+
+// The name is cut between its start and its end when it is too long.
+export struct FilmRow { name: string, start: string, end: string, length: string, picture: image, part: float, seen: bool }
+
+// Lines with a triangle. The font has nothing that differs enough from the chapters.
+export component ListIcon inherits Rectangle {
+    width: 18px; height: 16px;
+    Path {
+        width: 18px; height: 16px; viewbox-width: 18; viewbox-height: 16;
+        commands: "M1 2.5 H16 M1 7.5 H8 M1 12.5 H8"; stroke: Look.text; stroke-width: 1.4px; fill: transparent;
+    }
+    Path {
+        width: 18px; height: 16px; viewbox-width: 18; viewbox-height: 16;
+        commands: "M11.5 7 L16.5 10 L11.5 13 Z"; stroke: Look.text; stroke-width: 1.4px; stroke-line-join: round; fill: Look.text;
+    }
+}
+
+component Film inherits Rectangle {
+    in property <FilmRow> film;
+    in property <bool> current;
+    in property <bool> over;
+    in property <bool> down;
+    in property <bool> lifted;
+    // The button that removes it takes the place of the length.
+    in property <bool> removable;
+    in property <float> part;
+    out property <bool> cut: head.preferred-width + tail.preferred-width > root.room;
+    property <length> room: time.x - 102px - 10px;
+    height: 59px;
+    border-radius: 12px;
+    background: root.lifted ? #3a4258f2 : Look.back(root.current, root.over, root.down);
+    animate background { duration: 120ms; }
+    drop-shadow-blur: root.lifted ? 14px : 0px; drop-shadow-offset-y: root.lifted ? 4px : 0px; drop-shadow-color: root.lifted ? #00000080 : transparent;
+    Rectangle {
+        opacity: root.film.seen && !root.current && !root.over ? 0.55 : 1;
+        Rectangle {
+            x: 6px; width: 84px; height: 47px; border-radius: 8px; background: #00000059; clip: true;
+            Image { width: 100%; height: 100%; source: root.film.picture; image-fit: cover; }
+            Rectangle {
+                x: 0; y: parent.height - 3px; height: 3px; width: parent.width * clamp(root.part, 0, 1);
+                background: @linear-gradient(90deg, #ff8a70 0%, #ffe59a 100%);
+            }
+            if root.current: Rectangle { border-radius: 8px; border-width: 2px; border-color: Look.value; }
+        }
+        head := Text {
+            x: 102px; width: root.cut ? max(0px, root.room - tail.width) : self.preferred-width;
+            text: root.film.start; color: root.current ? white : Look.text; font-size: 13px; vertical-alignment: center; overflow: elide;
+        }
+        tail := Text { x: head.x + head.width; text: root.film.end; color: head.color; font-size: 13px; vertical-alignment: center; }
+        time := Text {
+            x: parent.width - max(self.preferred-width, 32px) - 12px; width: max(self.preferred-width, 32px);
+            text: root.removable ? "" : root.film.length; color: root.current ? white : Look.faint; font-size: 13px;
+            horizontal-alignment: right; vertical-alignment: center;
+        }
+    }
+}
+
+component WordButton inherits Rectangle {
+    in property <string> text;
+    in property <color> ink;
+    callback clicked;
+    width: words.preferred-width + 24px; height: 34px; border-radius: 12px;
+    background: Look.back(false, touch.has-hover, touch.pressed);
+    animate background { duration: 120ms; }
+    accessible-role: button; accessible-label: root.text; accessible-action-default => { root.clicked(); }
+    words := Text { x: 12px; text: root.text; font-size: 13px; color: root.ink; vertical-alignment: center; }
+    Reach { round: 12px; pressed => { root.clicked(); } }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// What plays one after another. A press plays, and dragging changes the order.
+export component FilmList inherits DarkGlass {
+    in property <[FilmRow]> films;
+    in property <int> now;
+    // How much of the current film was seen.
+    in property <float> part;
+    in property <string> text;
+    // Arranged by the user, not the folder as it is.
+    in property <bool> own;
+    in-out property <int> top;
+    callback chosen(int);
+    callback moved(int, int);
+    callback removed(int);
+    callback add;
+    callback use-folder;
+    callback close;
+    public function take-focus() { shut-reach.focus(); }
+    property <int> held: -1;
+    property <length> offset;
+    property <length> held-y: clamp(root.held * 63px + root.offset, 0px, max(0px, (root.films.length - 1) * 63px));
+    property <int> target: round(root.held-y / 63px);
+    border-radius: 24px;
+    TouchArea { }
+
+    title := Text { x: 22px; y: 12px; height: 32px; text: @tr("播放清單"); font-size: 16px; font-weight: 600; color: Look.text; vertical-alignment: center; }
+    Text { x: title.x + title.width + 10px; y: 13px; height: 32px; text: root.text; font-size: 12px; color: Look.faint; vertical-alignment: center; }
+    Rectangle {
+        x: parent.width - 46px; y: 12px; width: 32px; height: 32px; border-radius: 16px;
+        background: Look.back(false, shut.has-hover, shut.pressed);
+        animate background { duration: 120ms; }
+        accessible-role: button; accessible-label: @tr("關閉播放清單"); accessible-action-default => { root.close(); }
+        Text { text: "\u{e8bb}"; font-family: "Segoe MDL2 Assets"; font-size: 12px; color: Look.text; horizontal-alignment: center; vertical-alignment: center; }
+        shut-reach := Reach { pressed => { root.close(); } }
+        shut := TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+    }
+
+    list := Flickable {
+        x: 12px; y: 54px; width: parent.width - 24px; height: parent.height - 54px - 58px;
+        content-height: max(self.height, root.films.length * 63px - 4px);
+        // The wheel scrolls. Dragging moves a film.
+        interactive: false;
+        init => { self.content-y = -clamp((root.now - 2) * 63px, 0px, max(0px, self.content-height - self.height)); root.top = floor(-self.content-y / 63px); }
+        changed content-y => { root.top = floor(-self.content-y / 63px); }
+        for film[index] in root.films: Film {
+            film: film; current: index == root.now;
+            part: self.current ? root.part : film.seen && film.part == 0 ? 1 : film.part;
+            opacity: index == root.held ? 0 : 1;
+            over: areas-over == index && root.held < 0; down: false;
+            removable: self.over && !self.current;
+            y: index * 63px + (root.held < 0 ? 0px : index > root.held && index <= root.target ? -63px : index < root.held && index >= root.target ? 63px : 0px);
+            animate y { duration: root.held < 0 ? 0ms : 120ms; easing: ease-out; }
+        }
+        // They keep their places while the films above move.
+        property <int> areas-over: -1;
+        for film[index] in root.films: area := TouchArea {
+            y: index * 63px; height: 59px;
+            property <bool> dragged;
+            mouse-cursor: root.held >= 0 ? grabbing : pointer;
+            accessible-role: button; accessible-label: film.name + " " + film.length; accessible-checkable: true; accessible-checked: index == root.now;
+            accessible-action-default => { root.chosen(index); }
+            changed has-hover => {
+                if (self.has-hover) { areas-over = index; if (measure.cut) { Tip.show(film.name, "", self.absolute-position, self.width, self.height); } } else { Tip.hide(film.name); if (areas-over == index) { areas-over = -1; } }
+            }
+            // Tells whether the name is cut.
+            measure := Film { film: film; visible: false; }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) { self.dragged = false; }
+                if (event.kind == PointerEventKind.cancel) { root.held = -1; }
+                if (event.kind == PointerEventKind.up && root.held == index) {
+                    root.release(index);
+                }
+            }
+            moved => {
+                if (self.pressed && !self.dragged && abs((self.mouse-y - self.pressed-y) / 1px) > 5) { self.dragged = true; root.held = index; Tip.hide(film.name); }
+                if (root.held == index) { root.offset = self.mouse-y - self.pressed-y; }
+            }
+            clicked => { if (!self.dragged) { root.chosen(index); } }
+            Reach { round: 12px; first: index == max(0, root.now); pressed => { root.chosen(index); } }
+            if index != root.now: Rectangle {
+                x: parent.width - 42px; width: 32px; height: 32px; border-radius: 16px;
+                visible: root.held < 0 && (area.has-hover || cross-reach.has-focus);
+                background: Look.back(false, cross.has-hover, cross.pressed);
+                accessible-role: button; accessible-label: @tr("從清單移除") + " " + film.name; accessible-action-default => { root.removed(index); }
+                Text { text: "\u{e8bb}"; font-family: "Segoe MDL2 Assets"; font-size: 11px; color: Look.text; horizontal-alignment: center; vertical-alignment: center; }
+                cross-reach := Reach { pressed => { root.removed(index); } }
+                cross := TouchArea { mouse-cursor: pointer; clicked => { Tip.hide(film.name); root.removed(index); } }
+            }
+        }
+        if root.held >= 0: Film {
+            y: root.held-y; film: root.films[root.held]; current: root.held == root.now; lifted: true;
+            part: self.current ? root.part : root.films[root.held].part;
+        }
+    }
+    function release(from: int) {
+        // First at rest, so that nothing slides back.
+        root.landing = root.target;
+        root.held = -1;
+        if (root.landing != from) { root.moved(from, root.landing); }
+    }
+    property <int> landing;
+    // A long list goes on while a film is held at its edge.
+    Timer {
+        interval: 16ms; running: root.held >= 0;
+        triggered => {
+            if (root.held-y + list.content-y < 0px && list.content-y < 0px) {
+                root.offset -= min(7px, -list.content-y); list.content-y += min(7px, -list.content-y);
+            }
+            if (root.held-y + list.content-y + 59px > list.height && list.content-y > list.height - list.content-height) {
+                root.offset += min(7px, list.content-height - list.height + list.content-y); list.content-y -= min(7px, list.content-height - list.height + list.content-y);
+            }
+        }
+    }
+
+    Rectangle { x: 22px; y: parent.height - 52px; width: parent.width - 44px; height: 1px; background: #ffffff1f; }
+    WordButton { x: 12px; y: parent.height - 43px; text: @tr("加入影片…"); ink: Look.action; clicked => { root.add(); } }
+    if root.own: WordButton { x: parent.width - self.width - 12px; y: parent.height - 43px; text: @tr("改回資料夾"); ink: Look.faint; clicked => { root.use-folder(); } }
+}
