@@ -17,4 +17,13 @@ fn main() {
         println!("cargo:warning=libmpv is missing. Run fetch-mpv.ps1, then build again.");
     }
     slint_build::compile("ui/main.slint").expect("Unable to compile the Glide UI");
+    println!("cargo:rerun-if-changed=assets/icons/app.ico");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        winresource::WindowsResource::new()
+            .set_icon("assets/icons/app.ico")
+            .set("ProductName", "Glide")
+            .set("FileDescription", "Glide")
+            .compile()
+            .expect("Unable to embed the icon. Install the MinGW-w64 resource tools.");
+    }
 }

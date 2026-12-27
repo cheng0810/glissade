@@ -4,6 +4,7 @@ import { TitleBar, ResizeEdges } from "title-bar.slint";
 export struct Track { id: int, label: string, selected: bool }
 
 export component AppWindow inherits Window {
+    icon: @image-url("../assets/icons/app-64.png");
     title: root.name == "" ? "Glide" : root.name + " — Glide";
     preferred-width: 1280px;
     preferred-height: 720px;

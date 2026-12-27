@@ -15,7 +15,7 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 
 ## Not there yet
 
-A playlist, the previous and next file, remembered positions and settings, an icon, and packages.
+A playlist, the previous and next file, remembered positions and settings, and packages.
 
 ## Building
 
