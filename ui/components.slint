@@ -11,10 +11,10 @@ export global Look {
 // The dark counterpart of Glint's glass. `src/glass.rs` draws the blurred video below it, for
 // the panes that the window lists.
 export component DarkGlass inherits Rectangle {
-    // Where it covers something else than the video, which would show through.
+    // Where it covers something else than the video. Even a trace of bright words would show.
     in property <bool> solid: !Look.glass;
     border-radius: 26px;
-    background: root.solid ? @linear-gradient(155deg, #1c2638f5 0%, #141c2bf0 100%) : @linear-gradient(155deg, #ffffff1a 0%, #ffffff08 100%);
+    background: root.solid ? @linear-gradient(155deg, #1c2638 0%, #141c2b 100%) : @linear-gradient(155deg, #ffffff1a 0%, #ffffff08 100%);
     border-width: 1px;
     border-color: @linear-gradient(180deg, #ffffff70 0%, #ffffff26 40%, #ffffff26 100%);
     drop-shadow-blur: 26px;

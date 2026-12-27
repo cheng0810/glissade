@@ -124,6 +124,27 @@ impl Test {
             self.ui.window().dispatch_event(event);
         }
     }
+    fn hover(&self, x: f32, y: f32) {
+        let position = LogicalPosition::new(x, y);
+        let event = WindowEvent::PointerMoved { position };
+        self.ui.window().dispatch_event(event);
+    }
+    /// Points at a row of the right-click menu that leads on, counted from the chapters.
+    fn hover_row(&self, row: u8) {
+        let y = self.ui.get_context_y() + 99. + 38. * f32::from(row) + 19.;
+        self.hover(self.ui.get_context_x() + 100., y);
+    }
+    /// Which list is open, whether the right-click menu is, and how far the list is from it.
+    fn beside(&self, name: &str) {
+        let ui = &self.ui;
+        let right = ui.get_menu_x() - ui.get_context_x() - ui.get_context_width();
+        let left = ui.get_context_x() - ui.get_menu_right();
+        let state = (ui.get_menu(), ui.get_context_open());
+        self.note(
+            &format!("beside.{name}"),
+            format!("{} {} {}", state.0, state.1, right.max(left)),
+        );
+    }
     fn context(&self, name: &str) {
         let ui = &self.ui;
         self.note(&format!("{name}.open"), ui.get_context_open());
@@ -676,8 +697,34 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             };
             // The right-click menu opens at the pointer, or to its other side at an edge.
             0 => |t| t.right_click(400., 150.);
-            300 => |t| { t.context("context"); t.picture("context"); };
-            0 => |t| t.key("\u{1b}");
+            300 => |t| {
+                t.context("context");
+                t.picture("context");
+                // Resting on a row opens its list beside the menu.
+                t.hover_row(2);
+            };
+            400 => |t| {
+                t.beside("subtitles");
+                t.picture("beside");
+                // On the way to the list the pointer may cross another row.
+                t.hover_row(3);
+                t.hover(t.ui.get_menu_x() + 100., t.ui.get_menu_y() + 100.);
+            };
+            400 => |t| { t.beside("crossed"); t.hover_row(1); };
+            400 => |t| {
+                t.beside("speed");
+                // The fifth is 1.5×.
+                t.click(t.ui.get_menu_x() + 100., t.ui.get_menu_y() + 12. + 4. * 44. + 20.);
+            };
+            200 => |t| {
+                t.beside("chosen");
+                t.note("chosen.speed", t.player.mpv.read("speed"));
+                t.ui.invoke_choose_speed(1.);
+                t.right_click(400., 150.);
+                t.hover_row(0);
+            };
+            500 => |t| { t.beside("chapters"); t.picture("beside-chapters"); t.key("\u{1b}"); };
+            0 => |t| { t.beside("escaped"); t.key("\u{1b}"); };
             100 => |t| {
                 t.note("context.closed", !t.ui.get_context_open());
                 let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
@@ -685,15 +732,24 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             };
             300 => |t| {
                 t.context("corner");
+                t.hover_row(2);
+            };
+            400 => |t| {
+                t.beside("left");
+                t.picture("beside-left");
                 // The third row from the bottom keeps the window on top.
                 let ui = &t.ui;
                 t.click(ui.get_context_x() + 100., ui.get_context_y() + ui.get_context_height() - 10. - 108.);
             };
             200 => |t| {
+                let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
                 t.note("pinned", t.ui.get_pinned() && !t.ui.get_context_open());
                 t.key("T");
                 t.key("s");
+                // Down to the controls, across the subtitles.
+                t.right_click(340., size.height - 455.);
             };
+            200 => |t| { t.picture("solid"); t.key("\u{1b}"); };
             800 => |t| { t.note("unpinned", !t.ui.get_pinned()); t.picture("toast"); };
             0 => |t| { t.ui.invoke_choose_subtitle(0); t.ui.invoke_set_level(60.); };
             300 => |t| t.note("subtitles-off", !t.ui.get_subtitled());

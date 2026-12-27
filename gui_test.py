@@ -225,6 +225,10 @@ def main():
                f"a press on a chapter plays from its beginning {report['chapter.position']}")
         expect(report['context.open'] == 'true' and (number('context.x'), number('context.y')) == (400, 150), 'the right-click menu opens at the pointer')
         expect(report['context.closed'] == 'true', 'Escape closes it')
+        lists = {key: report[f'beside.{key}'] for key in ('subtitles', 'crossed', 'speed', 'chapters', 'left')}
+        expect(lists == {'subtitles': '1 true 4', 'crossed': '1 true 4', 'speed': '3 true 4', 'chapters': '4 true 4', 'left': '1 true 4'}, f'its lists open beside it, on the side with room {lists}')
+        expect(report['beside.chosen'].startswith('0 false') and float(report['chosen.speed']) == 1.5, 'a choice there counts and closes both')
+        expect(report['beside.escaped'].startswith('0 true'), 'Escape closes the list first')
         expect(report['corner.open'] == 'true' and number('corner.right') >= 8 and number('corner.below') >= 8, 'it stays inside the window')
         expect(report['pinned'] == 'true' and report['unpinned'] == 'true', 'the window is kept on top and released')
         shots = list((folder / 'data/pictures').glob('film *.png'))
