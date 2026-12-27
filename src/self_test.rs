@@ -189,6 +189,35 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         wait_until_loaded(test, steps);
         return;
     }
+    if std::env::var_os("GLIDE_TEST_SERIES").is_some() {
+        let around = |t: &Test, name: &str| {
+            let ui = &t.ui;
+            let found = (ui.get_name(), ui.get_has_previous(), ui.get_has_next());
+            t.note(name, format!("{} {} {}", found.0, found.1, found.2));
+        };
+        let steps = steps! {
+            300 => move |t| {
+                around(t, "first");
+                t.click(128., t.ui.get_panel_y() + 50.);
+            };
+            700 => move |t| {
+                around(t, "second");
+                t.ui.invoke_seek_to(0.97, true);
+            };
+            1500 => move |t| {
+                around(t, "third");
+                t.ui.invoke_seek_to(0.97, true);
+            };
+            1200 => move |t| {
+                around(t, "last");
+                t.note("ended", t.ui.get_ended());
+                t.key("\u{f72c}");
+            };
+            700 => move |t| around(t, "back");
+        };
+        wait_until_loaded(test, steps);
+        return;
+    }
     let speed_only = std::env::var_os("GLIDE_TEST_SPEED").is_some();
     let mut steps = VecDeque::new();
     if !speed_only {

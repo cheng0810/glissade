@@ -10,7 +10,7 @@ export component AppWindow inherits Window {
     // Leaves 16:9 for the video between the title bar and the docked controls.
     preferred-width: 1152px;
     preferred-height: 756px;
-    min-width: 760px;
+    min-width: 840px;
     min-height: 430px;
     no-frame: true;
     background: black;
@@ -43,6 +43,8 @@ export component AppWindow inherits Window {
     in property <float> subtitle-delay;
     in property <string> subtitle-delay-text: "0.0s";
     in property <bool> pinned;
+    in property <bool> has-previous;
+    in property <bool> has-next;
     // The right-click menu, at the pointer.
     in-out property <bool> context-open;
     property <length> context-at-x;
@@ -65,6 +67,7 @@ export component AppWindow inherits Window {
     callback take-picture;
     callback toggle-pinned;
     callback restart;
+    callback step-file(int);
     pure callback label-at(float) -> string;
     callback preview-at(float);
     callback open-video;
@@ -130,6 +133,8 @@ export component AppWindow inherits Window {
             if (event.text == Key.RightArrow) { root.seek-by(10); return accept; }
             if (event.text == Key.UpArrow) { root.set-level(root.volume + 5); return accept; }
             if (event.text == Key.DownArrow) { root.set-level(root.volume - 5); return accept; }
+            if (event.text == Key.PageUp) { root.step-file(-1); return accept; }
+            if (event.text == Key.PageDown) { root.step-file(1); return accept; }
             if (event.text == ",") { root.step-frame(false); return accept; }
             if (event.text == ".") { root.step-frame(true); return accept; }
             if (self.key == "m") { root.toggle-mute(); return accept; }
@@ -266,17 +271,21 @@ export component AppWindow inherits Window {
                 x: root.docked ? transport.x + transport.width + 8px : 10px; width: self.preferred-width; spacing: 4px;
                 VerticalLayout { alignment: center; GlassButton { label: "靜音"; glyph: root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}"; clicked => { root.toggle-mute(); } } }
                 Bar { width: 88px; label: "音量"; fill: #eef3fb; value: root.muted ? 0 : root.volume / 100; moved(part) => { root.set-level(part * 100); } }
+                // Wide enough for every value, so that the time beside it stays in place.
+                Text { width: 50px; text: root.muted ? "靜音" : round(root.volume) + "%"; color: root.muted ? #aeb9cc : #eef3fb; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
                 Text { text: "    " + root.position-text + " / " + root.duration-text; color: #eef3fb; font-size: 13px; vertical-alignment: center; }
             }
             transport := Rectangle {
-                x: root.docked ? 10px : (parent.width - self.width) / 2; width: root.docked ? 140px : 152px;
-                GlassButton { x: root.docked ? 48px : 0; label: "倒退 10 秒"; skip: -10; clicked => { root.seek-by(-10); } }
+                x: root.docked ? 10px : (parent.width - self.width) / 2; width: root.docked ? 236px : 252px;
+                GlassButton { x: root.docked ? 144px : 0; label: "倒退 10 秒"; skip: -10; clicked => { root.seek-by(-10); } }
+                GlassButton { x: root.docked ? 48px : 50px; label: "上一部"; glyph: "\u{e892}"; enabled: root.has-previous; clicked => { root.step-file(-1); } }
                 GlassButton {
-                    x: root.docked ? 0 : 50px; primary: !root.docked;
+                    x: root.docked ? 0 : 100px; primary: !root.docked;
                     label: root.playing && !root.ended ? "暫停" : "播放"; symbol: root.playing && !root.ended ? 2 : 1;
                     clicked => { root.toggle-play(); }
                 }
-                GlassButton { x: root.docked ? 96px : 108px; label: "快轉 10 秒"; skip: 10; clicked => { root.seek-by(10); } }
+                GlassButton { x: root.docked ? 96px : 158px; label: "下一部"; glyph: "\u{e893}"; enabled: root.has-next; clicked => { root.step-file(1); } }
+                GlassButton { x: root.docked ? 192px : 208px; label: "快轉 10 秒"; skip: 10; clicked => { root.seek-by(10); } }
             }
             HorizontalLayout {
                 x: parent.width - self.width - 10px; width: self.preferred-width; spacing: 2px;

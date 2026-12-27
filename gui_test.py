@@ -58,6 +58,12 @@ def make_media():
                      '-filter_complex', 'concat=n=2', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', 48, '-pix_fmt', 'yuv420p', halves])
     for job in jobs:
         ffmpeg(*job)
+    series = MEDIA / 'series'
+    series.mkdir(exist_ok=True)
+    for number in (1, 2, 10):
+        episode = series / f'ep {number}.mkv'
+        if not episode.exists():
+            ffmpeg('-f', 'lavfi', '-i', 'color=0x24405c:s=640x360:r=24:d=8', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', episode)
     srt = '1\n00:00:00,000 --> 00:01:00,000\n湖面起霧了，我們再等一下。\n'
     for name, extension, text in (('srt', 'srt', srt), ('ass', 'ass', ASS)):
         folder = MEDIA / name
@@ -67,7 +73,7 @@ def make_media():
         (folder / f'film.zh-TW.{extension}').write_text(text, encoding='utf-8')
 
 
-def play(name, video, speed_only=False, resume=None):
+def play(name, video, speed_only=False, resume=None, series=False):
     folder = OUTPUT / name
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -75,6 +81,8 @@ def play(name, video, speed_only=False, resume=None):
     env = dict(os.environ, GLIDE_TEST_OUTPUT=str(folder), GLIDE_DATA=str(OUTPUT / (resume or name) / 'data'))
     if resume:
         env['GLIDE_TEST_RESUME'] = '1'
+    if series:
+        env['GLIDE_TEST_SERIES'] = '1'
     if speed_only:
         env['GLIDE_TEST_SPEED'] = '1'
     executable = ROOT / 'target/self-test/release/glide.exe'
@@ -169,7 +177,14 @@ def main():
         shots = list((folder / 'data/pictures').glob('film *.png'))
         size = len(shots) == 1 and shots[0].read_bytes()[16:24]
         expect(size == (1280).to_bytes(4, 'big') + (720).to_bytes(4, 'big'), f'a screenshot has the size of the video {[s.name for s in shots]}')
-    again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
+    with ThreadPoolExecutor(2) as pool:
+        series = pool.submit(play, 'series', MEDIA / 'series/ep 1.mkv', series=True)
+        again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
+    series = series.result()
+    order = [series[key] for key in ('first', 'second', 'third', 'last', 'back')]
+    check(order == ['ep 1.mkv false true', 'ep 2.mkv true true', 'ep 10.mkv true false', 'ep 10.mkv true false', 'ep 2.mkv true true'],
+          f'the next episode is one press away, and follows by itself {order}', failures)
+    check(series['ended'] == 'true', 'the last one stays at its end', failures)
     number = lambda key: float(again[key])
     check(33 < number('resumed.position') < 50, f"a film continues where it stopped {again['resumed.position']}", failures)
     check((number('sub-delay'), number('volume')) == (.2, 60) and abs(number('sub-scale') - 1.1) < .001, 'subtitles and volume are remembered', failures)

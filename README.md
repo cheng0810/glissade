@@ -12,13 +12,14 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - A timeline with chapter marks, and a picture, the time and the chapter under the pointer
 - Subtitles in a file beside the video, dropped on the window, or chosen in the menu, with their size and delay
 - Continuing where a film stopped, and remembering the volume and the size of subtitles
+- The previous and next video of the folder, which follows by itself at the end
 - A right-click menu, screenshots, and keeping the window on top
 - Controls in a bar below the video in a window, which never covers it
 - In full screen, floating controls that leave after 1.2 idle seconds, and **subtitles that move up** while they are shown
 
 ## Not there yet
 
-A playlist, the previous and next file, a settings panel, and packages.
+A playlist, a settings panel, and packages.
 
 ## Building
 
@@ -45,6 +46,7 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | `src/video.rs` | mpv's render API, drawing into Slint's OpenGL framebuffer, between the bars in a window |
 | `src/preview.rs` | Timeline pictures, from a second mpv on its own thread |
 | `src/main.rs` | Player state, commands and window events |
+| `src/folder.rs` | The videos beside the one that plays |
 | `src/memory.rs` | What is kept between launches |
 | `src/pictures.rs` | The folder for screenshots, `Glide` among the user's pictures |
 | `src/title_bar.rs`, `vendor/` | From Glint |
@@ -70,6 +72,7 @@ HDR video is shown in SDR, because the window has an ordinary OpenGL surface.
 | `←` `→` | 10 seconds back or forward |
 | `↑` `↓` | Volume |
 | `,` `.` | One frame back or forward |
+| `Page Up` `Page Down` | Previous or next video of the folder |
 | `M` | Mute |
 | `S` | Screenshot |
 | `T` | Keep the window on top |

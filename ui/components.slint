@@ -20,7 +20,10 @@ export component GlassButton inherits Rectangle {
     in property <int> skip;
     in property <bool> primary;
     in property <bool> selected;
+    in property <bool> enabled: true;
     callback clicked;
+    opacity: root.enabled ? 1 : 0.35;
+    accessible-enabled: root.enabled;
     width: root.primary ? 52px : root.text != "" ? 58px : 44px;
     height: root.primary ? 52px : 44px;
     border-radius: self.height / 2;
@@ -58,7 +61,7 @@ export component GlassButton inherits Rectangle {
         }
         Text { x: 0; y: 0.5px; width: 24px; height: 24px; text: "10"; font-size: 8px; font-weight: 700; color: #eef3fb; horizontal-alignment: center; vertical-alignment: center; }
     }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 // A thin track with a round handle.

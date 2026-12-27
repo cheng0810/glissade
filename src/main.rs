@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 //! Glide, a video player. mpv plays, Slint draws the controls over its picture.
+mod folder;
 mod memory;
 mod mpv;
 mod pictures;
@@ -23,7 +24,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     ffi::c_void,
-    path::Path,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
@@ -124,6 +125,8 @@ pub struct Player {
     delay: Cell<f64>,
     saver: Timer,
     screenshot: RefCell<String>,
+    /// The videos of the folder that is played.
+    files: RefCell<Vec<PathBuf>>,
     chapters: RefCell<Vec<Chapter>>,
     idle: Timer,
     pointer: Cell<Option<(f64, f64)>>,
@@ -204,6 +207,42 @@ impl Player {
         memory.save();
     }
 
+    /// Looks for the videos beside this one on a thread, because a drive may be slow.
+    fn look_around(&self) {
+        let (path, number) = (PathBuf::from(&*self.path.borrow()), self.file.get());
+        std::thread::spawn(move || {
+            let files = folder::videos_beside(&path);
+            let _ = slint::invoke_from_event_loop(move || {
+                with_player(|player| {
+                    if player.file.get() == number {
+                        player.files.replace(files);
+                        player.show_neighbors();
+                    }
+                });
+            });
+        });
+    }
+
+    /// The file some places further in the folder.
+    fn neighbor(&self, by: i32) -> Option<PathBuf> {
+        let files = self.files.borrow();
+        let place = folder::place(&files, &self.path.borrow())?;
+        files.get(place.checked_add_signed(by as isize)?).cloned()
+    }
+
+    fn show_neighbors(&self) {
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_has_previous(self.neighbor(-1).is_some());
+            ui.set_has_next(self.neighbor(1).is_some());
+        }
+    }
+
+    fn step_file(&self, by: i32) {
+        if let Some(path) = self.neighbor(by) {
+            self.open(&path);
+        }
+    }
+
     fn show_delay(&self, delay: f64) {
         self.delay.set(delay);
         if let Some(ui) = self.ui.upgrade() {
@@ -235,6 +274,8 @@ impl Player {
                     self.ready.set(true);
                     ui.set_loaded(true);
                     ui.set_notice(SharedString::new());
+                    self.show_neighbors();
+                    self.look_around();
                     self.wake();
                 }
                 Event::Failed(reason) => {
@@ -280,6 +321,9 @@ impl Player {
             "eof-reached" => {
                 ui.set_ended(value.flag());
                 self.wake();
+                if value.flag() && self.ready.get() && !ui.get_seeking() {
+                    self.step_file(1);
+                }
             }
             "dwidth" => self
                 .size
@@ -529,6 +573,7 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
     on!(on_choose_speed, |player, ui, speed| player
         .mpv
         .set("speed", &speed.to_string()));
+    on!(on_step_file, |player, ui, by| player.step_file(by));
     on!(on_restart, |player, ui| player
         .mpv
         .command(&["seek", "0", "absolute"]));
@@ -680,6 +725,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         delay: Cell::default(),
         saver: Timer::default(),
         screenshot: RefCell::default(),
+        files: RefCell::default(),
         chapters: RefCell::default(),
         idle: Timer::default(),
         pointer: Cell::new(None),
