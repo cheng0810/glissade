@@ -60,6 +60,8 @@ pub struct Request {
     pub time: f64,
     pub width: u32,
     pub height: u32,
+    /// Quarters to the right that the picture is turned afterwards. The size is the one after that.
+    pub turn: i32,
     /// Not only the nearest frame that can be shown at once.
     pub exact: bool,
     /// Comes back with the picture.
@@ -203,7 +205,7 @@ fn work(shared: &Arc<Shared>, library: &std::path::Path, deliver: fn((u32, i32),
                 .ok();
         }
         if let Some(picture) = engine.as_mut().and_then(|engine| engine.picture(&request)) {
-            deliver(request.key, picture);
+            deliver(request.key, turned(picture, request.turn));
         }
     }
 }
@@ -278,7 +280,12 @@ impl Engine {
                 }
             }
             if self.update() & UPDATE_FRAME != 0 {
-                picture = self.draw(request.width, request.height);
+                let (width, height) = (request.width, request.height);
+                picture = if request.turn % 2 == 0 {
+                    self.draw(width, height)
+                } else {
+                    self.draw(height, width)
+                };
             }
             if settled && picture.is_some() {
                 return picture;
@@ -335,6 +342,28 @@ impl Drop for Engine {
     }
 }
 
+/// Turns a picture to the right by quarters.
+fn turned(picture: Picture, quarters: i32) -> Picture {
+    let (width, height) = (picture.width() as usize, picture.height() as usize);
+    let from = picture.as_slice();
+    let mut result = match quarters {
+        0 => return picture,
+        2 => Picture::new(width as u32, height as u32),
+        _ => Picture::new(height as u32, width as u32),
+    };
+    let across = result.width() as usize;
+    for (index, pixel) in result.make_mut_slice().iter_mut().enumerate() {
+        let (x, y) = (index % across, index / across);
+        let (x, y) = match quarters {
+            1 => (y, height - 1 - x),
+            2 => (width - 1 - x, height - 1 - y),
+            _ => (width - 1 - y, x),
+        };
+        *pixel = from[y * width + x];
+    }
+    result
+}
+
 /// The largest size with the video's proportions inside `room`.
 pub fn fit(video: (f64, f64), room: (f64, f64)) -> Option<(u32, u32)> {
     if video.0 < 1. || video.1 < 1. {
@@ -348,6 +377,22 @@ pub fn fit(video: (f64, f64), room: (f64, f64)) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pictures_are_turned_to_the_right() {
+        let mut picture = Picture::new(3, 2);
+        for (index, pixel) in picture.make_mut_slice().iter_mut().enumerate() {
+            pixel.r = index as u8;
+        }
+        let reds = |quarters| {
+            let picture = turned(picture.clone(), quarters);
+            let reds: Vec<_> = picture.as_slice().iter().map(|pixel| pixel.r).collect();
+            (picture.width(), reds)
+        };
+        assert_eq!(reds(1), (2, vec![3, 0, 4, 1, 5, 2]));
+        assert_eq!(reds(2), (3, vec![5, 4, 3, 2, 1, 0]));
+        assert_eq!(reds(3), (2, vec![2, 5, 1, 4, 0, 3]));
+    }
 
     #[test]
     fn pictures_keep_the_proportions_of_the_video() {

@@ -8,6 +8,7 @@ mod keys;
 mod lang;
 mod media_keys;
 mod memory;
+mod mini;
 mod mpv;
 mod panel;
 mod pictures;
@@ -20,6 +21,7 @@ mod still;
 mod title_bar;
 mod update;
 mod video;
+mod view;
 mod web;
 mod window_state;
 
@@ -94,6 +96,7 @@ const OBSERVED: &[&str] = &[
     "track-list",
     "dwidth",
     "dheight",
+    "video-params/rotate",
 ];
 
 thread_local! {
@@ -175,7 +178,15 @@ pub struct Player {
     idle: Timer,
     pointer: Cell<Option<(f64, f64)>>,
     path: RefCell<String>,
+    /// As it is shown, so after turning.
     size: Cell<(f64, f64)>,
+    /// What mpv says, which is before that.
+    flat: Cell<(f64, f64)>,
+    /// Quarters to the right, of the file and the choice for it together.
+    turned: Cell<i32>,
+    view: RefCell<View>,
+    /// Where the small window is, or was.
+    mini: Cell<Option<window_state::Placement>>,
     previews: RefCell<Option<Previews>>,
     kept_previews: RefCell<HashMap<i32, Image>>,
     chapter_pictures: RefCell<HashMap<usize, Image>>,
@@ -235,12 +246,17 @@ impl Player {
             self.position.set(f64::NAN);
             self.path.replace(text.clone().into_owned());
             self.show_delay(delay);
+            let view = self.memory.borrow().view(&text);
+            self.show_view(&view);
             self.file.set(self.file.get() + 1);
             self.kept_previews.borrow_mut().clear();
             self.chapter_pictures.borrow_mut().clear();
             self.want_chapter_pictures(false);
             // Starting there is faster than going there afterwards.
-            let options = format!("start={position:.1},sub-delay={delay:.1}");
+            let mut options = format!("start={position:.1},sub-delay={delay:.1}");
+            for (name, value) in self.view_options(&view) {
+                options += &format!(",{name}={value}");
+            }
             self.mpv
                 .command(&["loadfile", &text, "replace", "-1", &options]);
             if position > 0.
@@ -309,7 +325,14 @@ impl Player {
         if known && self.forgotten.get() != self.file.get() {
             let position = resume_point(self.position.get(), self.duration.get());
             let duration = self.duration.get();
-            memory.keep_film(&self.path.borrow(), position, self.delay.get(), duration);
+            let view = self.view.borrow().clone();
+            memory.keep_film(
+                &self.path.borrow(),
+                position,
+                self.delay.get(),
+                duration,
+                view,
+            );
         }
         memory.save();
     }
@@ -434,6 +457,55 @@ impl Player {
         }
     }
 
+    fn show_view(&self, view: &View) {
+        self.view.replace(view.clone());
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_view(view.clone());
+        }
+    }
+
+    fn view_options(&self, view: &View) -> [(&'static str, String); 4] {
+        let small = self.ui.upgrade().is_some_and(|ui| ui.get_mini());
+        // The small window has the shape of the film but for rounding, which would leave a dark line.
+        let fill = view.fill || small;
+        view::options(&View {
+            fill,
+            ..view.clone()
+        })
+    }
+
+    /// Shows this film differently, now and the next time.
+    fn adjust_view(&self, view: &View) {
+        let view = view::tidy(view);
+        let before = self.view_options(&self.view.borrow());
+        for (before, (name, value)) in before.iter().zip(self.view_options(&view)) {
+            if before.1 != value {
+                self.mpv.set(name, &value);
+            }
+        }
+        // Those of the timeline are turned too.
+        self.kept_previews.borrow_mut().clear();
+        self.chapter_pictures.borrow_mut().clear();
+        self.show_view(&view);
+    }
+
+    /// The film has another size, or was turned.
+    fn resized(&self) {
+        let (width, height) = self.flat.get();
+        if width > 0. && height > 0. {
+            self.size.set(if self.turned.get() % 2 == 0 {
+                (width, height)
+            } else {
+                (height, width)
+            });
+        }
+        // Previews that were on their way have the old one.
+        self.kept_previews.borrow_mut().clear();
+        Timer::single_shot(Duration::from_millis(50), || {
+            with_player(|player| player.refit_mini());
+        });
+    }
+
     fn take_picture(&self) {
         let Some(folder) = self.pictures_folder() else {
             return;
@@ -464,6 +536,7 @@ impl Player {
                 }
                 Event::Failed(reason) => {
                     self.end_still(&ui);
+                    self.leave_mini(&ui);
                     ui.set_loaded(false);
                     ui.set_notice(
                         say!(
@@ -544,12 +617,22 @@ impl Player {
                     self.step_file(1);
                 }
             }
-            "dwidth" => self
-                .size
-                .set((value.number().unwrap_or(0.), self.size.get().1)),
-            "dheight" => self
-                .size
-                .set((self.size.get().0, value.number().unwrap_or(0.))),
+            "dwidth" => {
+                self.flat
+                    .set((value.number().unwrap_or(0.), self.flat.get().1));
+                self.resized();
+            }
+            "dheight" => {
+                self.flat
+                    .set((self.flat.get().0, value.number().unwrap_or(0.)));
+                self.resized();
+            }
+            "video-params/rotate" => {
+                // Missing for a moment between two films.
+                self.turned
+                    .set((value.number().unwrap_or(0.) / 90.).round() as i32 % 4);
+                self.resized();
+            }
             "volume" => {
                 let volume = value.number().unwrap_or(100.);
                 self.memory.borrow_mut().volume = volume;
@@ -704,6 +787,7 @@ impl Player {
                     time: start + ((end - start) / 10.).clamp(0., 2.),
                     width,
                     height,
+                    turn: self.turned.get(),
                     exact: true,
                     key: (self.file.get(), -(index as i32) - 1),
                 }
@@ -750,6 +834,7 @@ impl Player {
                 time: f64::from(step as f32 / PREVIEW_STEPS) * self.duration.get(),
                 width,
                 height,
+                turn: self.turned.get(),
                 exact: false,
                 key: (self.file.get(), step),
             });
@@ -831,6 +916,7 @@ fn layout(ui: &AppWindow, picture: Option<(f64, f64)>, still: Option<Rc<Still>>)
         bottom: pixels(ui.get_video_bottom()) as u32,
         scale,
         picture,
+        view: ui.get_view(),
         panes: panes.collect(),
         dusk: ui.get_dusk(),
         still,
@@ -1065,7 +1151,15 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
         tr("字幕", "Subtitles"),
         &SUBTITLES
     ));
+    on!(on_adjust_view, |player, ui, view| player.adjust_view(&view));
+    on!(on_toggle_mini, |player, ui| player.toggle_mini());
+    on!(on_move_window, |player, ui| {
+        ui.window().with_winit_window(|window| {
+            let _ = window.drag_window();
+        });
+    });
     on!(on_toggle_fullscreen, |player, ui| {
+        player.leave_mini(&ui);
         let full = !ui.window().is_fullscreen();
         ui.window().set_fullscreen(full);
         ui.set_fullscreen(full);
@@ -1120,12 +1214,12 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
             }
             WindowEvent::Moved(_) => {
                 if let Some(ui) = handler.ui.upgrade() {
-                    handler.window.update(&ui);
+                    handler.note_place(&ui);
                 }
             }
             WindowEvent::Resized(_) => {
                 if let Some(ui) = handler.ui.upgrade() {
-                    handler.window.update(&ui);
+                    handler.note_place(&ui);
                     let maximized = window.with_winit_window(|window| window.is_maximized());
                     ui.set_window_maximized(maximized.unwrap_or(false));
                 }
@@ -1257,6 +1351,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         pointer: Cell::new(None),
         path: RefCell::default(),
         size: Cell::default(),
+        flat: Cell::default(),
+        turned: Cell::default(),
+        view: RefCell::new(view::usual()),
+        mini: Cell::default(),
         previews: RefCell::new(Some(Previews::new(library, |key, picture| {
             let _ = slint::invoke_from_event_loop(move || {
                 with_player(|player| player.preview_ready(key, picture));
@@ -1373,6 +1471,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     player.remember();
     if player.memory.borrow().settings.remember_window {
         player.window.save();
+        player.save_mini();
     }
     player.previews.take();
     drop(video);

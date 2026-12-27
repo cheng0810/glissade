@@ -1,5 +1,5 @@
 //! What Glide keeps between launches: `settings.txt`, and where each film stopped in `films.txt`.
-use crate::{Settings, keys::Keys, settings};
+use crate::{Settings, View, keys::Keys, settings, view};
 use std::{fmt::Write, path::PathBuf};
 
 const KEPT_FILMS: usize = 300;
@@ -11,6 +11,7 @@ struct Film {
     path: String,
     /// 0 when a version before this was kept wrote it.
     duration: f64,
+    view: View,
 }
 
 /// A film to go on with: where it is, where it stopped, and how long it is.
@@ -93,11 +94,13 @@ impl Memory {
                 let (position, delay) = (number()?, number()?);
                 let path = parts.next()?.to_owned();
                 let duration = parts.next().and_then(|n| n.parse().ok());
+                let view = parts.next().and_then(view::read);
                 Some(Film {
                     position,
                     delay,
                     path,
                     duration: duration.unwrap_or(0.),
+                    view: view.unwrap_or_else(view::usual),
                 })
             })
             .take(KEPT_FILMS)
@@ -118,8 +121,12 @@ impl Memory {
         for film in &self.films {
             let _ = writeln!(
                 films,
-                "{:.1}\t{:.1}\t{}\t{:.1}",
-                film.position, film.delay, film.path, film.duration
+                "{:.1}\t{:.1}\t{}\t{:.1}{}",
+                film.position,
+                film.delay,
+                film.path,
+                film.duration,
+                view::text(&film.view)
             );
         }
         (settings, films)
@@ -141,6 +148,14 @@ impl Memory {
             .map_or((0., 0.), |film| (film.position, film.delay))
     }
 
+    /// How a film was shown.
+    pub fn view(&self, path: &str) -> View {
+        let mut films = self.films.iter();
+        films
+            .find(|film| film.path.eq_ignore_ascii_case(path))
+            .map_or_else(view::usual, |film| film.view.clone())
+    }
+
     /// The films that were not seen to the end, the latest first.
     pub fn unfinished(&self) -> Vec<Unfinished> {
         let films = self.films.iter().filter(|film| film.position > 0.);
@@ -149,10 +164,10 @@ impl Memory {
             .collect()
     }
 
-    pub fn keep_film(&mut self, path: &str, position: f64, delay: f64, duration: f64) {
+    pub fn keep_film(&mut self, path: &str, position: f64, delay: f64, duration: f64, view: View) {
         self.films
             .retain(|film| !film.path.eq_ignore_ascii_case(path));
-        if position > 0. || delay != 0. {
+        if position > 0. || delay != 0. || view != view::usual() {
             let path = path.to_owned();
             self.films.insert(
                 0,
@@ -161,6 +176,7 @@ impl Memory {
                     delay,
                     path,
                     duration,
+                    view,
                 },
             );
             self.films.truncate(KEPT_FILMS);
@@ -198,8 +214,12 @@ mod tests {
         memory.subtitle_scale = 1.3;
         memory.settings.skip = 30;
         assert!(memory.keys.assign(0, "p"));
-        memory.keep_film("C:\\a.mkv", 61.5, -0.5, 200.);
-        memory.keep_film("C:\\山谷 清晨.mkv", 100., 0., 5400.);
+        let turned = View {
+            turn: 1,
+            ..view::usual()
+        };
+        memory.keep_film("C:\\a.mkv", 61.5, -0.5, 200., view::usual());
+        memory.keep_film("C:\\山谷 清晨.mkv", 100., 0., 5400., turned.clone());
         let latest = memory.unfinished()[0].clone();
         assert_eq!(latest, ("C:\\山谷 清晨.mkv".into(), 100., 5400.));
         let read = Memory::parse(None, memory.texts());
@@ -210,8 +230,11 @@ mod tests {
         assert_eq!(read.film("c:\\A.mkv"), (61.5, -0.5));
         assert_eq!(read.film("C:\\b.mkv"), (0., 0.));
         // Seen to the end, with subtitles in time: nothing to keep.
-        memory.keep_film("C:\\a.mkv", 0., 0., 200.);
+        memory.keep_film("C:\\a.mkv", 0., 0., 200., view::usual());
         assert_eq!(memory.films.len(), 1);
+        // But not how it was turned.
+        memory.keep_film("C:\\山谷 清晨.mkv", 0., 0., 5400., turned.clone());
+        assert_eq!(memory.view("C:\\山谷 清晨.mkv"), turned);
     }
 
     #[test]

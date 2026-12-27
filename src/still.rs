@@ -7,6 +7,7 @@ use crate::{
     memory::Memory,
     mpv::Event,
     preview::{Engine, Picture, Shared, UPDATE_FRAME, fit},
+    view,
 };
 use std::{
     path::{Path, PathBuf},
@@ -55,7 +56,8 @@ pub fn wanted(file: &Path, memory: &Memory) -> Option<String> {
     let from_start = !settings.resume || memory.film(&film).0 == 0.;
     // The player alone applies these.
     let plain = [settings.brightness, settings.contrast, settings.saturation] == [0; 3];
-    (from_start && plain && !has_extension(file, &SUBTITLES)).then_some(film)
+    let usual = memory.view(&film) == view::usual();
+    (from_start && plain && usual && !has_extension(file, &SUBTITLES)).then_some(film)
 }
 
 /// Decodes on a thread of its own.

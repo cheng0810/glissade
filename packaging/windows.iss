@@ -64,6 +64,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [UninstallDelete]
 Type: files; Name: "{#SettingsFolder}\window.txt"
+Type: files; Name: "{#SettingsFolder}\mini.txt"
 Type: files; Name: "{#SettingsFolder}\films.txt"
 Type: files; Name: "{#SettingsFolder}\settings.txt"
 Type: filesandordirs; Name: "{#SettingsFolder}\update"

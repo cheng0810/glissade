@@ -337,3 +337,27 @@ msgstr "Restart and update"
 
 msgid "自動檢查更新"
 msgstr "Look for updates"
+
+msgid "比例"
+msgstr "Aspect"
+
+msgid "原本"
+msgstr "Original"
+
+msgid "填滿畫面"
+msgstr "Fill the window"
+
+msgid "縮放"
+msgstr "Zoom"
+
+msgid "旋轉"
+msgstr "Rotate"
+
+msgid "還原這部片"
+msgstr "Reset this film"
+
+msgid "迷你視窗"
+msgstr "Mini window"
+
+msgid "回到原本大小"
+msgstr "Back to the window"

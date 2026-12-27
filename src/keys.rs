@@ -4,7 +4,7 @@ use slint::platform::Key;
 
 /// The name in `settings.txt`, the texts and the usual key, in the order `run-action` in
 /// `ui/main.slint` knows them by.
-fn actions() -> [(&'static str, &'static str, char); 13] {
+fn actions() -> [(&'static str, &'static str, char); 14] {
     [
         ("key_play", tr("播放／暫停", "Play or pause"), ' '),
         ("key_back", tr("倒退", "Back"), Key::LeftArrow.into()),
@@ -27,6 +27,7 @@ fn actions() -> [(&'static str, &'static str, char); 13] {
         ("key_fullscreen", tr("全螢幕", "Full screen"), 'f'),
         ("key_picture", tr("截圖", "Screenshot"), 's'),
         ("key_pin", tr("視窗置頂", "Keep on top"), 't'),
+        ("key_mini", tr("迷你視窗", "Mini window"), 'p'),
     ]
 }
 
@@ -82,7 +83,8 @@ impl Keys {
         };
         let key = u32::from_str_radix(value, 16).ok().and_then(char::from_u32);
         if let Some(key) = key.filter(|key| may_be_used(*key)) {
-            self.0[action] = key;
+            // In exchange too: a new action may have the key that was chosen for another.
+            self.give(action, key);
         }
         true
     }
@@ -104,11 +106,15 @@ impl Keys {
         let Some(key) = plain(text).filter(|key| may_be_used(*key)) else {
             return false;
         };
+        self.give(action, key);
+        true
+    }
+
+    fn give(&mut self, action: usize, key: char) {
         if let Some(other) = self.0.iter().position(|other| *other == key) {
             self.0[other] = self.0[action];
         }
         self.0[action] = key;
-        true
     }
 
     /// What each action is called, and its key.
@@ -138,6 +144,10 @@ mod tests {
         }
         assert_eq!(again, keys);
         assert!(!again.read("key_future", "61"));
+        // From before there was a small window.
+        let mut older = Keys::default();
+        assert!(older.read("key_mute", "70"));
+        assert_eq!((older.action("p"), older.action("m")), (Some(9), Some(13)));
     }
 
     #[test]

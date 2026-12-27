@@ -142,6 +142,8 @@ export component Choice inherits Rectangle {
 
 component StepButton inherits Rectangle {
     in property <string> sign;
+    // An arrow around to the left or right in place of the sign.
+    in property <int> turn;
     in property <string> label;
     out property <bool> pressed: touch.pressed;
     callback began;
@@ -153,7 +155,12 @@ component StepButton inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.began(); root.clicked(); }
-    Text { text: root.sign; font-size: 16px; color: Look.text; horizontal-alignment: center; vertical-alignment: center; }
+    if root.turn == 0: Text { text: root.sign; font-size: 16px; color: Look.text; horizontal-alignment: center; vertical-alignment: center; }
+    if root.turn != 0: Path {
+        width: 16px; height: 16px; viewbox-width: 16; viewbox-height: 16;
+        commands: root.turn > 0 ? "M13.5 8.5 A5.5 5.5 0 1 1 11.5 4.3 M8.4 4.5 H11.9 V1" : "M2.5 8.5 A5.5 5.5 0 1 0 4.5 4.3 M7.6 4.5 H4.1 V1";
+        stroke: Look.text; stroke-width: 1.3px; fill: transparent;
+    }
     Reach { round: 15px; pressed => { root.began(); root.clicked(); } }
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -166,6 +173,7 @@ component StepButton inherits Rectangle {
 export component Stepper inherits Rectangle {
     in property <string> label;
     in property <string> text;
+    in property <bool> turns;
     callback stepped(int);
     callback reset;
     property <int> ticks;
@@ -177,10 +185,10 @@ export component Stepper inherits Rectangle {
         interval: 80ms; running: less.pressed || more.pressed;
         triggered => { root.ticks += 1; if (root.ticks > 5) { root.stepped(less.pressed ? -1 : 1); } }
     }
-    less := StepButton { x: 0; sign: "−"; label: root.label + " −"; began => { root.ticks = 0; } clicked => { if (root.ticks <= 5) { root.stepped(-1); } } }
+    less := StepButton { x: 0; sign: "−"; turn: root.turns ? -1 : 0; label: root.label + " −"; began => { root.ticks = 0; } clicked => { if (root.ticks <= 5) { root.stepped(-1); } } }
     Text { text: root.text; font-size: 13px; color: Look.text; horizontal-alignment: center; vertical-alignment: center; }
     TouchArea { x: 34px; width: parent.width - 68px; mouse-cursor: pointer; clicked => { root.reset(); } }
-    more := StepButton { x: parent.width - self.width; sign: "+"; label: root.label + " +"; began => { root.ticks = 0; } clicked => { if (root.ticks <= 5) { root.stepped(1); } } }
+    more := StepButton { x: parent.width - self.width; sign: "+"; turn: root.turns ? 1 : 0; label: root.label + " +"; began => { root.ticks = 0; } clicked => { if (root.ticks <= 5) { root.stepped(1); } } }
 }
 
 // Says for a moment what just happened.

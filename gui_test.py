@@ -73,6 +73,12 @@ def make_media():
         marks = MEDIA / 'parts.txt'
         marks.write_text(';FFMETADATA1\n' + ''.join(f'[CHAPTER]\nTIMEBASE=1/1\nSTART={a}\nEND={a + 5}\n' for a in range(0, 60, 5)), encoding='utf-8')
         ffmpeg('-i', halves, '-i', marks, '-map_metadata', 1, '-c', 'copy', parts)
+    # Red on the left and green on the right, filmed with a phone on its side.
+    phone = MEDIA / 'phone.mp4'
+    if not phone.exists():
+        ffmpeg('-f', 'lavfi', '-i', 'color=red:s=640x720:r=24:d=20', '-f', 'lavfi', '-i', 'color=lime:s=640x720:r=24:d=20', '-filter_complex', 'hstack',
+               '-c:v', 'libx264', '-preset', 'ultrafast', '-g', 48, '-pix_fmt', 'yuv420p', MEDIA / 'flat.mp4')
+        ffmpeg('-display_rotation', 90, '-i', MEDIA / 'flat.mp4', '-c', 'copy', phone)
     series = MEDIA / 'series'
     series.mkdir(exist_ok=True)
     for number in (1, 2, 10):
@@ -195,6 +201,44 @@ def check(condition, message, failures):
         failures.append(message)
 
 
+def check_view(view, failures):
+    spot = lambda name, x: pixel(OUTPUT / f'view/{name}.ppm', x, .55)
+    red = lambda color: color[0] > 200 and color[1] < 50
+    check(view['beside.view'] == '5 true 4', f"the picture has a list in the menu {view['beside.view']}", failures)
+    check(view['usual'].endswith(' 0 0') and view['turned'].endswith(' 90 90') and red(spot('turned', .62)) and spot('turned', .9) == (0, 0, 0),
+          f"a film is turned at once {view['turned']}", failures)
+    width, height = map(int, view['preview'].split(' ')[1].split('x'))
+    check(view['preview'].startswith('true') and width < height, f"and so are its previews {view['preview']}", failures)
+    check(view['filled'].split()[1].startswith('1') and red(spot('filled', .97)), f"filling leaves no black borders {view['filled']}", failures)
+    check(view['reset'] == view['usual'], f"one press takes everything back {view['reset']}", failures)
+    check(view['adjusted'].endswith(' 0 0') and float(view['adjusted'].split()[2]) == -1 and spot('adjusted', .8) == (0, 0, 0) and red(spot('adjusted', .62)),
+          f"proportions and size change {view['adjusted']}", failures)
+    kept = (OUTPUT / 'view/data/films.txt').read_text(encoding='utf-8').strip()
+    check(kept.endswith('\t0 1 1.0 1'), f'the film keeps it {kept[-30:]}', failures)
+    again = play('view-again', MEDIA / 'halves.mkv', resume='view')
+    check(again['video-rotate'] == '90' and float(again['panscan']) == 1, 'and is shown so the next time', failures)
+
+
+def check_mini(mini, failures):
+    state = lambda name: mini[name].split()
+    numbers = lambda name: list(map(int, state(name)[2:]))
+    ratio = lambda name: numbers(name)[0] / numbers(name)[1]
+    check(state('before') == 'false false 1100 700 60 50'.split() and state('small')[:2] == ['true', 'true'] and numbers('small')[0] < 700 and abs(ratio('small') - 16 / 9) < .01,
+          f"the small window has the shape of the film and stays above {mini['small']}", failures)
+    check(mini['paused'] == 'true' and abs(float(mini['sought']) - 45) < 2, f"its buttons and timeline work {mini['sought']}", failures)
+    line, above = pixel(OUTPUT / 'mini/resting.ppm', .3, .995), pixel(OUTPUT / 'mini/resting.ppm', .3, .9)
+    check(line != above and above[1] > 200 and above[0] < 50, f'at rest only a thin line shows {line, above}', failures)
+    left, top, right, bottom = map(int, mini['dragged'].strip('[]').split(','))
+    check(right - left == 640 and abs((right - left) / (bottom - top) - 16 / 9) < .01, f"it keeps that shape while an edge is dragged {mini['dragged']}", failures)
+    small, turned = numbers('small'), numbers('turned')
+    check(abs(ratio('turned') - 9 / 16) < .01 and abs(small[0] + small[2] - turned[0] - turned[2]) <= 1 and abs(small[1] + small[3] - turned[1] - turned[3]) <= 1,
+          f"and its corner when the film is turned {mini['turned']}", failures)
+    check(state('back') == state('again') == state('before'), f"the usual window returns to its place {mini['back'], mini['again']}", failures)
+    check(mini['full'] == 'true' and state('from-full')[:2] == ['true', 'true'] and numbers('from-full') == numbers('small'), f"it also opens from full screen, where it was {mini['from-full']}", failures)
+    check(state('settings')[0] == 'false' and mini['open'] == 'true', 'the settings open in the usual window', failures)
+    check((OUTPUT / 'mini/data/window.txt').read_text().split() == '60 50 1100 700 0'.split() and (OUTPUT / 'mini/data/mini.txt').exists(), 'both places are kept', failures)
+
+
 def main():
     make_media()
     failures = []
@@ -273,14 +317,14 @@ def main():
         f'{at}\t0.0\t{MEDIA / place}{length}\n' for at, place, length in ((20.0, 'srt/film.mkv', '\t60.0'), (15.0, 'halves.mkv', '')))
     # As Glide writes them, whichever Python this is.
     films = films.replace('/', '\\')
-    with ThreadPoolExecutor(8) as pool:
+    with ThreadPoolExecutor(3) as pool:
         parts = pool.submit(play, 'chapters', MEDIA / 'parts.mkv', mode='CHAPTERS')
         dialog = pool.submit(play, 'dialog', MEDIA / 'plain.mkv', mode='DIALOG')
         start = pool.submit(play, 'start', None, mode='START', films=films)
         series = pool.submit(play, 'series', MEDIA / 'series/ep 1.mkv', mode='SERIES', window='60 50 1100 700 1\n')
         slow = MEDIA / 'slow.mkv'
         stills = [pool.submit(first_picture, *given) for given in (
-            ('slow', slow), ('hdr', MEDIA / 'hdr.mkv'), ('resumed', slow, f'10.0\t0.0\t{slow}\t20.0\n'))]
+            ('slow', slow), ('hdr', MEDIA / 'hdr.mkv'), ('resumed', slow, f'10.0\t0.0\t{slow}\t20.0\n'.replace('/', '\\')))]
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
         single = pool.submit(hand_over)
         formats = pool.submit(play, 'formats', MEDIA / 'formats' / FORMATS[0][0], mode='FORMATS')
@@ -288,6 +332,9 @@ def main():
         names = pool.submit(play, 'names', MEDIA / f'long/{LONG}.mkv', mode='NAMES')
         keyboard = pool.submit(play, 'keyboard', MEDIA / 'srt/film.mkv', mode='KEYBOARD')
         wheel = pool.submit(play, 'wheel', MEDIA / 'halves.mkv', mode='WHEEL')
+        view = pool.submit(play, 'view', MEDIA / 'halves.mkv', mode='VIEW')
+        phone = pool.submit(play, 'phone', MEDIA / 'phone.mp4', mode='PHONE')
+        mini = pool.submit(play, 'mini', MEDIA / 'halves.mkv', mode='MINI', window='60 50 1100 700 0\n')
         again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
     (still, film), *others = [still.result() for still in stills]
     same = still and still[0] == film[0]
@@ -336,6 +383,12 @@ def main():
     check(all(keyboard[key].startswith('true') for key in ('list', 'returned', 'kept', 'settings.ring', 'gear')) and keyboard['subtitles'] == '1 true', 'the ring goes into lists and back, and stays after a choice', failures)
     check((keyboard['settings'], keyboard['resume.before'], keyboard['resume.after']) == ('true', 'true', 'false'), 'so can the settings', failures)
     check((keyboard['fullscreen'], keyboard['rested'], keyboard['woken']) == ('true', 'true', 'true') and keyboard['again'].startswith('true 22 '), 'Tab brings the controls back in full screen', failures)
+    check_view(view.result(), failures)
+    check_mini(mini.result(), failures)
+    phone = phone.result()['preview'].split()
+    ends = [str(color[0] > color[1]).lower() for color in (pixel(OUTPUT / 'phone/film.ppm', .5, y) for y in (.08, .85))]
+    width, height = map(int, phone[0].split('x'))
+    check(width < height and phone[1:] == ends and ends[0] != ends[1], f'previews of a film from a phone stand upright {phone, ends}', failures)
     wheel = wheel.result()
     level = [round(float(wheel[key])) for key in ('wheel', 'wheel-bar', 'wheel-settings')]
     check(level == [75, 80, 80], f'the wheel turns the volume, but not behind the settings {level}', failures)
@@ -352,7 +405,7 @@ def main():
     check(number('held') == 2 and number('released') == 1, 'holding the forward key plays faster', failures)
     check(chosen['from-menu'] == 'true', 'the right-click menu opens the settings', failures)
     saved = (OUTPUT / 'settings/data/settings.txt').read_text(encoding='utf-8')
-    check('skip=30\n' in saved and 'night=yes\n' in saved and 'key_mute=70\n' in saved, 'choices are saved', failures)
+    check('skip=30\n' in saved and 'night=yes\n' in saved and 'key_mute=71\n' in saved, 'choices are saved', failures)
     films = OUTPUT / 'settings/data/films.txt'
     check(not films.exists() or not films.read_text(encoding='utf-8'), 'a cleared history stays empty', failures)
     number = lambda key: float(again[key])

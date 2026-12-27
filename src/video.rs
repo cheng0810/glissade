@@ -1,9 +1,11 @@
 //! Draws mpv's picture into Slint's OpenGL framebuffer, below the controls.
 use crate::{
+    View,
     gl::{self, Functions, Lookup, Target},
     glass::{self, Area, Glass, Pane},
     mpv::{Mpv, Raw},
     still::Still,
+    view,
 };
 use slint::GraphicsAPI;
 use std::{
@@ -95,6 +97,7 @@ pub struct Layout {
     pub scale: f32,
     /// The size of the film, which may leave black borders.
     pub picture: Option<(f64, f64)>,
+    pub view: View,
     pub panes: Vec<Pane>,
     /// The start screen instead of a video.
     pub dusk: bool,
@@ -270,7 +273,7 @@ impl Video {
                     name as u32,
                     (layout.width as c_int, layout.height as c_int),
                     place,
-                    glass::fit(place, layout.picture),
+                    view::enlarge(&layout.view, place, glass::fit(place, layout.picture)),
                     layout.scale,
                     &layout.panes,
                 );

@@ -56,7 +56,7 @@ impl Placement {
         )
     }
 
-    fn text(self) -> String {
+    pub(crate) fn text(self) -> String {
         let maximized = u8::from(self.maximized);
         format!(
             "{} {} {} {} {maximized}\n",
@@ -79,14 +79,44 @@ fn file() -> Option<PathBuf> {
     Some(memory::folder()?.join("window.txt"))
 }
 
+/// Where the window is.
+pub(crate) fn now(ui: &AppWindow) -> Option<Placement> {
+    let place = ui.window().with_winit_window(|window| {
+        let position = window.outer_position().ok()?;
+        let size = window.inner_size();
+        Some(Placement {
+            x: position.x,
+            y: position.y,
+            width: size.width,
+            height: size.height,
+            maximized: false,
+        })
+    });
+    place.flatten()
+}
+
+pub(crate) fn put(ui: &AppWindow, placement: Placement) {
+    let window = ui.window();
+    window.set_position(PhysicalPosition::new(placement.x, placement.y));
+    window.set_size(PhysicalSize::new(placement.width, placement.height));
+    window.set_maximized(placement.maximized);
+}
+
 #[derive(Default)]
 pub struct Tracker {
     placement: Cell<Option<Placement>>,
 }
 
 impl Tracker {
-    /// The size to return to is kept while maximized, minimized or full screen.
+    pub fn get(&self) -> Option<Placement> {
+        self.placement.get()
+    }
+
+    /// The size to return to is kept while maximized, minimized, full screen or small.
     pub fn update(&self, ui: &AppWindow) {
+        if ui.get_mini() {
+            return;
+        }
         let placement = ui.window().with_winit_window(|window| {
             if window.fullscreen().is_some() || window.is_minimized() == Some(true) {
                 return self.placement.get();
@@ -134,18 +164,19 @@ pub(crate) fn saved() -> Option<Placement> {
     // Saved in physical pixels. winit asks for the same, but only once it starts.
     // SAFETY: a plain value. It fails harmlessly if the process has chosen already.
     unsafe { SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2) };
-    file()
-        .and_then(|file| std::fs::read_to_string(file).ok())
+    saved_as("window.txt")
+}
+
+pub(crate) fn saved_as(name: &str) -> Option<Placement> {
+    memory::folder()
+        .and_then(|folder| std::fs::read_to_string(folder.join(name)).ok())
         .and_then(|text| Placement::parse(&text))
         .filter(|placement| placement.on_screen())
 }
 
 pub fn restore(ui: &AppWindow, placement: Option<Placement>) -> Tracker {
     if let Some(placement) = placement {
-        let window = ui.window();
-        window.set_position(PhysicalPosition::new(placement.x, placement.y));
-        window.set_size(PhysicalSize::new(placement.width, placement.height));
-        window.set_maximized(placement.maximized);
+        put(ui, placement);
     }
     Tracker {
         placement: Cell::new(placement),

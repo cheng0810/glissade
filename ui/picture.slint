@@ -1,0 +1,51 @@
+import { DarkGlass, Look } from "components.slint";
+import { Reach } from "look.slint";
+import { Line, SegmentRow, StepperRow, SwitchRow } from "settings-panel.slint";
+
+// What each number means is in `src/view.rs`.
+export struct View { aspect: int, fill: bool, zoom: float, turn: int }
+
+// How this film is shown. It follows every press at once.
+export component PictureMenu inherits DarkGlass {
+    in property <View> view;
+    callback adjust(View);
+    property <View> next;
+    width: 308px;
+    height: 227px;
+    border-radius: 22px;
+    TouchArea { }
+    VerticalLayout {
+        padding: 12px;
+        SegmentRow {
+            label: @tr("比例"); options: [@tr("原本"), "16:9", "4:3", "21:9"]; index: root.view.aspect; first: true;
+            chosen(index) => { root.next = root.view; root.next.aspect = index; root.adjust(root.next); }
+        }
+        SwitchRow {
+            label: @tr("填滿畫面"); on: root.view.fill;
+            toggled => { root.next = root.view; root.next.fill = !root.view.fill; root.adjust(root.next); }
+        }
+        StepperRow {
+            label: @tr("縮放"); text: round(root.view.zoom * 100) + "%";
+            stepped(by) => { root.next = root.view; root.next.zoom += by * 0.1; root.adjust(root.next); }
+            reset => { root.next = root.view; root.next.zoom = 1; root.adjust(root.next); }
+        }
+        StepperRow {
+            label: @tr("旋轉"); text: root.view.turn * 90 + "°"; turns: true;
+            stepped(by) => { root.next = root.view; root.next.turn += by; root.adjust(root.next); }
+            reset => { root.next = root.view; root.next.turn = 0; root.adjust(root.next); }
+        }
+        Line { }
+        Rectangle {
+            height: 38px; border-radius: 12px;
+            background: Look.back(false, touch.has-hover, touch.pressed);
+            animate background { duration: 120ms; }
+            accessible-role: button; accessible-label: words.text; accessible-action-default => { touch.clicked(); }
+            words := Text { x: 12px; text: @tr("還原這部片"); font-size: 13px; color: Look.action; vertical-alignment: center; }
+            Reach { round: 12px; pressed => { touch.clicked(); } }
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.adjust({ aspect: 0, fill: false, zoom: 1, turn: 0 }); }
+            }
+        }
+    }
+}

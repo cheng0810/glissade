@@ -22,12 +22,12 @@ component Row inherits HorizontalLayout {
 
 component Middle inherits VerticalLayout { alignment: center; horizontal-stretch: 0; }
 
-component Line inherits Rectangle {
+export component Line inherits Rectangle {
     height: 13px;
     Rectangle { x: 12px; width: parent.width - 24px; height: 1px; background: #ffffff1f; }
 }
 
-component SwitchRow inherits Row {
+export component SwitchRow inherits Row {
     in property <bool> on;
     callback toggled;
     Middle {
@@ -70,6 +70,8 @@ component Segment inherits Rectangle {
     in property <string> text;
     in property <bool> on;
     in property <length> room: 22px;
+    // Gets the focus when its list opens from the keyboard.
+    in property <bool> first;
     callback clicked;
     height: 26px; border-radius: 13px;
     min-width: words.preferred-width + root.room;
@@ -79,30 +81,32 @@ component Segment inherits Rectangle {
     accessible-role: button; accessible-label: root.text; accessible-checkable: true; accessible-checked: root.on;
     accessible-action-default => { root.clicked(); }
     words := Text { text: root.text; font-size: 12px; color: root.on ? white : Look.faint; horizontal-alignment: center; vertical-alignment: center; }
-    Reach { round: 13px; pressed => { root.clicked(); } }
+    Reach { round: 13px; first: root.first; pressed => { root.clicked(); } }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-component SegmentRow inherits Row {
+export component SegmentRow inherits Row {
     in property <[string]> options;
     in property <int> index;
+    in property <bool> first;
     callback chosen(int);
     Middle {
         Rectangle {
             border-radius: 15px; background: Look.track;
             HorizontalLayout {
                 padding: 2px;
-                for option[i] in root.options: Segment { text: option; on: i == root.index; clicked => { root.chosen(i); } }
+                for option[i] in root.options: Segment { text: option; on: i == root.index; first: root.first && self.on; clicked => { root.chosen(i); } }
             }
         }
     }
 }
 
-component StepperRow inherits Row {
+export component StepperRow inherits Row {
     in property <string> text;
+    in property <bool> turns;
     callback stepped(int);
     callback reset;
-    Middle { Stepper { label: root.label; text: root.text; stepped(by) => { root.stepped(by); } reset => { root.reset(); } } }
+    Middle { Stepper { label: root.label; text: root.text; turns: root.turns; stepped(by) => { root.stepped(by); } reset => { root.reset(); } } }
 }
 
 // A rounded button with a text, and an arrow when it unfolds something.

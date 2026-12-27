@@ -5,9 +5,11 @@ import { Tip, Keyboard } from "look.slint";
 import { StartCard, UnfinishedFilm } from "start.slint";
 import { ChapterList, ChapterRow } from "chapters.slint";
 import { Ribbon } from "ribbon.slint";
+import { PictureMenu, View } from "picture.slint";
+import { MiniControls } from "mini.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
 import { SettingsPanel, Settings, KeyRow } from "settings-panel.slint";
-export { Settings, KeyRow, Look, Keyboard, UnfinishedFilm }
+export { Settings, KeyRow, Look, Keyboard, UnfinishedFilm, View }
 
 // A name too long for the list is cut between its start and its end.
 export struct Track { id: int, label: string, start: string, end: string, selected: bool }
@@ -21,8 +23,9 @@ export component AppWindow inherits Window {
     // Leaves 16:9 for the video between the title bar and the docked controls.
     preferred-width: 1152px;
     preferred-height: 756px;
-    min-width: 840px;
-    min-height: 430px;
+    // The same as in `src/mini.rs`.
+    min-width: root.mini ? 130px : 840px;
+    min-height: root.mini ? 100px : 430px;
     no-frame: true;
     background: black;
     default-font-family: "Microsoft JhengHei UI";
@@ -62,8 +65,14 @@ export component AppWindow inherits Window {
     in property <bool> previewed;
     in property <bool> fullscreen;
     in property <bool> window-maximized;
+    // Small, in a corner of the screen and above all other windows.
+    in property <bool> mini;
+    callback toggle-mini;
+    callback move-window;
+    in property <View> view: { zoom: 1 };
+    callback adjust-view(View);
     in-out property <bool> shown: true;
-    // 0 none, 1 subtitles, 2 sound, 3 speed, 4 chapters.
+    // 0 none, 1 subtitles, 2 sound, 3 speed, 4 chapters, 5 the picture.
     in-out property <int> menu;
     property <int> menu-before;
     changed menu => {
@@ -175,11 +184,11 @@ export component AppWindow inherits Window {
 
     // In a window the controls have a bar of their own below the video. In full screen they
     // float over it and leave when nothing happens.
-    property <bool> docked: !root.fullscreen;
+    property <bool> docked: !root.fullscreen && !root.mini;
     out property <length> video-top: root.docked && root.filled ? 32px : 0px;
     out property <length> video-bottom: root.docked && root.filled ? panel.height : 0px;
     out property <length> panel-x: panel.x;
-    out property <length> panel-y: panel.y;
+    out property <length> panel-y: root.mini ? root.height - 44px : panel.y;
     out property <length> panel-width: panel.width;
     out property <length> panel-height: panel.height;
 
@@ -190,7 +199,7 @@ export component AppWindow inherits Window {
     // Subtitles make room for the controls and return when they leave. mpv's default bottom
     // margin is 34 of 720 parts, and `sub-pos` counts from that line up to the top edge.
     property <length> margin: root.height * 34 / 720;
-    property <length> clearance: panel.height + 6px;
+    property <length> clearance: root.mini ? 48px : panel.height + 6px;
     property <float> lift: root.shown && root.loaded && !root.docked ? 100 * max(0, (root.clearance - root.margin) / (root.height - root.margin)) : 0;
     animate lift { duration: 220ms; easing: ease-out; }
     changed lift => { root.lift-subtitles(root.lift); }
@@ -198,10 +207,10 @@ export component AppWindow inherits Window {
     // The list above the controls. The rows below its tracks keep their place, and a long list
     // scrolls above them.
     property <length> menu-fixed: 24px + (root.menu == 1 ? 181px : 0px);
-    property <length> menu-wanted: root.menu == 3 ? 6 * 42px - 4px : root.menu == 4 ? root.chapter-rows.length * 63px - 4px : max(1, (root.menu == 1 ? root.subtitles : root.sounds).length) * 42px - 4px;
+    property <length> menu-wanted: root.menu == 3 ? 6 * 42px - 4px : root.menu == 4 ? root.chapter-rows.length * 63px - 4px : root.menu == 5 ? 203px : max(1, (root.menu == 1 ? root.subtitles : root.sounds).length) * 42px - 4px;
     property <length> menu-room: clamp(root.menu-wanted, 38px, clamp(root.menu == 4 ? 6 * 63px - 4px : 10000px, 38px, (root.context-open ? root.menu-limit - 8px : panel.y - 32px) - root.video-top - root.menu-fixed));
     property <length> menu-height: root.menu-fixed + root.menu-room;
-    property <length> menu-width: root.menu == 4 ? 300px : 276px;
+    property <length> menu-width: root.menu == 4 ? 300px : root.menu == 5 ? 308px : 276px;
     // Beside the right-click menu, on its other side where there is no room. The first choice is
     // level with the row, and the list stays off the controls unless the menu covers them too.
     property <length> menu-limit: root.visible-controls && !root.context-on-panel ? panel.y - 4px : root.height - 8px;
@@ -217,10 +226,10 @@ export component AppWindow inherits Window {
         { x: welcome.x, y: welcome.y, width: welcome.width, height: welcome.height, radius: welcome.border-radius, strength: root.start-shown ? 1 : 0, kind: 0 },
         { x: 0px, y: panel.y, width: panel.width, height: panel.height, radius: 0px, strength: root.docked && root.filled ? 1 : 0, kind: 1 },
         { x: 0px, y: 0px, width: root.width, height: 32px, radius: 0px, strength: root.docked && root.filled ? 1 : 0, kind: 2 },
-        { x: 0px, y: panel.y - 8px, width: panel.width, height: panel.height + 8px, radius: 0px, strength: root.docked || !root.loaded ? 0 : root.fade, kind: 3 },
-        { x: middle.x, y: middle.y, width: middle.width, height: middle.height, radius: middle.width / 2, strength: middle.opacity, kind: 0 },
+        { x: 0px, y: panel.y - 8px, width: panel.width, height: panel.height + 8px, radius: 0px, strength: root.docked || root.mini || !root.loaded ? 0 : root.fade, kind: 3 },
+        { x: middle.x, y: middle.y, width: middle.width, height: middle.height, radius: middle.width / 2, strength: root.mini ? 0 : middle.opacity, kind: 0 },
         { x: corner.x, y: corner.y, width: corner.width, height: corner.height, radius: corner.border-radius, strength: corner.opacity, kind: 0 },
-        { x: toast.x, y: toast.y, width: toast.width, height: toast.height, radius: toast.border-radius, strength: toast.visible ? 1 : 0, kind: 0 },
+        { x: toast.x, y: toast.y, width: toast.width, height: toast.height, radius: toast.border-radius, strength: toast.visible && !root.mini ? 1 : 0, kind: 0 },
         { x: root.menu-x, y: root.menu-y, width: root.menu-width, height: root.menu-height, radius: 22px, strength: root.menu != 0 && !root.menu-solid ? 1 : 0, kind: 0 },
         { x: settings.x, y: settings.y, width: settings.width, height: settings.height, radius: settings.border-radius, strength: root.settings-open ? 1 : 0, kind: 0 },
         { x: context.x, y: context.y, width: context.width, height: context.height, radius: 22px, strength: root.context-open && !context.solid ? 1 : 0, kind: 0 },
@@ -228,16 +237,24 @@ export component AppWindow inherits Window {
     ];
 
     property <float> hovered-part: timeline.hovered && panel.visible ? timeline.aim : -1;
+    // Everything but the video leaves it.
+    changed mini => {
+        if (root.mini) { root.close-menus(); root.settings-open = false; }
+        Tip.words = "";
+        keys.focus();
+    }
     changed hovered-part => { root.preview-at(root.hovered-part); }
 
     public function announce(message: string, action: string) { toast.show(message, action, 0); }
     public function announce-update(message: string, action: string) { toast.show(message, action, 1); }
     function open-context(x: length, y: length) {
+        if (root.mini) { return; }
         root.context-at-x = x; root.context-at-y = y;
         root.menu = 0; root.context-open = true;
         root.wake();
     }
     function show-settings(open: bool) {
+        if (root.mini) { root.toggle-mini(); }
         root.menu = 0; root.context-open = false;
         root.settings-open = open;
         if (open) { root.find-devices(); }
@@ -258,8 +275,9 @@ export component AppWindow inherits Window {
     // The order is the one in `src/keys.rs`.
     public function run-action(action: int) {
         if (action == 10) { root.toggle-fullscreen(); }
-        if (action == 12) { root.toggle-pinned(); }
+        if (action == 12 && !root.mini) { root.toggle-pinned(); }
         if (!root.loaded) { return; }
+        if (action == 13) { root.toggle-mini(); }
         if (action == 0) { root.play-or-pause(); }
         if (action == 1) { root.show-hint(1, ""); root.seek-by(-root.settings.skip); }
         if (action == 2) { root.show-hint(2, ""); root.seek-by(root.settings.skip); }
@@ -275,11 +293,11 @@ export component AppWindow inherits Window {
 
     forward-focus: keys;
     // The words for a button of the bar are above the timeline, all others at their button.
-    property <bool> tip-high: Tip.at.y > panel.y;
+    property <bool> tip-high: !root.mini && Tip.at.y > panel.y;
     property <length> ring-left: max(1px, Keyboard.at.x - 4px);
     property <length> ring-top: max(1px, Keyboard.at.y - 4px);
-    property <length> corner-right: root.settings-open ? settings.x - 12px : root.width - 20px;
-    property <length> corner-top: root.docked ? 48px : 28px;
+    property <length> corner-right: root.settings-open ? settings.x - 12px : root.width - (root.mini ? 10px : 20px);
+    property <length> corner-top: root.mini ? 50px : root.docked ? 48px : 28px;
     out property <length> settings-x: settings.x;
     out property <length> settings-y: settings.y;
     out property <length> settings-height: settings.height;
@@ -302,7 +320,7 @@ export component AppWindow inherits Window {
                 return accept;
             }
             if (event.text == Key.Escape) {
-                if (root.context-open && root.menu == 0) { root.context-open = false; } else if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.fullscreen) { root.toggle-fullscreen(); }
+                if (root.context-open && root.menu == 0) { root.context-open = false; } else if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.mini) { root.toggle-mini(); } else if (root.fullscreen) { root.toggle-fullscreen(); }
                 return accept;
             }
             // Into what lies on top, before all else.
@@ -341,10 +359,19 @@ export component AppWindow inherits Window {
 
         TouchArea {
             mouse-cursor: root.visible-controls ? default : none;
+            // The small window has no title bar, and moves with the picture.
+            property <bool> dragged;
+            moved => {
+                if (root.mini && !self.dragged && self.pressed && max(abs((self.mouse-x - self.pressed-x) / 1px), abs((self.mouse-y - self.pressed-y) / 1px)) > 4) {
+                    self.dragged = true;
+                    root.move-window();
+                }
+            }
             clicked => {
+                if (self.dragged) { return; }
                 if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.loaded) { root.play-or-pause(); }
             }
-            double-clicked => { root.toggle-fullscreen(); }
+            double-clicked => { if (self.dragged) { return; } if (root.mini) { root.toggle-mini(); } else { root.toggle-fullscreen(); } }
             // Also gets what the controls do not use. Touchpads send parts of a notch, which add up.
             property <float> turned;
             scroll-event(event) => {
@@ -358,6 +385,7 @@ export component AppWindow inherits Window {
                 return accept;
             }
             pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) { self.dragged = false; }
                 if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) { root.open-context(self.mouse-x, self.mouse-y); }
             }
         }
@@ -400,7 +428,7 @@ export component AppWindow inherits Window {
             height: root.docked ? 76px : 112px;
             y: root.height - self.height;
             background: root.docked ? (Look.glass ? transparent : #141c2b) : Look.glass ? transparent : @linear-gradient(180deg, #0b122000 0%, #0b1220d9 60%);
-            visible: (root.fade > 0 || root.visible-controls) && root.loaded;
+            visible: (root.fade > 0 || root.visible-controls) && root.loaded && !root.mini;
             opacity: root.fade;
             property <length> side: root.docked ? 14px : 22px;
             TouchArea { }
@@ -485,7 +513,7 @@ export component AppWindow inherits Window {
         // Messages keep to the upper right, beside the settings while those are open. Only playing
         // and pausing show in the middle, where the picture stops or goes on anyway.
         middle := PlayHint {
-            shown: root.hint-shown && root.hint-middle && root.loaded;
+            shown: !root.mini && root.hint-shown && root.hint-middle && root.loaded;
             playing: root.hint-kind == 4;
             x: (root.width - self.width) / 2;
             y: root.video-top + (root.height - root.video-top - root.video-bottom - self.height) / 2;
@@ -516,12 +544,24 @@ export component AppWindow inherits Window {
             reset-keys => { root.reset-keys(); }
         }
 
-        toast := Toast {
+        if root.mini && root.loaded: MiniControls {
+            fade: root.fade; playing: root.playing && !root.ended;
+            value: root.duration > 0 ? root.position / root.duration : 0; marks: root.chapters;
+            position-text: root.position-text; duration-text: root.duration-text;
+            play-key: root.key-rows[0].key; mini-key: root.key-rows[13].key;
+            toggle-play => { root.toggle-play(); }
+            seek-to(part, exact) => { root.seek-to(part, exact); }
+            leave => { root.toggle-mini(); }
+            close => { root.close-window(); }
+        }
+
+        // A long message has no room on the small window.
+        Rectangle { visible: !root.mini; toast := Toast {
             x: root.corner-right - self.width;
             y: root.corner-top;
             part: self.about == 1 && root.update-state == 2 ? root.update-part : -1;
             acted => { if (self.about == 1) { root.go-on-with-update(); } else { root.restart(); } }
-        }
+        } }
 
         // A press outside the menu only closes it.
         if root.context-open: TouchArea {
@@ -537,7 +577,12 @@ export component AppWindow inherits Window {
             solid: root.menu-solid;
             chosen(index) => { root.close-menus(); root.go-to-chapter(index); }
         }
-        if root.menu != 0 && root.menu != 4 && root.loaded: list := DarkGlass {
+        if root.menu == 5 && root.loaded: PictureMenu {
+            x: root.menu-x; y: root.menu-y; solid: root.menu-solid;
+            view: root.view;
+            adjust(view) => { root.adjust-view(view); }
+        }
+        if root.menu != 0 && root.menu < 4 && root.loaded: list := DarkGlass {
             property <[Track]> tracks: root.menu == 1 ? root.subtitles : root.sounds;
             x: root.menu-x; y: root.menu-y; width: 276px; height: root.menu-height;
             border-radius: 22px; solid: root.menu-solid;
@@ -591,6 +636,8 @@ export component AppWindow inherits Window {
         }
         context := ContextMenu {
             visible: root.context-open;
+            room: root.height - root.video-top - 16px;
+            toggle-mini => { root.close-menus(); root.toggle-mini(); }
             solid: !Look.glass || !root.loaded || root.settings-open || root.context-on-panel;
             // Opens to the other side of the pointer where there is no room. The controls count as
             // the edge, because glass blurs only the video and their words would show through.
@@ -620,7 +667,7 @@ export component AppWindow inherits Window {
             property <bool> shown: Tip.words != "" && Tip.ticks >= 8 && (!root.tip-high || root.visible-controls);
             words: Tip.words; key: Tip.key; most: min(760px, root.width - 16px);
             // Glass blurs only the video.
-            solid: !Look.glass || !root.loaded || root.settings-open || root.menu != 0 || root.context-open;
+            solid: !Look.glass || !root.loaded || root.settings-open || root.menu != 0 || root.context-open || root.mini;
             opacity: self.shown ? 1 : 0;
             visible: self.shown;
             x: clamp(Tip.at.x + Tip.width / 2 - self.width / 2, 8px, max(8px, root.width - self.width - 8px));

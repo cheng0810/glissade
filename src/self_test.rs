@@ -24,9 +24,14 @@ const GL_RENDERER: u32 = 0x1F01;
 #[link(name = "user32")]
 unsafe extern "system" {
     fn FindWindowW(class: *const u16, title: *const u16) -> isize;
+    fn SendMessageW(window: isize, message: u32, first: usize, second: isize) -> isize;
+    fn GetWindowLongPtrW(window: isize, index: i32) -> isize;
     fn PostMessageW(window: isize, message: u32, first: usize, second: isize) -> i32;
 }
 const WM_CLOSE: u32 = 0x0010;
+const WM_SIZING: u32 = 0x0214;
+const GWL_EXSTYLE: i32 = -20;
+const WS_EX_TOPMOST: isize = 8;
 static FRAMES: AtomicU32 = AtomicU32::new(0);
 
 /// Counts the frames drawn in 1.5 seconds while a file dialog is open, then closes it.
@@ -286,9 +291,9 @@ fn settings_steps() -> VecDeque<Step> {
         };
         0 => move |t| { tab(t, 4); };
         300 => move |t| { t.picture("keys"); press(t, 9. * 36. / 38.); };
-        100 => |t| { t.picture("capturing"); t.key("P"); };
+        100 => |t| { t.picture("capturing"); t.key("Q"); };
         100 => |t| t.key("\u{1b}");
-        100 => |t| { t.note("closed", !t.ui.get_settings_open()); t.key("p"); };
+        100 => |t| { t.note("closed", !t.ui.get_settings_open()); t.key("q"); };
         200 => |t| {
             t.note("muted", t.player.mpv.read("mute"));
             t.key("m");
@@ -481,6 +486,148 @@ fn update_steps() -> VecDeque<Step> {
     }
 }
 
+/// How a film is shown: from the menu, with real presses.
+fn view_steps() -> VecDeque<Step> {
+    let say = |t: &Test, name: &str| {
+        let read = |name: &str| t.player.mpv.read(name);
+        let names = [
+            "video-aspect-override",
+            "panscan",
+            "video-zoom",
+            "video-rotate",
+            "video-params/rotate",
+        ];
+        t.note(name, names.map(read).join(" "));
+        t.picture(name);
+    };
+    // From the right edge of the list, and its row.
+    let press = |t: &Test, from_right: f32, y: f32| {
+        t.click(
+            t.ui.get_menu_right() - from_right,
+            t.ui.get_menu_y() + 12. + y,
+        );
+    };
+    steps! {
+        300 => |t| t.right_click(40., 60.);
+        // Without chapters every row is one higher.
+        300 => |t| t.hover_row(3);
+        400 => move |t| {
+            t.beside("view");
+            let shown = t.player.size.get();
+            t.note("shape", format!("{}x{}", shown.0, shown.1));
+            say(t, "usual");
+            press(t, 41., 133.);
+        };
+        500 => move |t| {
+            say(t, "turned");
+            t.key("\u{1b}");
+            t.key("\u{1b}");
+            let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
+            t.hover(size.width * 0.75, t.ui.get_panel_y());
+        };
+        1500 => |t| {
+            let size = t.ui.get_preview().size();
+            t.note("preview", format!("{} {}x{}", t.ui.get_previewed(), size.width, size.height));
+            t.right_click(40., 60.);
+            t.hover_row(3);
+        };
+        400 => move |t| press(t, 47., 57.);
+        300 => move |t| { say(t, "filled"); press(t, 250., 184.); };
+        300 => move |t| {
+            say(t, "reset");
+            let mut view = t.ui.get_view();
+            view.aspect = 2;
+            t.ui.invoke_adjust_view(view.clone());
+            view.zoom = 0.5;
+            t.ui.invoke_adjust_view(view);
+        };
+        500 => move |t| {
+            say(t, "adjusted");
+            press(t, 250., 184.);
+            press(t, 41., 133.);
+            press(t, 47., 57.);
+            t.ui.invoke_seek_to(0.5, true);
+        };
+        500 => |t| t.player.remember();
+    }
+}
+
+/// The small window, from a usual one and from full screen.
+fn mini_steps() -> VecDeque<Step> {
+    let say = |t: &Test, name: &str| {
+        let (size, place) = (t.ui.window().size(), t.ui.window().position());
+        let window = crate::title_bar::handle(&t.ui).unwrap() as isize;
+        // SAFETY: the window is alive.
+        let above = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } & WS_EX_TOPMOST != 0;
+        let state = (
+            t.ui.get_mini(),
+            above,
+            size.width,
+            size.height,
+            place.x,
+            place.y,
+        );
+        t.note(
+            name,
+            format!(
+                "{} {} {} {} {} {}",
+                state.0, state.1, state.2, state.3, state.4, state.5
+            ),
+        );
+        t.picture(name);
+    };
+    steps! {
+        300 => move |t| { say(t, "before"); t.key("p"); };
+        600 => move |t| { t.hover(60., 80.); };
+        300 => move |t| {
+            say(t, "small");
+            // The middle, though the picture around it would do the same.
+            let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
+            t.click(size.width / 2., size.height / 2.);
+        };
+        300 => |t| {
+            t.note("paused", !t.ui.get_playing());
+            t.key(" ");
+            let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
+            t.click(size.width * 0.75, size.height - 15.);
+        };
+        500 => |t| {
+            t.note("sought", t.ui.get_position());
+            rest(&t.ui);
+        };
+        400 => move |t| {
+            say(t, "resting");
+            let window = crate::title_bar::handle(&t.ui).unwrap() as isize;
+            // An edge on the right, dragged further.
+            let mut place = [100, 100, 740, 200];
+            // SAFETY: the window is alive, and so is the place.
+            unsafe { SendMessageW(window, WM_SIZING, 2, (&raw mut place) as isize) };
+            t.note("dragged", format!("{place:?}"));
+            let mut view = t.ui.get_view();
+            view.turn = 1;
+            t.ui.invoke_adjust_view(view);
+        };
+        600 => move |t| {
+            say(t, "turned");
+            t.ui.invoke_adjust_view(crate::view::usual());
+            t.player.wake();
+            // The upper left button.
+            t.click(26., 26.);
+        };
+        600 => move |t| { say(t, "back"); t.key("f"); };
+        900 => |t| { t.note("full", t.ui.window().is_fullscreen()); t.key("p"); };
+        900 => move |t| { say(t, "from-full"); t.key("\u{1b}"); };
+        600 => move |t| { say(t, "again"); t.key("p"); };
+        600 => |t| {
+            let control = SharedString::from(slint::platform::Key::Control);
+            t.ui.window().dispatch_event(WindowEvent::KeyPressed { text: control.clone() });
+            t.key(",");
+            t.ui.window().dispatch_event(WindowEvent::KeyReleased { text: control });
+        };
+        600 => move |t| { say(t, "settings"); t.note("open", t.ui.get_settings_open()); };
+    }
+}
+
 /// The right edge of the volume button while it is closed.
 fn volume(t: &Test) -> f32 {
     use slint::Model;
@@ -511,13 +658,42 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         let steps = steps! {
             300 => |t| {
                 t.state("resumed");
-                for name in ["sub-delay", "sub-scale", "volume"] {
+                for name in ["sub-delay", "sub-scale", "volume", "video-rotate", "panscan"] {
                     t.note(name, t.player.mpv.read(name));
                 }
                 t.key("\u{f700}");
             };
             200 => |t| { t.picture("resumed"); t.ui.invoke_restart(); };
             500 => |t| t.state("restarted");
+        };
+        wait_until_loaded(test, steps);
+        return;
+    }
+    for (name, steps) in [
+        ("GLIDE_TEST_VIEW", view_steps as fn() -> VecDeque<Step>),
+        ("GLIDE_TEST_MINI", mini_steps),
+    ] {
+        if std::env::var_os(name).is_some() {
+            wait_until_loaded(test, steps());
+            return;
+        }
+    }
+    if std::env::var_os("GLIDE_TEST_PHONE").is_some() {
+        let steps = steps! {
+            0 => |t| {
+                let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
+                t.picture("film");
+                t.hover(size.width * 0.5, t.ui.get_panel_y());
+            };
+            1500 => |t| {
+                let picture = t.ui.get_preview().to_rgba8();
+                let text = picture.map_or(String::new(), |picture| {
+                    let red = |pixel: &slint::Rgba8Pixel| pixel.r > pixel.g;
+                    let ends = (red(&picture.as_slice()[0]), red(picture.as_slice().last().unwrap()));
+                    format!("{}x{} {} {}", picture.width(), picture.height(), ends.0, ends.1)
+                });
+                t.note("preview", text);
+            };
         };
         wait_until_loaded(test, steps);
         return;
@@ -960,9 +1136,9 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             400 => |t| {
                 t.beside("left");
                 t.picture("beside-left");
-                // The third row from the bottom keeps the window on top.
+                // The fourth row from the bottom keeps the window on top.
                 let ui = &t.ui;
-                t.click(ui.get_context_x() + 100., ui.get_context_y() + ui.get_context_height() - 10. - 108.);
+                t.click(ui.get_context_x() + 100., ui.get_context_y() + ui.get_context_height() - 10. - 146.);
             };
             200 => |t| {
                 let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
