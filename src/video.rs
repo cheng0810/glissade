@@ -22,13 +22,13 @@ pub struct Param {
     data: *mut c_void,
 }
 impl Param {
-    fn new<T>(kind: c_int, data: *const T) -> Self {
+    pub fn new<T>(kind: c_int, data: *const T) -> Self {
         Self {
             kind,
             data: data.cast_mut().cast(),
         }
     }
-    const END: Self = Self {
+    pub const END: Self = Self {
         kind: 0,
         data: ptr::null_mut(),
     };

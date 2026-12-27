@@ -1,11 +1,16 @@
 //! Drives the real window for `gui_test.py` and writes what happened.
 use crate::{AppWindow, Player, Video, rest};
 use slint::{
-    ComponentHandle, LogicalPosition, SharedString, Timer,
+    ComponentHandle, LogicalPosition, SharedString, Timer, TimerMode,
     platform::{PointerEventButton, WindowEvent},
 };
 use std::{
-    cell::RefCell, collections::VecDeque, fmt::Write, path::PathBuf, rc::Rc, time::Duration,
+    cell::RefCell,
+    collections::VecDeque,
+    fmt::Write,
+    path::PathBuf,
+    rc::Rc,
+    time::{Duration, Instant},
 };
 
 #[link(name = "opengl32")]
@@ -75,6 +80,26 @@ impl Test {
     }
 }
 
+/// Points along the timeline, for the time until each has its picture.
+fn preview_times(test: Rc<Test>, mut points: VecDeque<f32>, mut times: Vec<String>) {
+    test.ui.invoke_preview_at(-1.);
+    let Some(point) = points.pop_front() else {
+        test.note("preview-ms", times.join(","));
+        return;
+    };
+    let start = Instant::now();
+    test.ui.invoke_preview_at(point);
+    let timer = Rc::new(Timer::default());
+    let own = timer.clone();
+    timer.start(TimerMode::Repeated, Duration::from_millis(2), move || {
+        if test.ui.get_previewed() || start.elapsed() > Duration::from_secs(3) {
+            times.push(format!("{:.0}", start.elapsed().as_secs_f64() * 1000.));
+            own.stop();
+            preview_times(test.clone(), points.clone(), times.clone());
+        }
+    });
+}
+
 type Step = (u64, Box<dyn FnOnce(&Test)>);
 
 fn advance(test: Rc<Test>, mut steps: VecDeque<Step>) {
@@ -121,6 +146,21 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
     let mut steps = VecDeque::new();
     if !speed_only {
         steps = steps! {
+            // The pointer rests on the timeline, at three quarters.
+            0 => |t| {
+                t.player.wake();
+                let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
+                let width = 960f32.min(size.width - 48.);
+                let x = (size.width - width) / 2. + 20. + (width - 40.) * 0.75;
+                let position = LogicalPosition::new(x, size.height - 28. - 104. + 20.);
+                t.ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+            };
+            1200 => |t| {
+                t.note("previewed", t.ui.get_previewed());
+                t.picture("preview");
+                t.ui.window().dispatch_event(WindowEvent::PointerExited);
+            };
+            100 => |t| t.note("preview-left", !t.ui.get_previewed());
             // The controls leave, and the subtitles go down.
             0 => |t| rest(&t.ui);
             600 => |t| { t.state("hidden"); t.picture("hidden"); };
@@ -180,5 +220,11 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         };
         200 => |t| RENDERER.with_borrow(|name| t.note("renderer", name));
     });
+    if speed_only {
+        let own = test.clone();
+        let points = VecDeque::from([0.75, 0.25, 0.9, 0.1, 0.6, 0.4]);
+        steps.push_back((0, Box::new(move |_| preview_times(own, points, Vec::new()))));
+        steps.push_back((3000, Box::new(|_| ())));
+    }
     wait_until_loaded(test, steps);
 }

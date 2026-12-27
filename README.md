@@ -9,13 +9,13 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - Opening a video by argument, drag and drop, or the file dialog
 - Hardware decoding, where mpv supports it
 - Play, pause, seeking, frame steps, speed, volume and full screen
-- A timeline with chapter marks, and the time and chapter under the pointer
+- A timeline with chapter marks, and a picture, the time and the chapter under the pointer
 - Subtitles in a file beside the video, dropped on the window, or chosen in the menu
 - **Subtitles that move up while the controls are shown**, and back down with them
 
 ## Not there yet
 
-Preview pictures on the timeline, a playlist, the previous and next file, remembered positions and settings, an icon, and packages.
+A playlist, the previous and next file, remembered positions and settings, an icon, and packages.
 
 ## Building
 
@@ -40,6 +40,7 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | --- | --- |
 | `src/mpv.rs` | libmpv's client API, loaded from `mpv/` beside the executable |
 | `src/video.rs` | mpv's render API, drawing into Slint's OpenGL framebuffer |
+| `src/preview.rs` | Timeline pictures, from a second mpv on its own thread |
 | `src/main.rs` | Player state, commands and window events |
 | `src/title_bar.rs`, `vendor/` | From Glint |
 | `src/self_test.rs`, `gui_test.py` | The integration test |
@@ -48,6 +49,8 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 Slint clears the window, `BeforeRendering` lets mpv draw, and Slint then draws the controls on top. Commands to mpv never wait, because mpv may itself be waiting for the UI thread to draw.
 
 `ui/main.slint` animates `lift`, and each step sets mpv's `sub-pos`. In ASS files, lines with a position of their own stay where they are. Subtitles that are part of the picture cannot move.
+
+Timeline pictures come from the nearest keyframe, so they can be a few seconds off. The second mpv starts with the first one and leaves after 30 unused seconds.
 
 HDR video is shown in SDR, because the window has an ordinary OpenGL surface.
 

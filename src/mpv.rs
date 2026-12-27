@@ -22,6 +22,7 @@ const FORMAT_MAP: c_int = 8;
 const EVENT_NONE: c_int = 0;
 const EVENT_END_FILE: c_int = 7;
 const EVENT_FILE_LOADED: c_int = 8;
+const EVENT_PLAYBACK_RESTART: c_int = 21;
 const EVENT_PROPERTY_CHANGE: c_int = 22;
 const END_FILE_ERROR: c_int = 4;
 
@@ -105,6 +106,8 @@ impl Value {
 
 pub enum Event {
     Loaded,
+    /// A picture is shown after opening or seeking.
+    Restarted,
     Failed(String),
     Changed(String, Value),
 }
@@ -183,6 +186,7 @@ api! {
     mpv_set_wakeup_callback: fn(Raw, Option<unsafe extern "C" fn(*mut c_void)>, *mut c_void);
     mpv_render_context_create: fn(*mut Raw, Raw, *const crate::video::Param) -> c_int;
     mpv_render_context_set_update_callback: fn(Raw, Option<unsafe extern "C" fn(*mut c_void)>, *mut c_void);
+    mpv_render_context_update: fn(Raw) -> u64;
     mpv_render_context_render: fn(Raw, *const crate::video::Param) -> c_int;
     mpv_render_context_report_swap: fn(Raw);
     mpv_render_context_free: fn(Raw);
@@ -199,6 +203,7 @@ impl Mpv {
         options: &[(&str, &str)],
         observed: &[&str],
         wake: unsafe extern "C" fn(*mut c_void),
+        wake_target: *mut c_void,
     ) -> Result<Self, String> {
         let api = Api::load(library).map_err(|error| error.to_string())?;
         // SAFETY: the handle is checked before it is used.
@@ -222,7 +227,7 @@ impl Mpv {
                 let name = c(name);
                 (mpv.api.mpv_observe_property)(handle, 0, name.as_ptr(), FORMAT_NODE);
             }
-            (mpv.api.mpv_set_wakeup_callback)(handle, Some(wake), ptr::null_mut());
+            (mpv.api.mpv_set_wakeup_callback)(handle, Some(wake), wake_target);
         }
         Ok(mpv)
     }
@@ -268,6 +273,7 @@ impl Mpv {
                 match event.id {
                     EVENT_NONE => return None,
                     EVENT_FILE_LOADED => return Some(Event::Loaded),
+                    EVENT_PLAYBACK_RESTART => return Some(Event::Restarted),
                     EVENT_END_FILE => {
                         let end = &*event.data.cast::<RawEndFile>();
                         if end.reason == END_FILE_ERROR {

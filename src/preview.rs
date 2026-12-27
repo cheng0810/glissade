@@ -1,0 +1,319 @@
+//! Small pictures for the timeline, from a second mpv that never plays.
+//!
+//! It starts with the first request, on a thread of its own, and leaves once unused.
+use crate::{
+    mpv::{Event, Mpv, Raw},
+    video::Param,
+};
+use slint::{Rgba8Pixel, SharedPixelBuffer};
+use std::{
+    ffi::{c_int, c_void},
+    path::PathBuf,
+    ptr,
+    sync::{Arc, Condvar, Mutex, MutexGuard},
+    thread::JoinHandle,
+    time::{Duration, Instant},
+};
+
+const API_TYPE: c_int = 1;
+const SW_SIZE: c_int = 17;
+const SW_FORMAT: c_int = 18;
+const SW_STRIDE: c_int = 19;
+const SW_POINTER: c_int = 20;
+const UPDATE_FRAME: u64 = 1;
+/// How long the second mpv stays after its last picture.
+const UNUSED: Duration = Duration::from_secs(30);
+const OPEN_LIMIT: Duration = Duration::from_secs(5);
+const SEEK_LIMIT: Duration = Duration::from_secs(2);
+/// For a frame that arrives just after mpv reports the end of a seek.
+const FRAME_LIMIT: Duration = Duration::from_millis(200);
+
+const OPTIONS: &[(&str, &str)] = &[
+    ("vo", "libmpv"),
+    ("hwdec", "no"),
+    ("pause", "yes"),
+    ("keep-open", "yes"),
+    ("aid", "no"),
+    ("sid", "no"),
+    ("audio-file-auto", "no"),
+    ("sub-auto", "no"),
+    ("osd-level", "0"),
+    ("hr-seek", "no"),
+    ("profile", "sw-fast"),
+    ("vd-lavc-skiploopfilter", "all"),
+    // One picture is needed, not what follows it.
+    ("demuxer-readahead-secs", "0"),
+    ("demuxer-max-bytes", "8MiB"),
+    ("demuxer-max-back-bytes", "0"),
+    ("ytdl", "no"),
+    ("load-scripts", "no"),
+];
+
+pub type Picture = SharedPixelBuffer<Rgba8Pixel>;
+
+#[derive(Clone)]
+pub struct Request {
+    pub path: String,
+    pub time: f64,
+    pub width: u32,
+    pub height: u32,
+    /// Comes back with the picture.
+    pub key: (u32, i32),
+}
+
+#[derive(Default)]
+struct State {
+    request: Option<Request>,
+    closed: bool,
+    signalled: bool,
+}
+
+#[derive(Default)]
+struct Shared {
+    state: Mutex<State>,
+    changed: Condvar,
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().expect("no panics while locked")
+    }
+    fn update(&self, change: impl FnOnce(&mut State)) {
+        change(&mut self.lock());
+        self.changed.notify_all();
+    }
+    /// Waits for mpv. False once the time is up or the thread should end.
+    fn wait_for_mpv(&self, until: Instant) -> bool {
+        let left = until.saturating_duration_since(Instant::now());
+        let (mut state, _) = self
+            .changed
+            .wait_timeout_while(self.lock(), left, |state| !state.signalled && !state.closed)
+            .expect("no panics while locked");
+        std::mem::take(&mut state.signalled) && !state.closed
+    }
+}
+
+// mpv calls this from its own threads, where its API must not be used.
+unsafe extern "C" fn signal(shared: *mut c_void) {
+    // SAFETY: the thread's `Arc` outlives its mpv.
+    unsafe { &*shared.cast::<Shared>() }.update(|state| state.signalled = true);
+}
+
+pub struct Previews {
+    shared: Arc<Shared>,
+    thread: Option<JoinHandle<()>>,
+    library: PathBuf,
+    deliver: fn((u32, i32), Picture),
+}
+
+impl Previews {
+    pub fn new(library: PathBuf, deliver: fn((u32, i32), Picture)) -> Self {
+        Self {
+            shared: Arc::default(),
+            thread: None,
+            library,
+            deliver,
+        }
+    }
+
+    /// Replaces a request that has not started.
+    pub fn request(&mut self, request: Request) {
+        self.shared.update(|state| state.request = Some(request));
+        if self.thread.is_none() {
+            let (shared, library, deliver) =
+                (self.shared.clone(), self.library.clone(), self.deliver);
+            self.thread = std::thread::Builder::new()
+                .name("previews".into())
+                .spawn(move || work(&shared, &library, deliver))
+                .ok();
+        }
+    }
+}
+
+impl Drop for Previews {
+    fn drop(&mut self) {
+        self.shared.update(|state| state.closed = true);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+fn work(shared: &Arc<Shared>, library: &std::path::Path, deliver: fn((u32, i32), Picture)) {
+    let mut engine: Option<Engine> = None;
+    loop {
+        let limit = if engine.is_some() {
+            UNUSED
+        } else {
+            Duration::MAX
+        };
+        let request = {
+            let waiting = |state: &mut State| state.request.is_none() && !state.closed;
+            let state = shared.lock();
+            let mut state = if limit == Duration::MAX {
+                shared.changed.wait_while(state, waiting)
+            } else {
+                shared
+                    .changed
+                    .wait_timeout_while(state, limit, waiting)
+                    .map(|(state, _)| state)
+                    .map_err(|error| std::sync::PoisonError::new(error.into_inner().0))
+            }
+            .expect("no panics while locked");
+            if state.closed {
+                return;
+            }
+            state.request.take()
+        };
+        let Some(request) = request else {
+            engine = None;
+            continue;
+        };
+        if engine.is_none() {
+            engine = Engine::new(library, shared)
+                .inspect_err(|error| eprintln!("No timeline previews: {error}"))
+                .ok();
+        }
+        if let Some(picture) = engine.as_mut().and_then(|engine| engine.picture(&request)) {
+            deliver(request.key, picture);
+        }
+    }
+}
+
+struct Engine {
+    mpv: Mpv,
+    context: Raw,
+    shared: Arc<Shared>,
+    path: String,
+}
+
+impl Engine {
+    fn new(library: &std::path::Path, shared: &Arc<Shared>) -> Result<Self, String> {
+        let target = Arc::as_ptr(shared).cast_mut().cast();
+        let mpv = Mpv::new(library, OPTIONS, &[], signal, target)?;
+        let params = [Param::new(API_TYPE, c"sw".as_ptr()), Param::END];
+        let mut context = ptr::null_mut();
+        // SAFETY: valid handle, and `shared` outlives the context.
+        unsafe {
+            mpv.check((mpv.api.mpv_render_context_create)(
+                &mut context,
+                mpv.handle,
+                params.as_ptr(),
+            ))?;
+            (mpv.api.mpv_render_context_set_update_callback)(context, Some(signal), target);
+        }
+        Ok(Self {
+            mpv,
+            context,
+            shared: shared.clone(),
+            path: String::new(),
+        })
+    }
+
+    fn picture(&mut self, request: &Request) -> Option<Picture> {
+        if self.path != request.path {
+            self.path.clear();
+            self.mpv.command(&["loadfile", &request.path]);
+            self.settle(request, OPEN_LIMIT)?;
+            self.path.clone_from(&request.path);
+        }
+        self.mpv.command(&[
+            "seek",
+            &format!("{:.3}", request.time),
+            "absolute+keyframes",
+        ]);
+        self.settle(request, SEEK_LIMIT)
+    }
+
+    /// Draws what arrives until mpv has finished a seek. mpv waits for each frame to be drawn.
+    fn settle(&self, request: &Request, limit: Duration) -> Option<Picture> {
+        let mut until = Instant::now() + limit;
+        let mut picture = None;
+        let mut settled = false;
+        loop {
+            while let Some(event) = self.mpv.next_event() {
+                match event {
+                    Event::Restarted => {
+                        settled = true;
+                        until = Instant::now() + FRAME_LIMIT;
+                    }
+                    Event::Failed(_) => return None,
+                    _ => {}
+                }
+            }
+            // SAFETY: valid context, used by this thread only.
+            if unsafe { (self.mpv.api.mpv_render_context_update)(self.context) } & UPDATE_FRAME != 0
+            {
+                picture = self.draw(request.width, request.height);
+            }
+            if settled && picture.is_some() {
+                return picture;
+            }
+            if !self.shared.wait_for_mpv(until) {
+                return if settled { picture } else { None };
+            }
+        }
+    }
+
+    fn draw(&self, width: u32, height: u32) -> Option<Picture> {
+        // Rows of a multiple of 64 bytes are faster to write.
+        let stride = (width as usize * 4).next_multiple_of(64);
+        let mut rows = vec![0u8; stride * height as usize + 64];
+        let offset = rows.as_ptr().align_offset(64);
+        let size = [width as c_int, height as c_int];
+        let params = [
+            Param::new(SW_SIZE, size.as_ptr()),
+            Param::new(SW_FORMAT, c"rgb0".as_ptr()),
+            Param::new(SW_STRIDE, &stride),
+            // SAFETY: the buffer has 64 bytes to spare for the offset.
+            Param::new(SW_POINTER, unsafe { rows.as_mut_ptr().add(offset) }),
+            Param::END,
+        ];
+        // SAFETY: the target holds `height` rows of `stride` bytes and outlives the call.
+        let code =
+            unsafe { (self.mpv.api.mpv_render_context_render)(self.context, params.as_ptr()) };
+        self.mpv.check(code).ok()?;
+        let mut picture = Picture::new(width, height);
+        let lines = rows[offset..].chunks_exact(stride);
+        for (line, row) in picture
+            .make_mut_slice()
+            .chunks_exact_mut(width as usize)
+            .zip(lines)
+        {
+            for (pixel, bytes) in line.iter_mut().zip(row.chunks_exact(4)) {
+                *pixel = Rgba8Pixel::new(bytes[0], bytes[1], bytes[2], 255);
+            }
+        }
+        Some(picture)
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        // SAFETY: freed once, before mpv itself.
+        unsafe { (self.mpv.api.mpv_render_context_free)(self.context) };
+    }
+}
+
+/// The largest size with the video's proportions inside `room`.
+pub fn fit(video: (f64, f64), room: (f64, f64)) -> Option<(u32, u32)> {
+    if video.0 < 1. || video.1 < 1. {
+        return None;
+    }
+    let scale = (room.0 / video.0).min(room.1 / video.1);
+    let side = |length: f64| (length * scale).round().max(2.) as u32;
+    Some((side(video.0), side(video.1)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_keep_the_proportions_of_the_video() {
+        assert_eq!(fit((1920., 1080.), (240., 135.)), Some((240, 135)));
+        assert_eq!(fit((3840., 1600.), (240., 135.)), Some((240, 100)));
+        assert_eq!(fit((1080., 1920.), (240., 135.)), Some((76, 135)));
+        assert_eq!(fit((0., 0.), (240., 135.)), None);
+    }
+}

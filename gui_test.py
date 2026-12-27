@@ -50,6 +50,11 @@ def make_media():
         if not path.exists():
             jobs.append(['-f', 'lavfi', '-i', f'testsrc2=s={size}:r=60:d=12', '-c:v', codec, '-preset', 'ultrafast',
                          '-pix_fmt', 'yuv420p', path])
+    # Red, then green from half way, to tell which part a preview shows.
+    halves = MEDIA / 'halves.mkv'
+    if not halves.exists():
+        jobs.append(['-f', 'lavfi', '-i', 'color=red:s=1280x720:r=24:d=30', '-f', 'lavfi', '-i', 'color=lime:s=1280x720:r=24:d=30',
+                     '-filter_complex', 'concat=n=2', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', 48, '-pix_fmt', 'yuv420p', halves])
     for job in jobs:
         ffmpeg(*job)
     srt = '1\n00:00:00,000 --> 00:01:00,000\n湖面起霧了，我們再等一下。\n'
@@ -86,6 +91,16 @@ def white_rows(path, top, bottom):
     return (rows[0], rows[-1], height) if rows else None
 
 
+def pixel(path, x, y):
+    with open(path, 'rb') as file:
+        file.readline()
+        width, height = map(int, file.readline().split())
+        file.readline()
+        pixels = file.read()
+    at = (int(height * y) * width + int(width * x)) * 3
+    return tuple(pixels[at:at + 3])
+
+
 def check(condition, message, failures):
     print(('ok    ' if condition else 'FAIL  ') + message)
     if not condition:
@@ -95,9 +110,17 @@ def check(condition, message, failures):
 def main():
     make_media()
     failures = []
-    with ThreadPoolExecutor(2) as pool:
+    with ThreadPoolExecutor(3) as pool:
+        halves = pool.submit(play, 'halves', MEDIA / 'halves.mkv')
         runs = {name: pool.submit(play, name, MEDIA / name / 'film.mkv') for name in ('srt', 'ass')}
         reports = {name: run.result() for name, run in runs.items()}
+    report = halves.result()
+    picture = OUTPUT / 'halves/preview.ppm'
+    # In the preview above three quarters of the timeline, and in the video itself.
+    preview, video = pixel(picture, (160 + 20 + 920 * .75) / 1280, (720 - 132 - 60) / 720), pixel(picture, .1, .3)
+    check(report['previewed'] == 'true' and preview[1] > 200 and preview[0] < 50, f'the preview shows the later part {preview}', failures)
+    check(video[0] > 200 and video[1] < 50, f'the video stays where it is {video}', failures)
+    check(report['preview-left'] == 'true', 'the preview leaves with the pointer', failures)
     for name, report in reports.items():
         number = lambda key: float(report[key])
         expect = lambda condition, message: check(condition, f'{name}: {message}', failures)
@@ -129,6 +152,9 @@ def main():
         print(f"      {name}: {report['frames']} draws in 4 s, average {float(report['draw-average-ms']):.2f} ms, "
               f"longest {float(report['draw-longest-ms']):.2f} ms, dropped {drops}, "
               f"decoder {report['hwdec']}, {report['renderer']}")
+        times = [float(time) for time in report['preview-ms'].split(',')]
+        print(f"      {name}: previews after {report['preview-ms']} ms, the first with a new decoder")
+        check(max(times) < 1000, f'{name}: previews appear within a second', failures)
         check(drops <= 3, f'{name}: plays without dropping frames', failures)
     if failures:
         sys.exit(f'{len(failures)} checks failed.')

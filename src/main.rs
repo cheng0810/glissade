@@ -1,18 +1,21 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 //! Glide, a video player. mpv plays, Slint draws the controls over its picture.
 mod mpv;
+mod preview;
 #[cfg(feature = "self-test")]
 mod self_test;
 mod title_bar;
 mod video;
 
 use mpv::{Event, Mpv, Value};
+use preview::{Picture, Previews, Request};
 use slint::{
-    ComponentHandle, ModelRc, RenderingState, SharedString, Timer, TimerMode, VecModel,
+    ComponentHandle, Image, ModelRc, RenderingState, SharedString, Timer, TimerMode, VecModel,
     winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent},
 };
 use std::{
     cell::{Cell, RefCell},
+    collections::HashMap,
     ffi::c_void,
     path::Path,
     rc::Rc,
@@ -24,6 +27,11 @@ use video::Video;
 slint::include_modules!();
 
 const IDLE: Duration = Duration::from_secs(2);
+/// The room for a preview, as in `ui/main.slint`.
+const PREVIEW_ROOM: (f64, f64) = (192., 108.);
+/// Previews along the timeline, about two pixels apart.
+const PREVIEW_STEPS: f32 = 480.;
+const KEPT_PREVIEWS: usize = 128;
 const SPEEDS: [f64; 6] = [1., 1.25, 1.5, 2., 0.5, 0.75];
 const SUBTITLES: [&str; 8] = ["srt", "ass", "ssa", "vtt", "sub", "sup", "smi", "idx"];
 const VIDEOS: [&str; 12] = [
@@ -54,6 +62,8 @@ const OBSERVED: &[&str] = &[
     "media-title",
     "chapter-list",
     "track-list",
+    "dwidth",
+    "dheight",
 ];
 
 thread_local! {
@@ -104,6 +114,13 @@ pub struct Player {
     chapters: RefCell<Vec<Chapter>>,
     idle: Timer,
     pointer: Cell<Option<(f64, f64)>>,
+    path: RefCell<String>,
+    size: Cell<(f64, f64)>,
+    previews: RefCell<Option<Previews>>,
+    kept_previews: RefCell<HashMap<i32, Image>>,
+    /// Counts opened files, so that a late preview is not shown for the next one.
+    file: Cell<u32>,
+    hovered: Cell<Option<i32>>,
 }
 
 impl Player {
@@ -124,6 +141,9 @@ impl Player {
         if has_extension(path, &SUBTITLES) {
             self.mpv.command(&["sub-add", &text, "select"]);
         } else {
+            self.path.replace(text.clone().into_owned());
+            self.file.set(self.file.get() + 1);
+            self.kept_previews.borrow_mut().clear();
             self.mpv.command(&["loadfile", &text]);
             self.mpv.set("pause", "no");
         }
@@ -143,6 +163,7 @@ impl Player {
                     ui.set_loaded(false);
                     ui.set_notice(slint::format!("無法播放這個檔案：{reason}"));
                 }
+                Event::Restarted => {}
                 Event::Changed(name, value) => self.changed(&ui, &name, &value),
             }
         }
@@ -170,6 +191,12 @@ impl Player {
                 ui.set_ended(value.flag());
                 self.wake();
             }
+            "dwidth" => self
+                .size
+                .set((value.number().unwrap_or(0.), self.size.get().1)),
+            "dheight" => self
+                .size
+                .set((self.size.get().0, value.number().unwrap_or(0.))),
             "volume" => ui.set_volume(value.number().unwrap_or(100.) as f32),
             "mute" => ui.set_muted(value.flag()),
             "speed" => {
@@ -225,6 +252,54 @@ impl Player {
             .map(|start| (start / duration) as f32)
             .collect();
         ui.set_chapters(ModelRc::new(VecModel::from(marks)));
+    }
+
+    /// Shows the picture at a point of the timeline. A negative one means that the pointer left.
+    fn preview_at(&self, ui: &AppWindow, part: f32) {
+        let scale = f64::from(ui.window().scale_factor());
+        let room = (PREVIEW_ROOM.0 * scale, PREVIEW_ROOM.1 * scale);
+        let size = preview::fit(self.size.get(), room);
+        let (Some((width, height)), true) = (size, part >= 0.) else {
+            self.hovered.set(None);
+            ui.set_previewed(false);
+            return;
+        };
+        let step = (part * PREVIEW_STEPS).round() as i32;
+        if self.hovered.replace(Some(step)) == Some(step) {
+            return;
+        }
+        if let Some(picture) = self.kept_previews.borrow().get(&step) {
+            ui.set_preview(picture.clone());
+            ui.set_previewed(true);
+            return;
+        }
+        if let Some(previews) = &mut *self.previews.borrow_mut() {
+            previews.request(Request {
+                path: self.path.borrow().clone(),
+                time: f64::from(step as f32 / PREVIEW_STEPS) * self.duration.get(),
+                width,
+                height,
+                key: (self.file.get(), step),
+            });
+        }
+    }
+
+    fn preview_ready(&self, (file, step): (u32, i32), picture: Picture) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        if file != self.file.get() {
+            return;
+        }
+        let picture = Image::from_rgba8(picture);
+        let mut kept = self.kept_previews.borrow_mut();
+        if kept.len() >= KEPT_PREVIEWS {
+            kept.clear();
+        }
+        kept.insert(step, picture.clone());
+        // A picture for a point just passed is closer than the one before it.
+        if self.hovered.get().is_some() {
+            ui.set_preview(picture);
+            ui.set_previewed(true);
+        }
     }
 
     /// The time at a point of the timeline, with its chapter.
@@ -382,6 +457,8 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
         .mpv
         .set("sub-pos", &format!("{:.2}", 100. - percent)));
     on!(on_label_at, |player, ui, part| player.label_at(part).into());
+    on!(on_preview_at, |player, ui, part| player
+        .preview_at(&ui, part));
     on!(on_open_video, |player, ui| {
         if let Some(path) = pick_file(&ui, "影片", &VIDEOS) {
             player.open(&path);
@@ -449,7 +526,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // Tests stay silent.
         options.push(("ao", "null"));
     }
-    let mpv = match Mpv::new(&library, &options, OBSERVED, on_events) {
+    let mpv = match Mpv::new(
+        &library,
+        &options,
+        OBSERVED,
+        on_events,
+        std::ptr::null_mut(),
+    ) {
         Ok(mpv) => Rc::new(mpv),
         Err(error) => {
             rfd::MessageDialog::new()
@@ -467,6 +550,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         chapters: RefCell::default(),
         idle: Timer::default(),
         pointer: Cell::new(None),
+        path: RefCell::default(),
+        size: Cell::default(),
+        previews: RefCell::new(Some(Previews::new(library, |key, picture| {
+            let _ = slint::invoke_from_event_loop(move || {
+                with_player(|player| player.preview_ready(key, picture));
+            });
+        }))),
+        kept_previews: RefCell::default(),
+        file: Cell::default(),
+        hovered: Cell::default(),
     });
     install(&ui, &player);
     PLAYER.set(Some(player.clone()));
@@ -511,6 +604,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "self-test")]
     self_test::start(&ui, &player, &video);
     ui.run()?;
+    player.previews.take();
     drop(video);
     PLAYER.set(None);
     Ok(())

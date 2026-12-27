@@ -29,6 +29,8 @@ export component AppWindow inherits Window {
     in property <[Track]> subtitles;
     in property <[Track]> sounds;
     in property <bool> subtitled;
+    in property <image> preview;
+    in property <bool> previewed;
     in property <bool> fullscreen;
     in property <bool> window-maximized;
     in-out property <bool> shown: true;
@@ -50,6 +52,7 @@ export component AppWindow inherits Window {
     callback scale-subtitles(float);
     callback lift-subtitles(float);
     pure callback label-at(float) -> string;
+    callback preview-at(float);
     callback open-video;
     callback open-subtitle;
     callback toggle-fullscreen;
@@ -71,6 +74,9 @@ export component AppWindow inherits Window {
     property <float> lift: root.shown && root.loaded ? 100 * max(0, (root.clearance - root.margin) / (root.height - root.margin)) : 0;
     animate lift { duration: 220ms; easing: ease-out; }
     changed lift => { root.lift-subtitles(root.lift); }
+
+    property <float> hovered-part: timeline.hovered && panel.visible ? timeline.aim : -1;
+    changed hovered-part => { root.preview-at(root.hovered-part); }
 
     forward-focus: keys;
     keys := FocusScope {
@@ -203,7 +209,22 @@ export component AppWindow inherits Window {
         }
     }
 
-    if timeline.hovered && panel.visible: Rectangle {
+    if timeline.hovered && panel.visible && root.previewed: Rectangle {
+        property <length> shown-width: root.preview.width * 1phx;
+        width: max(self.shown-width, label.preferred-width + 20px);
+        height: root.preview.height * 1phx;
+        x: clamp(panel.x + 20px + timeline.width * timeline.aim - self.width / 2, 8px, root.width - self.width - 8px);
+        y: panel.y - self.height - 8px;
+        border-radius: 10px; background: black; clip: true;
+        Image { width: parent.shown-width; height: parent.height; source: root.preview; }
+        Rectangle {
+            y: parent.height - self.height; height: 24px; background: #0b1220cc;
+            label := Text { text: root.label-at(timeline.aim); color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        Rectangle { border-radius: 10px; border-width: 2px; border-color: #ffffffd9; }
+    }
+
+    if timeline.hovered && panel.visible && !root.previewed: Rectangle {
         x: clamp(panel.x + 20px + timeline.width * timeline.aim - self.width / 2, 8px, root.width - self.width - 8px);
         y: panel.y - self.height - 6px;
         width: hint.preferred-width + 20px; height: 28px; border-radius: 9px; background: #0b1220e6;
