@@ -113,6 +113,9 @@ const LANGUAGES: [&str; 6] = [
     "ko,kor",
 ];
 const FONTS: [&str; 4] = ["Microsoft JhengHei UI", "PMingLiU", "DFKai-SB", "Segoe UI"];
+pub fn font(index: i32) -> &'static str {
+    FONTS[index as usize % FONTS.len()]
+}
 const COLORS: [&str; 3] = ["#FFFFFF", "#FFE59A", "#9FE0FF"];
 const OUTLINES: [&str; 3] = ["1", "1.65", "3"];
 /// Lifts quiet speech and lowers loud noise.

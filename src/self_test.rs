@@ -229,6 +229,85 @@ macro_rules! steps {
     }};
 }
 
+/// Two subtitles at once, chosen in a menu that folds most of them away.
+fn dual_steps() -> VecDeque<Step> {
+    fn row(t: &Test, index: f32) -> f32 {
+        t.ui.get_menu_y() + 12. + index * 42. + 19.
+    }
+    fn note(t: &Test, name: &str) {
+        let listed = |tracks: slint::ModelRc<crate::Track>| {
+            let names = tracks.iter().map(|track| {
+                let mark = match (track.selected, track.second, track.addable) {
+                    (true, ..) => "1",
+                    (_, true, _) => "2",
+                    (.., true) => "+",
+                    _ => "",
+                };
+                format!("{} {}{mark}", track.start, track.detail)
+            });
+            names.collect::<Vec<_>>().join("|")
+        };
+        t.note(&format!("{name}.listed"), listed(t.ui.get_subtitles()));
+        t.note(&format!("{name}.folded"), listed(t.ui.get_more_subtitles()));
+        let read = |property: &str| t.player.mpv.read(property);
+        t.note(
+            &format!("{name}.shown"),
+            format!("{} {}", read("sid"), read("secondary-sid")),
+        );
+        t.note(&format!("{name}.at"), read("secondary-sub-pos"));
+        t.picture(name);
+    }
+    use slint::Model;
+    let seek = |t: &Test, to: f32| t.ui.invoke_seek_to(to / 60., true);
+    steps! {
+        0 => |t| { t.ui.set_menu(1); t.player.mpv.set("pause", "yes"); };
+        300 => |t| {
+            note(t, "before");
+            // The sign on the row of English.
+            t.click(t.ui.get_menu_right() - 32., row(t, 1.));
+        };
+        500 => |t| { note(t, "both"); t.ui.set_menu(0); };
+        0 => move |t| seek(t, 25.);
+        600 => |t| note(t, "two-lines");
+        0 => move |t| seek(t, 45.);
+        600 => |t| {
+            note(t, "broken");
+            t.ui.invoke_scale_subtitles(1.5);
+        };
+        400 => |t| {
+            note(t, "large");
+            t.ui.invoke_scale_subtitles(1.);
+            t.ui.invoke_toggle_fullscreen();
+        };
+        900 => |t| { note(t, "lifted"); t.ui.invoke_toggle_fullscreen(); };
+        600 => |t| t.ui.set_menu(1);
+        // The row that unfolds the rest.
+        300 => |t| t.click(t.ui.get_menu_x() + 100., row(t, 5.));
+        300 => |t| {
+            t.note("unfolded", t.ui.get_unfolded());
+            t.picture("unfolded");
+            // The second becomes the first.
+            t.ui.invoke_choose_subtitle(t.ui.get_subtitles().row_data(1).unwrap().id);
+        };
+        500 => |t| { note(t, "swapped"); t.ui.set_menu(0); };
+        // It is found again after another film, which has no part of it.
+        0 => |t| {
+            let film = PathBuf::from(&*t.player.path.borrow());
+            t.player.open(&film.with_file_name("other.mkv"));
+        };
+        900 => |t| {
+            note(t, "other");
+            let film = PathBuf::from(&*t.player.path.borrow());
+            t.player.open(&film.with_file_name("film.mkv"));
+        };
+        900 => |t| { note(t, "again"); t.ui.set_menu(1); };
+        // The cross on the second row.
+        300 => |t| t.click(t.ui.get_menu_right() - 12. - 20., row(t, 1.));
+        400 => |t| { note(t, "single"); t.ui.invoke_choose_subtitle(0); };
+        400 => |t| note(t, "off");
+    }
+}
+
 /// Drives the settings panel by pointer and keys, and reads what mpv got.
 fn settings_steps() -> VecDeque<Step> {
     // The middle of the control at the right end of a row.
@@ -1046,6 +1125,10 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             600 => |t| t.note("left", !t.ui.get_tip_shown());
         };
         wait_until_loaded(test, steps);
+        return;
+    }
+    if std::env::var_os("GLISSADE_TEST_DUAL").is_some() {
+        wait_until_loaded(test, dual_steps());
         return;
     }
     if std::env::var_os("GLISSADE_TEST_LONE").is_some() {

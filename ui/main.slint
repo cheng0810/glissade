@@ -1,4 +1,4 @@
-import { DarkGlass, Look, GlassButton, Track as Bar, Choice, Stepper, Toast } from "components.slint";
+import { DarkGlass, Look, GlassButton, Track as Bar, Choice, FoldRow, Stepper, Toast } from "components.slint";
 import { ContextMenu } from "context-menu.slint";
 import { PlayHint, CornerHint, Tooltip } from "hints.slint";
 import { Tip, Keyboard } from "look.slint";
@@ -13,7 +13,7 @@ import { SettingsPanel, Settings, KeyRow } from "settings-panel.slint";
 export { Settings, KeyRow, Look, Keyboard, UnfinishedFilm, View, FilmRow }
 
 // A name too long for the list is cut between its start and its end.
-export struct Track { id: int, label: string, start: string, end: string, selected: bool }
+export struct Track { id: int, label: string, start: string, end: string, detail: string, selected: bool, second: bool, addable: bool }
 
 // Where glass is: 0 a panel on the video, 1 the bar below it, 2 the one above, 3 rising from below.
 export struct Place { x: length, y: length, width: length, height: length, radius: length, strength: float, kind: int }
@@ -60,6 +60,9 @@ export component AppWindow inherits Window {
     in property <bool> muted;
     in property <float> speed: 1;
     in property <[Track]> subtitles;
+    // Folded away below those.
+    in property <[Track]> more-subtitles;
+    in-out property <bool> unfolded;
     in property <[Track]> sounds;
     in property <bool> subtitled;
     in property <image> preview;
@@ -79,6 +82,7 @@ export component AppWindow inherits Window {
     changed menu => {
         // An entry that disappears cannot take its words back.
         Tip.words = "";
+        root.unfolded = false;
         root.want-chapter-pictures(root.menu == 4);
         root.want-list-pictures();
         // The focus goes back to what opened the list.
@@ -186,6 +190,8 @@ export component AppWindow inherits Window {
     callback toggle-mute;
     callback choose-speed(float);
     callback choose-subtitle(int);
+    // Shows above the first. 0 for none.
+    callback choose-second(int);
     callback choose-sound(int);
     callback scale-subtitles(float);
     callback delay-subtitles(float);
@@ -241,9 +247,10 @@ export component AppWindow inherits Window {
 
     // The list above the controls. The rows below its tracks keep their place, and a long list
     // scrolls above them.
-    property <length> menu-fixed: 24px + (root.menu == 1 ? 181px : 0px);
-    property <length> menu-wanted: root.menu == 3 ? 6 * 42px - 4px : root.menu == 4 ? root.chapter-rows.length * 63px - 4px : root.menu == 5 ? 203px : max(1, (root.menu == 1 ? root.subtitles : root.sounds).length) * 42px - 4px;
-    property <length> menu-room: clamp(root.menu-wanted, 38px, clamp(root.menu == 4 ? 6 * 63px - 4px : 10000px, 38px, (root.context-open ? root.menu-limit - 8px : panel.y - 32px) - root.video-top - root.menu-fixed));
+    property <length> menu-fixed: 24px + (root.menu == 1 ? 194px : 0px);
+    property <length> menu-wanted: root.menu == 3 ? 6 * 42px - 4px : root.menu == 4 ? root.chapter-rows.length * 63px - 4px : root.menu == 5 ? 203px : (max(1, (root.menu == 1 ? root.subtitles : root.sounds).length) + (root.menu != 1 || root.more-subtitles.length == 0 ? 0 : root.unfolded ? root.more-subtitles.length + 1 : 1)) * 42px - 4px;
+    property <length> menu-room: clamp(root.menu-wanted, 38px, clamp(root.menu == 4 ? 6 * 63px - 4px : 10.5 * 42px, 38px, (root.context-open ? root.menu-limit - 8px : panel.y - 32px) - root.video-top - root.menu-fixed));
+    property <length> menu-scrolled;
     property <length> menu-height: root.menu-fixed + root.menu-room;
     property <length> menu-width: root.menu == 4 ? 300px : root.menu == 5 ? 308px : 276px;
     // Beside the right-click menu, on its other side where there is no room. The first choice is
@@ -640,6 +647,9 @@ export component AppWindow inherits Window {
             border-radius: 22px; solid: root.menu-solid;
             property <int> kind: root.menu;
             changed kind => { scroll.content-y = 0; }
+            property <bool> unfolded: root.unfolded;
+            // Some of what was folded away comes into view.
+            changed unfolded => { scroll.content-y = root.unfolded ? -clamp((tracks.length + 5) * 42px - root.menu-room, 0px, min(tracks.length * 42px, root.menu-wanted - root.menu-room)) : 0px; }
             // Presses between the choices do not reach the video.
             TouchArea { }
             choices := VerticalLayout {
@@ -647,13 +657,28 @@ export component AppWindow inherits Window {
                 scroll := Flickable {
                     height: root.menu-room;
                     content-height: root.menu-wanted;
+                    changed content-y => { root.menu-scrolled = -self.content-y; }
                     VerticalLayout {
                         alignment: start; spacing: 4px;
                         if root.menu != 3: VerticalLayout {
                             spacing: 4px;
                             for track in tracks: Choice {
-                                label: track.label; start: track.start; end: track.end; selected: track.selected;
+                                label: track.label; start: track.start; end: track.end; detail: track.detail;
+                                selected: track.selected; second: track.second; addable: track.addable;
+                                add => { root.choose-second(track.id); }
+                                remove => { root.choose-second(0); }
                                 clicked => { if (root.menu == 1) { root.choose-subtitle(track.id); } else { root.choose-sound(track.id); } if (root.context-open) { root.close-menus(); } }
+                            }
+                            if root.menu == 1 && root.more-subtitles.length > 0: FoldRow { label: @tr("其他 {} 種字幕", root.more-subtitles.length); open <=> root.unfolded; }
+                            if root.menu == 1 && root.unfolded: VerticalLayout {
+                                spacing: 4px;
+                                for track in root.more-subtitles: Choice {
+                                    label: track.label; start: track.start; end: track.end; detail: track.detail;
+                                    selected: track.selected; second: track.second; addable: track.addable;
+                                    add => { root.choose-second(track.id); }
+                                    remove => { root.choose-second(0); }
+                                    clicked => { root.choose-subtitle(track.id); if (root.context-open) { root.close-menus(); } }
+                                }
                             }
                             if tracks.length == 0: Text { height: 38px; text: root.menu == 1 ? @tr("沒有字幕") : @tr("沒有聲音"); color: Look.faint; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                         }
@@ -663,6 +688,7 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
+                if root.menu == 1: Rectangle { height: 9px; Rectangle { x: 12px; width: parent.width - 24px; height: 1px; background: #ffffff1f; } }
                 if root.menu == 1: Choice { label: @tr("關閉字幕"); selected: !root.subtitled; clicked => { root.choose-subtitle(0); if (root.context-open) { root.close-menus(); } } }
                 if root.menu == 1: Choice { label: @tr("載入字幕檔…"); clicked => { root.close-menus(); root.open-subtitle(); } }
                 if root.menu == 1: Rectangle { height: 9px; Rectangle { x: 12px; width: parent.width - 24px; height: 1px; background: #ffffff1f; } }
@@ -685,6 +711,12 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+        }
+        // How far a long list is.
+        if root.menu != 0 && root.menu < 4 && root.loaded && root.menu-wanted > root.menu-room: Rectangle {
+            x: root.menu-right - 8px; width: 4px; border-radius: 2px; background: #ffffff70;
+            y: root.menu-y + 12px + (root.menu-room - self.height) * clamp(root.menu-scrolled / (root.menu-wanted - root.menu-room), 0, 1);
+            height: max(24px, root.menu-room * (root.menu-room / root.menu-wanted));
         }
         context := ContextMenu {
             visible: root.context-open;

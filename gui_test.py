@@ -32,6 +32,7 @@ Dialogue: 0,0:00:00.00,0:01:00.00,Default,,0,0,0,,湖面起霧了，我們再等
 Dialogue: 0,0:00:00.00,0:01:00.00,Default,,0,0,0,,{\\an5\\pos(640,200)}渡口
 '''
 LONG = 'The.Quiet.Lake.S01E03.The.Fog.Lifts.Slowly.2160p.WEB-DL.DDP5.1.HDR.H.265-GROUP'
+SEVERAL = (('ara', ''), ('chi', 'Traditional'), ('cze', ''), ('dan', ''), ('dut', ''), ('eng', ''), ('eng', 'SDH'), ('fre', 'French'), ('ger', ''), ('jpn', ''), ('kor', ''), ('spa', ''))
 FORMATS = (('a.3gp', 'mpeg4', 'aac'), ('b.asf', 'wmv2', 'wmav2'), ('c.mts', 'libx264', 'ac3'), ('d.ogv', 'libtheora', 'libvorbis'),
            ('e.rm', 'rv20', 'ac3'), ('f.rmvb', 'rv20', 'ac3'), ('g.vob', 'mpeg2video', 'ac3'))
 
@@ -117,6 +118,18 @@ def make_media():
     shutil.copy(series / 'ep 1.mkv', long / f'{LONG}.mkv')
     for end in ('.srt', '.zh-TW.srt'):
         (long / f'{LONG}{end}').write_text(srt, encoding='utf-8')
+    # Many subtitles in the film. Those of the first grow to two lines, and to one that has to be broken.
+    several = MEDIA / 'several'
+    several.mkdir(exist_ok=True)
+    grows = '1\n00:00:00,000 --> 00:00:20,000\n湖面起霧了。\n\n2\n00:00:20,000 --> 00:00:40,000\n湖面起霧了，\n我們再等一下。\n\n3\n00:00:40,000 --> 00:01:00,000\n' + '湖面起霧了我們再等一下' * 5 + '\n'
+    (several / 'grows.srt').write_text(grows, encoding='utf-8')
+    (several / 'stays.srt').write_text('1\n00:00:00,000 --> 00:01:00,000\nThe fog is on the lake.\n', encoding='utf-8')
+    if not (several / 'film.mkv').exists():
+        texts = [option for language, title in SEVERAL for option in ('-i', several / ('grows.srt' if title == 'Traditional' else 'stays.srt'))]
+        tags = [option for index, (language, title) in enumerate(SEVERAL)
+                for option in (f'-metadata:s:s:{index}', f'language={language}', f'-metadata:s:s:{index}', f'title={title}', f'-disposition:s:{index}', 0)]
+        ffmpeg('-i', plain, *texts, '-map', 0, *[option for index in range(len(SEVERAL)) for option in ('-map', index + 1)], '-c', 'copy', *tags, several / 'film.mkv')
+        shutil.copy(several / 'film.mkv', several / 'other.mkv')
     for name, files in (('lone', ['2_English']), ('choice', ['2_English', '3_Dansk', '4_Suomi', '5_Norsk', '10_French'])):
         (MEDIA / name / 'subs').mkdir(parents=True, exist_ok=True)
         shutil.copy(series / 'ep 1.mkv', MEDIA / name / 'film.mkv')
@@ -258,6 +271,34 @@ def check_list(first, again, outside, kept, folder, still, failures):
     check(folder == {'rows': 'ep 1.mkv|ep 2.mkv|ep 10.mkv', 'own': 'false'} and not still, f'one press goes back to the folder {folder}', failures)
 
 
+def check_dual(dual, failures):
+    shown = {name: dual[f'{name}.shown'] for name in ('before', 'both', 'swapped', 'other', 'again', 'single', 'off')}
+    check(dual['before.listed'] == '繁體中文 1|English +|English SDH+|Dansk +|Deutsch +' and dual['before.folded'].startswith('Español +|Français +'),
+          f"a long list folds the languages that the user hardly needs [{dual['before.listed']}] [{dual['before.folded']}]", failures)
+    check(shown == {'before': '2 no', 'both': '2 6', 'swapped': '6 2', 'other': '6 no', 'again': '6 2', 'single': '6 no', 'off': 'no no'},
+          f'a second one shows, changes places, belongs to its film and goes {shown}', failures)
+    check(dual['both.listed'].startswith('繁體中文 1|English 2|') and dual['unfolded'] == 'true', f"the list marks both and unfolds [{dual['both.listed']}]", failures)
+    blocks = {}
+    for name in ('both', 'two-lines', 'broken', 'large', 'lifted'):
+        # Rows of white on the left of the menu, joined to blocks: the second, a gap, the first.
+        with open(OUTPUT / f'dual/{name}.ppm', 'rb') as file:
+            file.readline()
+            width, height = map(int, file.readline().split())
+            file.readline()
+            pixels = file.read()
+        rows = [y for y in range(int(height * .4), int(height * .89)) if b'\xff\xff\xff\xff\xff\xff' in pixels[(y * width + width // 4) * 3:(y * width + width * 3 // 4) * 3]]
+        joined = []
+        for y in rows:
+            if joined and y - joined[-1][1] <= 3:
+                joined[-1][1] = y
+            else:
+                joined.append([y, y])
+        blocks[name] = [end - start for start, end in joined if end - start > 5]
+    check([len(blocks[name]) for name in ('both', 'two-lines', 'broken', 'large')] == [2, 3, 3, 4], f'the second stays clear above every line of the first {blocks}', failures)
+    check(float(dual['both.at']) > float(dual['two-lines.at']) == float(dual['broken.at']) > float(dual['large.at']) and float(dual['lifted.at']) < float(dual['broken.at']) - 5,
+          f"and moves up with it {[dual[f'{name}.at'] for name in blocks]}", failures)
+
+
 def main():
     make_media()
     failures = []
@@ -293,6 +334,7 @@ def main():
         mini = pool.submit(play, 'mini', MEDIA / 'halves.mkv', mode='MINI', window='60 50 1100 700 0\n')
         listed = pool.submit(playlist)
         long_list = pool.submit(play, 'list-long', many / '第 9 集　湖畔.mkv', mode='LONG')
+        dual = pool.submit(play, 'dual', MEDIA / 'several/film.mkv', mode='DUAL')
         view = pool.submit(and_again, 'view', MEDIA / 'halves.mkv', mode='VIEW')
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
         start = pool.submit(play, 'start', None, mode='START', films=films)
@@ -395,6 +437,7 @@ def main():
     button = [pixel(OUTPUT / f'start/{name}.ppm', *point(start, 'button')) for name in ('start', 'flowing', 'flowed')]
     apart = [max(abs(a - b) for a, b in zip(button[0], other)) for other in button[1:]]
     check(apart[0] > 20 and apart[1] < 4, f'the main button flows once under the pointer and ends as it began {button}', failures)
+    check_dual(dual.result(), failures)
     lone, choice, inside, formats = lone.result(), choice.result(), inside.result(), formats.result()
     check((lone['names'], lone['subtitled']) == ('2_English.srt', 'true'), f"the only subtitles of the only film show {lone['names']}", failures)
     check((choice['names'], choice['subtitled']) == ('2_English.srt, 3_Dansk.srt, 4_Suomi.srt, 5_Norsk.srt, 10_French.srt', 'false'), f"several are listed in order {choice['names']}", failures)

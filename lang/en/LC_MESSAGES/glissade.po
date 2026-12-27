@@ -376,3 +376,15 @@ msgstr "Add videos…"
 
 msgid "還原清單"
 msgstr "Reset list"
+
+msgid "其他 {} 種字幕"
+msgstr "{} more subtitles"
+
+msgid "第二字幕"
+msgstr "Second"
+
+msgid "關閉第二字幕"
+msgstr "Turn off the second subtitles"
+
+msgid "加為第二字幕"
+msgstr "Show as second subtitles"

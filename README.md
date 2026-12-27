@@ -14,6 +14,7 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - A timeline with chapter marks, and a picture, the time and the chapter under the pointer
 - A list of chapters with pictures, to go on from any of them
 - Subtitles in a file beside the video or in its `Subs` folder, dropped on the window, or chosen in the menu, with their size and delay
+- **Two subtitles at once**, such as Chinese with English above it. The second stays clear of the first, and a film shows both again the next time
 - **Continue watching**: the start screen lists the last two unfinished films
 - Continuing where a film stopped, and remembering the volume and the size of subtitles
 - The previous and next video of the folder, which follows by itself at the end

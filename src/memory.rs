@@ -3,6 +3,7 @@ use crate::{Settings, View, keys::Keys, settings, view};
 use std::{fmt::Write, path::PathBuf};
 
 const KEPT_FILMS: usize = 300;
+const KEPT_LANGUAGES: usize = 3;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Film {
@@ -14,6 +15,8 @@ struct Film {
     view: View,
     /// To its end.
     seen: bool,
+    /// The two subtitles that showed together, or nothing.
+    subtitles: String,
 }
 
 /// A film to go on with: where it is, where it stopped, and how long it is.
@@ -25,6 +28,8 @@ pub struct Memory {
     pub subtitle_scale: f64,
     pub settings: Settings,
     pub keys: Keys,
+    /// Of the subtitles that were chosen, the latest first.
+    pub languages: Vec<String>,
     /// The latest first.
     films: Vec<Film>,
     saved: (String, String),
@@ -69,12 +74,18 @@ impl Memory {
             subtitle_scale: 1.,
             settings: settings::defaults(),
             keys: Keys::default(),
+            languages: Vec::new(),
             films: Vec::new(),
             saved: Default::default(),
         };
         for (key, value) in saved.0.lines().filter_map(|line| line.split_once('=')) {
             let known = settings::read(&mut memory.settings, key, value);
             if known || memory.keys.read(key, value) {
+                continue;
+            }
+            if key == "languages" {
+                let names = value.split(',').filter(|name| !name.is_empty());
+                memory.languages = names.take(KEPT_LANGUAGES).map(str::to_owned).collect();
                 continue;
             }
             let Ok(value) = value.trim().parse::<f64>() else {
@@ -98,6 +109,7 @@ impl Memory {
                 let duration = parts.next().and_then(|n| n.parse().ok());
                 let view = parts.next().and_then(view::read);
                 let seen = parts.next() == Some("seen");
+                let subtitles = parts.next().unwrap_or("").to_owned();
                 Some(Film {
                     position,
                     delay,
@@ -105,6 +117,7 @@ impl Memory {
                     duration: duration.unwrap_or(0.),
                     view: view.unwrap_or_else(view::usual),
                     seen,
+                    subtitles,
                 })
             })
             .take(KEPT_FILMS)
@@ -115,27 +128,27 @@ impl Memory {
 
     fn texts(&self) -> (String, String) {
         let settings = format!(
-            "volume={:.0}\nsubtitle-scale={:.2}\n{}{}",
+            "volume={:.0}\nsubtitle-scale={:.2}\nlanguages={}\n{}{}",
             self.volume,
             self.subtitle_scale,
+            self.languages.join(","),
             settings::text(&self.settings),
             self.keys.text()
         );
         let mut films = String::new();
         for film in &self.films {
+            // What is usual is left out at the end of the line.
+            let view = view::text(&film.view);
+            let seen = if film.seen { "seen" } else { "" };
+            let more = format!("{}\t{seen}\t{}", view.trim_start(), film.subtitles);
             let _ = writeln!(
                 films,
-                "{:.1}\t{:.1}\t{}\t{:.1}{}{}",
+                "{:.1}\t{:.1}\t{}\t{:.1}{}",
                 film.position,
                 film.delay,
                 film.path,
                 film.duration,
-                view::text(&film.view),
-                match film.seen {
-                    true if film.view == view::usual() => "\t\tseen",
-                    true => "\tseen",
-                    false => "",
-                }
+                format!("\t{more}").trim_end_matches('\t'),
             );
         }
         (settings, films)
@@ -165,6 +178,21 @@ impl Memory {
             .map_or_else(view::usual, |film| film.view.clone())
     }
 
+    /// The two subtitles that a film showed together, or nothing.
+    pub fn subtitles(&self, path: &str) -> String {
+        let mut films = self.films.iter();
+        films
+            .find(|film| film.path.eq_ignore_ascii_case(path))
+            .map_or_else(String::new, |film| film.subtitles.clone())
+    }
+
+    /// The user chose subtitles in this language.
+    pub fn read_language(&mut self, name: &str) {
+        self.languages.retain(|known| known != name);
+        self.languages.insert(0, name.replace([',', '\n'], " "));
+        self.languages.truncate(KEPT_LANGUAGES);
+    }
+
     /// Where a film stopped, how long it is, and whether it was seen to its end.
     pub fn progress(&self, path: &str) -> (f64, f64, bool) {
         let mut films = self.films.iter();
@@ -183,6 +211,7 @@ impl Memory {
             .collect()
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn keep_film(
         &mut self,
         path: &str,
@@ -190,12 +219,13 @@ impl Memory {
         delay: f64,
         duration: f64,
         view: View,
+        subtitles: &str,
         ended: bool,
     ) {
         let seen = ended || position == 0. && self.progress(path).2;
         self.films
             .retain(|film| !film.path.eq_ignore_ascii_case(path));
-        if position > 0. || delay != 0. || view != view::usual() || seen {
+        if position > 0. || delay != 0. || view != view::usual() || seen || !subtitles.is_empty() {
             let path = path.to_owned();
             self.films.insert(
                 0,
@@ -206,6 +236,7 @@ impl Memory {
                     duration,
                     view,
                     seen,
+                    subtitles: subtitles.to_owned(),
                 },
             );
             self.films.truncate(KEPT_FILMS);
@@ -242,13 +273,32 @@ mod tests {
         memory.volume = 70.;
         memory.subtitle_scale = 1.3;
         memory.settings.skip = 30;
+        for name in ["English", "日本語", "English"] {
+            memory.read_language(name);
+        }
         assert!(memory.keys.assign(0, "p"));
         let turned = View {
             turn: 1,
             ..view::usual()
         };
-        memory.keep_film("C:\\a.mkv", 61.5, -0.5, 200., view::usual(), false);
-        memory.keep_film("C:\\山谷 清晨.mkv", 100., 0., 5400., turned.clone(), false);
+        memory.keep_film(
+            "C:\\a.mkv",
+            61.5,
+            -0.5,
+            200.,
+            view::usual(),
+            "#2|a.srt",
+            false,
+        );
+        memory.keep_film(
+            "C:\\山谷 清晨.mkv",
+            100.,
+            0.,
+            5400.,
+            turned.clone(),
+            "",
+            false,
+        );
         let latest = memory.unfinished()[0].clone();
         assert_eq!(latest, ("C:\\山谷 清晨.mkv".into(), 100., 5400.));
         let read = Memory::parse(None, memory.texts());
@@ -258,21 +308,31 @@ mod tests {
         assert_eq!(read.keys, memory.keys);
         assert_eq!(read.film("c:\\A.mkv"), (61.5, -0.5));
         assert_eq!(read.film("C:\\b.mkv"), (0., 0.));
+        assert_eq!(read.subtitles("c:\\a.mkv"), "#2|a.srt");
+        assert_eq!(read.languages, ["English", "日本語"]);
         // Seen to the end, with subtitles in time: nothing to keep.
-        memory.keep_film("C:\\a.mkv", 0., 0., 200., view::usual(), false);
+        memory.keep_film("C:\\a.mkv", 0., 0., 200., view::usual(), "", false);
         assert_eq!(memory.films.len(), 1);
         // But not how it was turned.
-        memory.keep_film("C:\\山谷 清晨.mkv", 0., 0., 5400., turned.clone(), false);
+        memory.keep_film(
+            "C:\\山谷 清晨.mkv",
+            0.,
+            0.,
+            5400.,
+            turned.clone(),
+            "",
+            false,
+        );
         assert_eq!(memory.view("C:\\山谷 清晨.mkv"), turned);
         // Nor that it was seen to its end, until it is seen again.
         for name in ["C:\\b.mkv", "C:\\山谷 清晨.mkv"] {
             let view = memory.view(name);
-            memory.keep_film(name, 0., 0., 90., view.clone(), true);
+            memory.keep_film(name, 0., 0., 90., view.clone(), "", true);
             let mut read = Memory::parse(None, memory.texts());
             assert_eq!(read.films, memory.films);
-            read.keep_film(name, 0., 0., 90., view.clone(), false);
+            read.keep_film(name, 0., 0., 90., view.clone(), "", false);
             assert_eq!(read.progress(name), (0., 90., true));
-            read.keep_film(name, 40., 0., 90., view, false);
+            read.keep_film(name, 40., 0., 90., view, "", false);
             assert_eq!(read.progress(name), (40., 90., false));
         }
     }

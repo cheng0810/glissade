@@ -41,6 +41,10 @@ struct RawProperty {
     data: *const c_void,
 }
 #[repr(C)]
+struct RawReply {
+    result: RawNode,
+}
+#[repr(C)]
 struct RawEndFile {
     reason: c_int,
     error: c_int,
@@ -113,6 +117,8 @@ pub enum Event {
     Changed(String, Value),
     /// Whether a command from `ask` worked.
     Answered(bool),
+    /// The bounds that `measure` asked for.
+    Measured(Value),
 }
 
 unsafe fn text(pointer: *const c_char) -> String {
@@ -258,6 +264,13 @@ impl Mpv {
         self.send(1, arguments);
     }
 
+    /// Asks how much room a line of ASS would take in a window 720 high. Nothing of it shows.
+    pub fn measure(&self, line: &str) {
+        let hidden = ["0", "720", "0", "yes", "yes"];
+        let start = ["osd-overlay", "1", "ass-events", line];
+        self.send(2, &[&start[..], &hidden].concat());
+    }
+
     fn send(&self, tag: u64, arguments: &[&str]) {
         let arguments: Vec<_> = arguments.iter().map(|argument| c(argument)).collect();
         let mut pointers: Vec<_> = arguments.iter().map(|argument| argument.as_ptr()).collect();
@@ -293,6 +306,10 @@ impl Mpv {
                     EVENT_PLAYBACK_RESTART => return Some(Event::Restarted),
                     EVENT_COMMAND_REPLY if event.userdata == 1 => {
                         return Some(Event::Answered(event.error >= 0));
+                    }
+                    EVENT_COMMAND_REPLY if event.userdata == 2 && event.error >= 0 => {
+                        let reply = &*event.data.cast::<RawReply>();
+                        return Some(Event::Measured(value(&reply.result)));
                     }
                     EVENT_END_FILE => {
                         let end = &*event.data.cast::<RawEndFile>();

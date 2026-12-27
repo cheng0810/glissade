@@ -109,15 +109,24 @@ export component Choice inherits Rectangle {
     // The two parts of the label when it is cut in the middle, or nothing.
     in property <string> start;
     in property <string> end;
+    // Beside the label, fainter.
+    in property <string> detail;
     in property <bool> selected;
-    property <length> room: root.width - 44px;
+    // Shows together with the selected one, and can be taken away.
+    in property <bool> second;
+    // Can become that.
+    in property <bool> addable;
+    callback add;
+    callback remove;
+    property <length> room: root.width - (root.second ? pill.width + 30px : 44px) - (root.detail != "" ? more.preferred-width + 9px : 0px);
     property <bool> cut: head.preferred-width + tail.preferred-width > root.room;
+    property <bool> hides: root.start != "" && root.detail == "" && root.start + root.end != root.label;
     // Gets the focus when its list opens from the keyboard.
     in property <bool> first: root.selected;
     callback clicked;
     height: 38px;
     border-radius: 12px;
-    background: Look.back(root.selected, touch.has-hover, touch.pressed);
+    background: root.second ? (touch.has-hover ? Look.selected : Look.selected.with-alpha(0.22)) : Look.back(root.selected, touch.has-hover, touch.pressed);
     animate background { duration: 120ms; }
     accessible-role: button;
     accessible-label: root.label;
@@ -126,10 +135,14 @@ export component Choice inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     head := Text {
         x: 12px; width: root.cut ? max(0px, root.room - tail.width) : self.preferred-width;
-        text: root.end != "" ? root.start : root.label; color: root.selected ? white : Look.text; font-size: 13px;
+        text: root.start != "" ? root.start : root.label; color: root.selected ? white : Look.text; font-size: 13px;
         vertical-alignment: center; overflow: elide;
     }
     tail := Text { x: head.x + head.width; text: root.end; color: head.color; font-size: 13px; vertical-alignment: center; }
+    more := Text {
+        x: tail.x + tail.width + 9px; text: root.detail; color: root.selected ? #e4dcf6 : Look.faint; font-size: 12px;
+        vertical-alignment: center;
+    }
     if root.selected: Text {
         x: parent.width - 28px; text: "\u{e73e}"; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: white;
         vertical-alignment: center;
@@ -137,8 +150,53 @@ export component Choice inherits Rectangle {
     Reach { round: 12px; first: root.first; pressed => { root.clicked(); } }
     touch := TouchArea {
         mouse-cursor: pointer; clicked => { Tip.hide(root.label); root.clicked(); }
-        changed has-hover => { if (self.has-hover && root.cut) { Tip.show(root.label, "", root.absolute-position, root.width, root.height); } else { Tip.hide(root.label); } }
+        changed has-hover => { if (self.has-hover && (root.cut || root.hides)) { Tip.show(root.label, "", root.absolute-position, root.width, root.height); } else { Tip.hide(root.label); } }
     }
+    pill := Rectangle {
+        visible: root.second;
+        x: parent.width - self.width - 8px;
+        width: words.preferred-width + 38px; height: 22px; border-radius: 11px;
+        background: take.pressed ? #ffffff47 : take.has-hover ? #ffffff38 : #ffffff24;
+        accessible-role: button;
+        accessible-label: @tr("關閉第二字幕");
+        accessible-action-default => { root.remove(); }
+        words := Text { x: 10px; text: @tr("第二字幕"); color: white; font-size: 12px; vertical-alignment: center; }
+        Text { x: parent.width - 19px; text: "\u{e8bb}"; font-family: "Segoe MDL2 Assets"; font-size: 9px; color: white; vertical-alignment: center; }
+        Reach { enabled: root.second; pressed => { root.remove(); } }
+        take := TouchArea { enabled: root.second; mouse-cursor: pointer; clicked => { root.remove(); } }
+    }
+    if root.addable: plus := Rectangle {
+        x: parent.width - 34px; width: 28px; height: 28px; border-radius: 14px;
+        background: put.pressed ? #ffffff38 : put.has-hover ? #ffffff24 : #ffffff00;
+        accessible-role: button;
+        accessible-label: @tr("加為第二字幕");
+        accessible-action-default => { root.add(); }
+        Text { text: "+"; color: put.has-hover ? white : Look.faint; font-size: 17px; horizontal-alignment: center; vertical-alignment: center; }
+        Reach { pressed => { root.add(); } }
+        put := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Tip.hide(@tr("加為第二字幕")); root.add(); }
+            changed has-hover => { if (self.has-hover) { Tip.show(@tr("加為第二字幕"), "", plus.absolute-position, plus.width, plus.height); } else { Tip.hide(@tr("加為第二字幕")); } }
+        }
+    }
+}
+
+// The row that unfolds the rest of its list.
+export component FoldRow inherits Rectangle {
+    in property <string> label;
+    in-out property <bool> open;
+    height: 38px; border-radius: 12px;
+    background: Look.back(false, touch.has-hover, touch.pressed);
+    animate background { duration: 120ms; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-expandable: true;
+    accessible-expanded: root.open;
+    accessible-action-default => { root.open = !root.open; }
+    Text { x: 12px; text: root.label; color: Look.action; font-size: 13px; vertical-alignment: center; }
+    Text { x: parent.width - 27px; text: root.open ? "\u{e70e}" : "\u{e70d}"; font-family: "Segoe MDL2 Assets"; font-size: 11px; color: Look.action; vertical-alignment: center; }
+    Reach { round: 12px; pressed => { root.open = !root.open; } }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.open = !root.open; } }
 }
 
 component StepButton inherits Rectangle {

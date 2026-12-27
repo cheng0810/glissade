@@ -19,6 +19,7 @@ mod self_test;
 mod settings;
 mod single;
 mod still;
+mod subtitles;
 mod title_bar;
 mod update;
 mod video;
@@ -98,6 +99,7 @@ const OBSERVED: &[&str] = &[
     "dwidth",
     "dheight",
     "video-params/rotate",
+    "sub-text",
 ];
 
 thread_local! {
@@ -157,6 +159,7 @@ pub struct Player {
     offered: RefCell<Vec<PathBuf>>,
     memory: RefCell<Memory>,
     delay: Cell<f64>,
+    shown: subtitles::Shown,
     saver: Timer,
     screenshot: RefCell<String>,
     /// What plays one after another.
@@ -258,7 +261,10 @@ impl Player {
             self.chapter_pictures.borrow_mut().clear();
             self.want_chapter_pictures(false);
             // Starting there is faster than going there afterwards.
-            let mut options = format!("start={position:.1},sub-delay={delay:.1}");
+            self.expect_subtitles(self.memory.borrow().subtitles(&text));
+            let mut options = format!(
+                "start={position:.1},sub-delay={delay:.1},secondary-sub-delay={delay:.1},secondary-sid=no"
+            );
             for (name, value) in self.view_options(&view) {
                 options += &format!(",{name}={value}");
             }
@@ -337,6 +343,7 @@ impl Player {
                 self.delay.get(),
                 duration,
                 view,
+                &self.shown.pair.borrow(),
                 duration > 0. && self.position.get() > duration * 0.95,
             );
         }
@@ -540,6 +547,7 @@ impl Player {
             match event {
                 Event::Loaded => {
                     self.ready.set(true);
+                    self.find_subtitles();
                     ui.set_loaded(true);
                     ui.set_notice(SharedString::new());
                     self.show_neighbors();
@@ -560,6 +568,7 @@ impl Player {
                     );
                 }
                 Event::Restarted => self.end_still(&ui),
+                Event::Measured(size) => self.subtitle_measured(&size),
                 Event::Answered(worked) => {
                     let text = if worked {
                         {
@@ -672,8 +681,9 @@ impl Player {
                     .collect();
                 self.show_chapters(ui);
             }
+            "sub-text" => self.subtitle_text(value.text().unwrap_or("")),
             "track-list" => {
-                let tracks = |kind: &str| -> Vec<Track> {
+                let tracks = |kind: &str| -> Vec<&Value> {
                     let offered = self.offered.borrow();
                     let place = |track: &Value| {
                         let file = track.get("external-filename").text().map(Path::new);
@@ -686,21 +696,6 @@ impl Player {
                     // All others stay first, in mpv's order.
                     tracks.sort_by_key(|track| place(track));
                     tracks
-                        .into_iter()
-                        .map(|track| {
-                            let id = track.get("id").number().unwrap_or(0.) as i32;
-                            let label = track_label(track, id);
-                            let external = track.get("external-filename").text().is_some();
-                            let end = if external { name_end(&label) } else { "" };
-                            Track {
-                                id,
-                                start: label[..label.len() - end.len()].into(),
-                                end: end.into(),
-                                label: label.into(),
-                                selected: track.get("selected").flag(),
-                            }
-                        })
-                        .collect()
                 };
                 let subtitles = tracks("sub");
                 // The list with the added file also has those in the film.
@@ -711,15 +706,24 @@ impl Player {
                     if let [only] = &subtitles[..]
                         && added
                     {
-                        self.mpv.set("sid", &only.id.to_string());
+                        let id = only.get("id").number().unwrap_or(0.);
+                        self.mpv.set("sid", &id.to_string());
                     } else if !added {
                         // The list from before the file was added.
                         self.show_only_subtitle.set(true);
                     }
                 }
-                ui.set_subtitled(subtitles.iter().any(|track| track.selected));
-                ui.set_subtitles(refill(ui.get_subtitles(), subtitles));
-                ui.set_sounds(refill(ui.get_sounds(), tracks("audio")));
+                self.list_subtitles(ui, &subtitles);
+                let sounds = tracks("audio").into_iter().map(|track| {
+                    let id = track.get("id").number().unwrap_or(0.) as i32;
+                    Track {
+                        id,
+                        label: subtitles::label(track, id).into(),
+                        selected: track.get("selected").flag(),
+                        ..Track::default()
+                    }
+                });
+                ui.set_sounds(refill(ui.get_sounds(), sounds.collect()));
             }
             _ => {}
         }
@@ -986,31 +990,6 @@ fn name_end(name: &str) -> &str {
     }
 }
 
-fn track_label(track: &Value, id: i32) -> String {
-    let file = track.get("external-filename").text().map(Path::new);
-    if let Some(name) = file.and_then(Path::file_name) {
-        return name.to_string_lossy().into_owned();
-    }
-    let language = track.get("lang").text().map(|code| {
-        match code.to_ascii_lowercase().as_str() {
-            "zh-tw" | "zh-hant" | "cht" | "tc" => "繁體中文",
-            "zh-cn" | "zh-hans" | "chs" | "sc" => "簡體中文",
-            "zh" | "chi" | "zho" => "中文",
-            "en" | "eng" => "English",
-            "ja" | "jpn" | "jp" => "日本語",
-            "ko" | "kor" => "한국어",
-            _ => code,
-        }
-        .to_owned()
-    });
-    let title = track.get("title").text().map(str::to_owned);
-    match (language, title) {
-        (Some(language), Some(title)) if title != language => format!("{language} · {title}"),
-        (Some(name), _) | (None, Some(name)) => name,
-        (None, None) => say!("軌道 {id}", "Track {id}"),
-    }
-}
-
 fn choose_file(ui: &AppWindow, name: &str, extensions: &[&str]) {
     let dialog = rfd::FileDialog::new()
         .add_filter(name, extensions)
@@ -1131,16 +1110,10 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
         };
         ui.invoke_announce(text.into(), SharedString::new());
     });
-    on!(on_choose_subtitle, |player, ui, id| {
-        player.mpv.set(
-            "sid",
-            &if id == 0 {
-                "no".to_owned()
-            } else {
-                id.to_string()
-            },
-        );
-    });
+    on!(on_choose_subtitle, |player, ui, id| player
+        .choose_subtitle(&ui, id));
+    on!(on_choose_second, |player, ui, id| player
+        .choose_second(&ui, id));
     on!(on_choose_sound, |player, ui, id| player
         .mpv
         .set("aid", &id.to_string()));
@@ -1148,18 +1121,19 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
         let scale = (f64::from(scale) * 10.).round().clamp(5., 20.) / 10.;
         player.memory.borrow_mut().subtitle_scale = scale;
         ui.set_subtitle_scale(scale as f32);
-        player.mpv.set("sub-scale", &format!("{scale:.2}"));
+        player.scale_subtitles(scale);
     });
     on!(on_delay_subtitles, |player, ui, delay| {
         // Adding zero turns a negative zero into a plain one.
         let delay = (f64::from(delay) * 10.).round().clamp(-600., 600.) / 10. + 0.;
         player.show_delay(delay);
-        player.mpv.set("sub-delay", &format!("{delay:.1}"));
+        for name in ["sub-delay", "secondary-sub-delay"] {
+            player.mpv.set(name, &format!("{delay:.1}"));
+        }
     });
     // Called for every step of the animation in `ui/main.slint`.
     on!(on_lift_subtitles, |player, ui, percent| player
-        .mpv
-        .set("sub-pos", &format!("{:.2}", 100. - percent)));
+        .lift_subtitles(f64::from(percent)));
     on!(on_label_at, |player, ui, part| player.label_at(part).into());
     on!(on_preview_at, |player, ui, part| player
         .preview_at(&ui, part));
@@ -1325,7 +1299,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let chosen = settings::options(&memory.settings);
     let mut options = OPTIONS.to_vec();
     options.extend(chosen.iter().map(|(name, value)| (*name, value.as_str())));
-    options.extend([("volume", kept.0.as_str()), ("sub-scale", &kept.1)]);
+    let second = subtitles::second_scale(memory.subtitle_scale);
+    options.extend([
+        ("volume", kept.0.as_str()),
+        ("sub-scale", &kept.1),
+        ("secondary-sub-scale", &second),
+    ]);
     if cfg!(feature = "self-test") {
         // Tests stay silent.
         options.push(("ao", "null"));
@@ -1362,6 +1341,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         offered: RefCell::default(),
         memory: RefCell::new(memory),
         delay: Cell::default(),
+        shown: subtitles::Shown::default(),
         saver: Timer::default(),
         screenshot: RefCell::default(),
         files: RefCell::default(),
@@ -1535,30 +1515,6 @@ mod tests {
         assert!(has_extension(Path::new("a.SRT"), &SUBTITLES));
         assert!(!has_extension(Path::new("a.mkv"), &SUBTITLES));
         assert!(!has_extension(Path::new("srt"), &SUBTITLES));
-    }
-
-    #[test]
-    fn tracks_are_named_by_language_and_title() {
-        let track = |entries: &[(&str, &str)]| {
-            Value::Map(
-                entries
-                    .iter()
-                    .map(|(key, text)| (key.to_string(), Value::Text(text.to_string())))
-                    .collect(),
-            )
-        };
-        assert_eq!(track_label(&track(&[("lang", "zh-TW")]), 1), "繁體中文");
-        assert_eq!(
-            track_label(&track(&[("lang", "eng"), ("title", "SDH")]), 1),
-            "English · SDH"
-        );
-        assert_eq!(track_label(&track(&[]), 3), "軌道 3");
-        let file = [
-            ("lang", "zh-TW"),
-            ("title", "zh-TW.srt"),
-            ("external-filename", "C:\\films\\film.zh-TW.srt"),
-        ];
-        assert_eq!(track_label(&track(&file), 1), "film.zh-TW.srt");
     }
 
     #[test]
