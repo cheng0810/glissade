@@ -1,6 +1,8 @@
 import { DarkGlass, GlassButton, Track as Bar, Choice, Stepper, Toast } from "components.slint";
 import { ContextMenu } from "context-menu.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
+import { SettingsPanel, Settings, KeyRow } from "settings-panel.slint";
+export { Settings, KeyRow }
 
 export struct Track { id: int, label: string, selected: bool }
 
@@ -43,6 +45,16 @@ export component AppWindow inherits Window {
     in property <float> subtitle-delay;
     in property <string> subtitle-delay-text: "0.0s";
     in property <bool> pinned;
+    in-out property <Settings> settings;
+    in-out property <bool> settings-open;
+    in-out property <int> settings-tab <=> settings.tab;
+    in property <[KeyRow]> key-rows;
+    in property <[string]> devices;
+    in property <int> device-index;
+    in property <string> pictures-text;
+    in property <string> version;
+    property <bool> hurrying;
+    property <int> loudest: root.settings.boost ? 150 : 100;
     in property <bool> has-previous;
     in property <bool> has-next;
     // The right-click menu, at the pointer.
@@ -68,6 +80,16 @@ export component AppWindow inherits Window {
     callback toggle-pinned;
     callback restart;
     callback step-file(int);
+    callback apply-settings;
+    callback find-devices;
+    callback choose-device(int);
+    callback choose-pictures;
+    callback forget-films;
+    callback reset-keys;
+    // The number of the action a key is for, or -1.
+    callback action-of(string) -> int;
+    callback assign-key(int, string) -> bool;
+    callback hurry(bool);
     pure callback label-at(float) -> string;
     callback preview-at(float);
     callback open-video;
@@ -111,33 +133,71 @@ export component AppWindow inherits Window {
         root.menu = 0; root.context-open = true;
         root.wake();
     }
+    function show-settings(open: bool) {
+        root.menu = 0; root.context-open = false;
+        root.settings-open = open;
+        if (open) { root.find-devices(); }
+        root.wake();
+    }
+    function show-menu(kind: int) { root.settings-open = false; root.menu = kind; root.wake(); }
+    public function stop-hurry() { if (root.hurrying) { root.hurrying = false; root.hurry(false); } }
+    // The order is the one in `src/keys.rs`.
+    function run-action(action: int) {
+        if (action == 10) { root.toggle-fullscreen(); }
+        if (action == 12) { root.toggle-pinned(); }
+        if (!root.loaded) { return; }
+        if (action == 0) { root.toggle-play(); }
+        if (action == 1) { root.seek-by(-root.settings.skip); }
+        if (action == 2) { root.seek-by(root.settings.skip); }
+        if (action == 3) { root.set-level(root.volume + 5); }
+        if (action == 4) { root.set-level(root.volume - 5); }
+        if (action == 5) { root.step-file(-1); }
+        if (action == 6) { root.step-file(1); }
+        if (action == 7) { root.step-frame(false); }
+        if (action == 8) { root.step-frame(true); }
+        if (action == 9) { root.toggle-mute(); }
+        if (action == 11) { root.take-picture(); }
+    }
 
     forward-focus: keys;
     keys := FocusScope {
-        property <string> key;
+        property <bool> forward-down;
+        property <int> action;
         key-pressed(event) => {
-            // Shift and Caps Lock make no difference.
-            self.key = event.text.to-lowercase();
             root.wake();
-            if (event.text == Key.Escape) {
-                if (root.context-open) { root.context-open = false; } else if (root.menu != 0) { root.menu = 0; } else if (root.fullscreen) { root.toggle-fullscreen(); }
+            if (settings.capturing >= 0) {
+                if (event.text == Key.Escape || root.assign-key(settings.capturing, event.text)) { settings.capturing = -1; }
                 return accept;
             }
-            if (self.key == "o" && event.modifiers.control) { root.open-video(); return accept; }
-            if (self.key == "f" || event.text == Key.F11) { root.toggle-fullscreen(); return accept; }
-            if (self.key == "t") { root.toggle-pinned(); return accept; }
-            if (!root.loaded) { return reject; }
-            if (self.key == "s") { root.take-picture(); return accept; }
-            if (event.text == " ") { root.toggle-play(); return accept; }
-            if (event.text == Key.LeftArrow) { root.seek-by(-10); return accept; }
-            if (event.text == Key.RightArrow) { root.seek-by(10); return accept; }
-            if (event.text == Key.UpArrow) { root.set-level(root.volume + 5); return accept; }
-            if (event.text == Key.DownArrow) { root.set-level(root.volume - 5); return accept; }
-            if (event.text == Key.PageUp) { root.step-file(-1); return accept; }
-            if (event.text == Key.PageDown) { root.step-file(1); return accept; }
-            if (event.text == ",") { root.step-frame(false); return accept; }
-            if (event.text == ".") { root.step-frame(true); return accept; }
-            if (self.key == "m") { root.toggle-mute(); return accept; }
+            if (event.text == Key.Escape) {
+                if (root.context-open) { root.context-open = false; } else if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.fullscreen) { root.toggle-fullscreen(); }
+                return accept;
+            }
+            if (event.modifiers.control) {
+                if (event.text == "o" || event.text == "O") { root.open-video(); return accept; }
+                if (event.text == ",") { root.show-settings(!root.settings-open); return accept; }
+                return reject;
+            }
+            if (event.text == Key.F11) { root.toggle-fullscreen(); return accept; }
+            self.action = root.action-of(event.text);
+            if (self.action < 0) { return reject; }
+            if (self.action == 2 && root.settings.hold > 0 && root.loaded) {
+                // A short press goes forward when it ends, a long one plays faster meanwhile.
+                self.forward-down = true;
+                if (event.repeat && !root.hurrying) { root.hurrying = true; root.hurry(true); }
+                return accept;
+            }
+            // Only what goes on step by step repeats while its key is held.
+            if (event.repeat && (self.action == 0 || self.action == 5 || self.action == 6 || self.action > 8)) { return accept; }
+            root.run-action(self.action);
+            return accept;
+        }
+        key-released(event) => {
+            if (self.forward-down && root.action-of(event.text) == 2) {
+                self.forward-down = false;
+                if (root.hurrying) { root.stop-hurry(); } else { root.run-action(2); }
+                return accept;
+            }
             return reject;
         }
     }
@@ -145,7 +205,7 @@ export component AppWindow inherits Window {
     TouchArea {
         mouse-cursor: root.visible-controls ? default : none;
         clicked => {
-            if (root.menu != 0) { root.menu = 0; } else if (root.loaded) { root.toggle-play(); }
+            if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.loaded) { root.toggle-play(); }
         }
         double-clicked => { root.toggle-fullscreen(); }
         pointer-event(event) => {
@@ -157,14 +217,14 @@ export component AppWindow inherits Window {
         background: @linear-gradient(160deg, #1b2538 0%, #0d1422 100%);
         VerticalLayout {
             alignment: center; spacing: 18px;
-            Text { text: root.notice != "" ? root.notice : "把影片拖進來"; color: #eef3fb; font-size: 20px; horizontal-alignment: center; }
+            Text { text: root.notice != "" ? root.notice : @tr("把影片拖進來"); color: #eef3fb; font-size: 20px; horizontal-alignment: center; }
             HorizontalLayout {
                 alignment: center;
                 Rectangle {
                     width: 132px; height: 44px; border-radius: 22px;
                     background: open.has-hover ? #4a96f7 : #2b7be6;
-                    accessible-role: button; accessible-label: "開啟檔案"; accessible-action-default => { root.open-video(); }
-                    Text { text: "開啟檔案"; color: white; font-size: 14px; }
+                    accessible-role: button; accessible-label: @tr("開啟檔案"); accessible-action-default => { root.open-video(); }
+                    Text { text: @tr("開啟檔案"); color: white; font-size: 14px; }
                     open := TouchArea { mouse-cursor: pointer; clicked => { root.open-video(); } }
                 }
             }
@@ -213,7 +273,7 @@ export component AppWindow inherits Window {
                             label: track.label; selected: track.selected;
                             clicked => { if (root.menu == 1) { root.choose-subtitle(track.id); } else { root.choose-sound(track.id); } }
                         }
-                        if tracks.length == 0: Text { height: 40px; text: root.menu == 1 ? "  沒有字幕" : "  沒有聲音"; color: #aeb9cc; font-size: 13px; vertical-alignment: center; }
+                        if tracks.length == 0: Text { height: 40px; text: root.menu == 1 ? @tr("沒有字幕") : @tr("沒有聲音"); color: #aeb9cc; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     if root.menu == 3: VerticalLayout {
                         spacing: 4px;
@@ -221,23 +281,23 @@ export component AppWindow inherits Window {
                     }
                 }
             }
-            if root.menu == 1: Choice { label: "關閉字幕"; selected: !root.subtitled; clicked => { root.choose-subtitle(0); } }
-            if root.menu == 1: Choice { label: "載入字幕檔…"; clicked => { root.menu = 0; root.open-subtitle(); } }
+            if root.menu == 1: Choice { label: @tr("關閉字幕"); selected: !root.subtitled; clicked => { root.choose-subtitle(0); } }
+            if root.menu == 1: Choice { label: @tr("載入字幕檔…"); clicked => { root.menu = 0; root.open-subtitle(); } }
             if root.menu == 1: Rectangle { height: 9px; Rectangle { x: 12px; width: parent.width - 24px; height: 1px; background: #ffffff1f; } }
             if root.menu == 1: HorizontalLayout {
                 height: 40px; padding: 5px; padding-left: 12px; alignment: space-between;
-                Text { text: "大小"; color: #eef3fb; font-size: 13px; vertical-alignment: center; }
+                Text { text: @tr("大小"); color: #eef3fb; font-size: 13px; vertical-alignment: center; }
                 Stepper {
-                    label: "字幕大小"; text: round(root.subtitle-scale * 100) + "%";
+                    label: @tr("字幕大小"); text: round(root.subtitle-scale * 100) + "%";
                     stepped(by) => { root.scale-subtitles(root.subtitle-scale + by * 0.1); }
                     reset => { root.scale-subtitles(1); }
                 }
             }
             if root.menu == 1: HorizontalLayout {
                 height: 40px; padding: 5px; padding-left: 12px; alignment: space-between;
-                Text { text: "延遲"; color: #eef3fb; font-size: 13px; vertical-alignment: center; }
+                Text { text: @tr("延遲"); color: #eef3fb; font-size: 13px; vertical-alignment: center; }
                 Stepper {
-                    label: "字幕延遲"; text: root.subtitle-delay-text;
+                    label: @tr("字幕延遲"); text: root.subtitle-delay-text;
                     stepped(by) => { root.delay-subtitles(root.subtitle-delay + by * 0.1); }
                     reset => { root.delay-subtitles(0); }
                 }
@@ -259,7 +319,7 @@ export component AppWindow inherits Window {
         TouchArea { }
         timeline := Bar {
             x: 20px; y: 0; width: parent.width - 40px; height: root.docked ? 28px : 40px;
-            label: "播放進度"; thickness: 6px; marks: root.chapters;
+            label: @tr("播放進度"); thickness: 6px; marks: root.chapters;
             value: self.pressed ? self.aim : root.duration > 0 ? root.position / root.duration : 0;
             moved(part) => { root.seek-to(part, false); }
             released(part) => { root.seek-to(part, true); }
@@ -269,30 +329,31 @@ export component AppWindow inherits Window {
             // Docked, playing comes first and the volume follows. Floating, playing is in the middle.
             HorizontalLayout {
                 x: root.docked ? transport.x + transport.width + 8px : 10px; width: self.preferred-width; spacing: 4px;
-                VerticalLayout { alignment: center; GlassButton { label: "靜音"; glyph: root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}"; clicked => { root.toggle-mute(); } } }
-                Bar { width: 88px; label: "音量"; fill: #eef3fb; value: root.muted ? 0 : root.volume / 100; moved(part) => { root.set-level(part * 100); } }
+                VerticalLayout { alignment: center; GlassButton { label: @tr("靜音"); glyph: root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}"; clicked => { root.toggle-mute(); } } }
+                Bar { width: 88px; label: @tr("音量"); fill: #eef3fb; value: root.muted ? 0 : root.volume / root.loudest; moved(part) => { root.set-level(part * root.loudest); } }
                 // Wide enough for every value, so that the time beside it stays in place.
-                Text { width: 50px; text: root.muted ? "靜音" : round(root.volume) + "%"; color: root.muted ? #aeb9cc : #eef3fb; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
+                Text { width: 50px; text: root.muted ? @tr("靜音") : round(root.volume) + "%"; color: root.muted ? #aeb9cc : #eef3fb; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
                 Text { text: "    " + root.position-text + " / " + root.duration-text; color: #eef3fb; font-size: 13px; vertical-alignment: center; }
             }
             transport := Rectangle {
                 x: root.docked ? 10px : (parent.width - self.width) / 2; width: root.docked ? 236px : 252px;
-                GlassButton { x: root.docked ? 144px : 0; label: "倒退 10 秒"; skip: -10; clicked => { root.seek-by(-10); } }
-                GlassButton { x: root.docked ? 48px : 50px; label: "上一部"; glyph: "\u{e892}"; enabled: root.has-previous; clicked => { root.step-file(-1); } }
+                GlassButton { x: root.docked ? 144px : 0; label: @tr("倒退 {} 秒", root.settings.skip); skip: -root.settings.skip; clicked => { root.run-action(1); } }
+                GlassButton { x: root.docked ? 48px : 50px; label: @tr("上一部"); glyph: "\u{e892}"; enabled: root.has-previous; clicked => { root.step-file(-1); } }
                 GlassButton {
                     x: root.docked ? 0 : 100px; primary: !root.docked;
-                    label: root.playing && !root.ended ? "暫停" : "播放"; symbol: root.playing && !root.ended ? 2 : 1;
+                    label: root.playing && !root.ended ? @tr("暫停") : @tr("播放"); symbol: root.playing && !root.ended ? 2 : 1;
                     clicked => { root.toggle-play(); }
                 }
-                GlassButton { x: root.docked ? 96px : 158px; label: "下一部"; glyph: "\u{e893}"; enabled: root.has-next; clicked => { root.step-file(1); } }
-                GlassButton { x: root.docked ? 192px : 208px; label: "快轉 10 秒"; skip: 10; clicked => { root.seek-by(10); } }
+                GlassButton { x: root.docked ? 96px : 158px; label: @tr("下一部"); glyph: "\u{e893}"; enabled: root.has-next; clicked => { root.step-file(1); } }
+                GlassButton { x: root.docked ? 192px : 208px; label: @tr("快轉 {} 秒", root.settings.skip); skip: root.settings.skip; clicked => { root.run-action(2); } }
             }
             HorizontalLayout {
                 x: parent.width - self.width - 10px; width: self.preferred-width; spacing: 2px;
-                VerticalLayout { alignment: center; GlassButton { label: "播放速度"; text: root.speed + "×"; selected: root.menu == 3; clicked => { root.menu = root.menu == 3 ? 0 : 3; root.wake(); } } }
-                VerticalLayout { alignment: center; GlassButton { label: "字幕"; glyph: "\u{e7f0}"; selected: root.menu == 1; clicked => { root.menu = root.menu == 1 ? 0 : 1; root.wake(); } } }
-                VerticalLayout { alignment: center; GlassButton { label: "音軌"; glyph: "\u{e8d6}"; selected: root.menu == 2; clicked => { root.menu = root.menu == 2 ? 0 : 2; root.wake(); } } }
-                VerticalLayout { alignment: center; GlassButton { label: "全螢幕"; glyph: root.fullscreen ? "\u{e73f}" : "\u{e740}"; clicked => { root.toggle-fullscreen(); } } }
+                VerticalLayout { alignment: center; GlassButton { label: @tr("播放速度"); text: root.speed + "×"; selected: root.menu == 3; clicked => { root.show-menu(root.menu == 3 ? 0 : 3); } } }
+                VerticalLayout { alignment: center; GlassButton { label: @tr("字幕"); glyph: "\u{e7f0}"; selected: root.menu == 1; clicked => { root.show-menu(root.menu == 1 ? 0 : 1); } } }
+                VerticalLayout { alignment: center; GlassButton { label: @tr("音軌"); glyph: "\u{e8d6}"; selected: root.menu == 2; clicked => { root.show-menu(root.menu == 2 ? 0 : 2); } } }
+                VerticalLayout { alignment: center; GlassButton { label: @tr("設定"); glyph: "\u{e713}"; selected: root.settings-open; clicked => { root.show-settings(!root.settings-open); } } }
+                VerticalLayout { alignment: center; GlassButton { label: @tr("全螢幕"); glyph: root.fullscreen ? "\u{e73f}" : "\u{e740}"; clicked => { root.toggle-fullscreen(); } } }
             }
         }
     }
@@ -319,6 +380,26 @@ export component AppWindow inherits Window {
         hint := Text { text: root.label-at(timeline.aim); color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
     }
 
+    // On the right, so that the subtitles stay in view while their look is chosen.
+    settings := SettingsPanel {
+        visible: root.settings-open;
+        x: root.width - self.width - 12px;
+        y: (root.docked ? 32px : 0px) + 12px;
+        room: (root.loaded ? panel.y : root.height) - self.y - 12px;
+        s <=> root.settings;
+        keys: root.key-rows; devices: root.devices; device-index: root.device-index;
+        pictures-text: root.pictures-text; version: root.version;
+        apply => { root.apply-settings(); }
+        close => { root.settings-open = false; }
+        choose-device(index) => { root.choose-device(index); }
+        choose-pictures => { root.choose-pictures(); }
+        forget-films => { root.forget-films(); }
+        reset-keys => { root.reset-keys(); }
+    }
+    out property <length> settings-x: settings.x;
+    out property <length> settings-y: settings.y;
+    out property <length> settings-height: settings.height;
+
     toast := Toast {
         x: (root.width - self.width) / 2;
         y: root.docked ? 48px : 32px;
@@ -338,10 +419,11 @@ export component AppWindow inherits Window {
         x: root.context-at-x + self.width + 8px <= root.width ? root.context-at-x : max(8px, root.context-at-x - self.width);
         y: root.context-at-y + self.height + 8px <= root.height ? root.context-at-y : max(8px, min(root.context-at-y, root.height - 8px) - self.height);
         loaded: root.loaded; playing: root.playing && !root.ended; pinned: root.pinned; fullscreen: root.fullscreen;
-        speed: root.speed + "×";
+        speed: root.speed + "×"; keys: root.key-rows;
+        open-settings => { root.show-settings(true); }
         open-video => { root.context-open = false; root.open-video(); }
         toggle-play => { root.context-open = false; root.toggle-play(); }
-        open-menu(kind) => { root.context-open = false; root.menu = kind; root.wake(); }
+        open-menu(kind) => { root.context-open = false; root.show-menu(kind); }
         take-picture => { root.context-open = false; root.take-picture(); }
         toggle-pinned => { root.context-open = false; root.toggle-pinned(); }
         toggle-fullscreen => { root.context-open = false; root.toggle-fullscreen(); }

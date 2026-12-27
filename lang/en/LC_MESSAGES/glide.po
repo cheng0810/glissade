@@ -1,0 +1,306 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "開啟檔案…"
+msgstr "Open file…"
+
+msgid "暫停"
+msgstr "Pause"
+
+msgid "播放"
+msgstr "Play"
+
+msgid "播放速度"
+msgstr "Speed"
+
+msgid "字幕"
+msgstr "Subtitles"
+
+msgid "音軌"
+msgstr "Sound track"
+
+msgid "截圖"
+msgstr "Screenshot"
+
+msgid "視窗置頂"
+msgstr "Keep on top"
+
+msgid "離開全螢幕"
+msgstr "Leave full screen"
+
+msgid "全螢幕"
+msgstr "Full screen"
+
+msgid "設定…"
+msgstr "Settings…"
+
+msgid "把影片拖進來"
+msgstr "Drop a video here"
+
+msgid "開啟檔案"
+msgstr "Open file"
+
+msgid "沒有字幕"
+msgstr "No subtitles"
+
+msgid "沒有聲音"
+msgstr "No sound"
+
+msgid "關閉字幕"
+msgstr "Turn off subtitles"
+
+msgid "載入字幕檔…"
+msgstr "Load a subtitle file…"
+
+msgid "大小"
+msgstr "Size"
+
+msgid "字幕大小"
+msgstr "Subtitle size"
+
+msgid "延遲"
+msgstr "Delay"
+
+msgid "字幕延遲"
+msgstr "Subtitle delay"
+
+msgid "播放進度"
+msgstr "Position"
+
+msgid "靜音"
+msgstr "Mute"
+
+msgid "音量"
+msgstr "Volume"
+
+msgid "倒退 {} 秒"
+msgstr "Back {} seconds"
+
+msgid "上一部"
+msgstr "Previous video"
+
+msgid "下一部"
+msgstr "Next video"
+
+msgid "快轉 {} 秒"
+msgstr "Forward {} seconds"
+
+msgid "設定"
+msgstr "Settings"
+
+msgid "不指定"
+msgstr "Any"
+
+msgid "繁體中文"
+msgstr "Traditional Chinese"
+
+msgid "簡體中文"
+msgstr "Simplified Chinese"
+
+msgid "日文"
+msgstr "Japanese"
+
+msgid "英文"
+msgstr "English"
+
+msgid "韓文"
+msgstr "Korean"
+
+msgid "關閉設定"
+msgstr "Close settings"
+
+msgid "畫面"
+msgstr "Picture"
+
+msgid "聲音"
+msgstr "Sound"
+
+msgid "按鍵"
+msgstr "Keys"
+
+msgid "一般"
+msgstr "General"
+
+msgid "從上次的地方繼續"
+msgstr "Continue where a film stopped"
+
+msgid "播完之後"
+msgstr "After the end"
+
+msgid "播放下一部"
+msgstr "Play the next video"
+
+msgid "停在最後"
+msgstr "Stay at the end"
+
+msgid "重播這一部"
+msgstr "Repeat this video"
+
+msgid "快轉秒數"
+msgstr "Skip, in seconds"
+
+msgid "預設速度"
+msgstr "Usual speed"
+
+msgid "按住快轉鍵加速"
+msgstr "Hold Forward to speed up"
+
+msgid "關"
+msgstr "Off"
+
+msgid "畫質"
+msgstr "Quality"
+
+msgid "省電"
+msgstr "Low power"
+
+msgid "標準"
+msgstr "Standard"
+
+msgid "高"
+msgstr "High"
+
+msgid "去除色帶"
+msgstr "Smooth color bands"
+
+msgid "亮度"
+msgstr "Brightness"
+
+msgid "對比"
+msgstr "Contrast"
+
+msgid "飽和度"
+msgstr "Saturation"
+
+msgid "進階"
+msgstr "Advanced"
+
+msgid "去交錯"
+msgstr "Deinterlace"
+
+msgid "自動"
+msgstr "Auto"
+
+msgid "開"
+msgstr "On"
+
+msgid "硬體解碼"
+msgstr "Hardware decoding"
+
+msgid "輸出裝置"
+msgstr "Output device"
+
+msgid "夜間模式"
+msgstr "Night mode"
+
+msgid "音量上限"
+msgstr "Highest volume"
+
+msgid "優先語言"
+msgstr "Preferred language"
+
+msgid "多聲道轉立體聲"
+msgstr "Surround sound to stereo"
+
+msgid "聲音延遲"
+msgstr "Sound delay"
+
+msgid "自動載入同名字幕"
+msgstr "Load subtitles named alike"
+
+msgid "字型"
+msgstr "Font"
+
+msgid "微軟正黑體"
+msgstr "Microsoft JhengHei"
+
+msgid "新細明體"
+msgstr "PMingLiU"
+
+msgid "標楷體"
+msgstr "DFKai-SB"
+
+msgid "顏色"
+msgstr "Color"
+
+msgid "白色"
+msgstr "White"
+
+msgid "淺黃色"
+msgstr "Light yellow"
+
+msgid "淺藍色"
+msgstr "Light blue"
+
+msgid "外框"
+msgstr "Outline"
+
+msgid "細"
+msgstr "Thin"
+
+msgid "中"
+msgstr "Medium"
+
+msgid "粗"
+msgstr "Thick"
+
+msgid "半透明底色"
+msgstr "Dark background"
+
+msgid "也套用到 ASS 字幕"
+msgstr "Restyle ASS subtitles too"
+
+msgid "按新的按鍵…"
+msgstr "Press a key…"
+
+msgid "恢復預設按鍵"
+msgstr "Usual keys"
+
+msgid "恢復"
+msgstr "Restore"
+
+msgid "介面語言"
+msgstr "Language"
+
+msgid "跟隨 Windows"
+msgstr "Follow Windows"
+
+msgid "記住視窗大小和位置"
+msgstr "Remember the window"
+
+msgid "新影片開在同一個視窗"
+msgstr "Open videos in one window"
+
+msgid "全螢幕控制列收起"
+msgstr "Hide controls after"
+
+msgid "截圖存到"
+msgstr "Screenshots"
+
+msgid "播放紀錄"
+msgstr "Play history"
+
+msgid "確定清除？"
+msgstr "Really clear?"
+
+msgid "清除"
+msgstr "Clear"
+
+msgid "版本"
+msgstr "Version"
+
+msgid "最小化"
+msgstr "Minimize"
+
+msgid "還原"
+msgstr "Restore"
+
+msgid "最大化"
+msgstr "Maximize"
+
+msgid "關閉"
+msgstr "Close"

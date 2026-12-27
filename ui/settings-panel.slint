@@ -1,0 +1,264 @@
+import { DarkGlass, Choice, Stepper } from "components.slint";
+
+// What each number means is in `src/settings.rs`.
+export struct Settings {
+    resume: bool, after: int, skip: int, speed: float, hold: int,
+    quality: int, deband: bool, brightness: int, contrast: int, saturation: int, deinterlace: int, hardware: bool,
+    device: string, night: bool, boost: bool, sound-language: int, stereo: bool, sound-delay: float,
+    subtitle-language: int, load-beside: bool, font: int, color: int, outline: int, shade: bool, restyle: bool,
+    language: int, remember-window: bool, single-window: bool, idle: float, pictures: string,
+}
+
+export struct KeyRow { label: string, key: string }
+
+component Row inherits HorizontalLayout {
+    in property <string> label;
+    height: 38px;
+    padding-left: 12px; padding-right: 12px; spacing: 8px;
+    Text { text: root.label; color: #eef3fb; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+    @children
+}
+
+component Middle inherits VerticalLayout { alignment: center; horizontal-stretch: 0; }
+
+component Line inherits Rectangle {
+    height: 13px;
+    Rectangle { x: 12px; width: parent.width - 24px; height: 1px; background: #ffffff1f; }
+}
+
+component SwitchRow inherits Row {
+    in property <bool> on;
+    callback toggled;
+    Middle {
+        Rectangle {
+            width: 40px; height: 22px; border-radius: 11px;
+            background: root.on ? #2b7be6 : #ffffff38;
+            accessible-role: switch; accessible-label: root.label; accessible-checkable: true; accessible-checked: root.on;
+            accessible-action-default => { root.toggled(); }
+            Rectangle {
+                x: root.on ? 20px : 2px; width: 18px; height: 18px; border-radius: 9px; background: white;
+                animate x { duration: 100ms; }
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
+        }
+    }
+}
+
+component Segment inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <length> room: 22px;
+    callback clicked;
+    height: 26px; border-radius: 13px;
+    min-width: words.preferred-width + root.room;
+    horizontal-stretch: 1;
+    background: root.on ? #2b7be6 : touch.has-hover ? #ffffff1c : transparent;
+    accessible-role: button; accessible-label: root.text; accessible-checkable: true; accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+    words := Text { text: root.text; font-size: 12px; color: root.on ? white : #aeb9cc; horizontal-alignment: center; vertical-alignment: center; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component SegmentRow inherits Row {
+    in property <[string]> options;
+    in property <int> index;
+    callback chosen(int);
+    Middle {
+        Rectangle {
+            border-radius: 15px; background: #ffffff14;
+            HorizontalLayout {
+                padding: 2px;
+                for option[i] in root.options: Segment { text: option; on: i == root.index; clicked => { root.chosen(i); } }
+            }
+        }
+    }
+}
+
+component StepperRow inherits Row {
+    in property <string> text;
+    callback stepped(int);
+    callback reset;
+    Middle { Stepper { label: root.label; text: root.text; stepped(by) => { root.stepped(by); } reset => { root.reset(); } } }
+}
+
+// A rounded button with a text, and an arrow when it unfolds something.
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <string> label;
+    in property <string> arrow;
+    in property <bool> lit;
+    in property <color> ink: #eef3fb;
+    callback clicked;
+    height: 30px; border-radius: 15px;
+    width: min(190px, words.preferred-width + (root.arrow != "" ? 44px : 24px));
+    background: root.lit ? #2b7be6 : touch.has-hover ? #ffffff2b : #ffffff14;
+    accessible-role: button; accessible-label: root.label + " " + root.text; accessible-action-default => { root.clicked(); }
+    words := Text {
+        x: 12px; width: parent.width - (root.arrow != "" ? 40px : 24px); text: root.text; font-size: 13px; color: root.lit ? white : root.ink;
+        horizontal-alignment: root.arrow != "" ? left : center; vertical-alignment: center; overflow: elide;
+    }
+    Text { x: parent.width - 24px; text: root.arrow; font-family: "Segoe MDL2 Assets"; font-size: 10px; color: #aeb9cc; vertical-alignment: center; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// The choices unfold below the row, so they never lie outside the panel.
+component SelectRow inherits VerticalLayout {
+    in property <string> label;
+    in property <[string]> options;
+    in property <int> index;
+    callback chosen(int);
+    property <bool> open;
+    Row {
+        label: root.label;
+        Middle {
+            Chip {
+                label: root.label; text: root.options[root.index]; arrow: root.open ? "\u{e70e}" : "\u{e70d}";
+                clicked => { root.open = !root.open; }
+            }
+        }
+    }
+    if root.open: VerticalLayout {
+        padding-left: 12px; padding-right: 12px; padding-bottom: 6px;
+        for option[i] in root.options: Choice { height: 34px; label: option; selected: i == root.index; clicked => { root.open = false; root.chosen(i); } }
+    }
+}
+
+export component SettingsPanel inherits DarkGlass {
+    in-out property <Settings> s;
+    in-out property <int> tab;
+    // The action that waits for its new key.
+    in-out property <int> capturing: -1;
+    in property <length> room;
+    in property <[KeyRow]> keys;
+    in property <[string]> devices;
+    in property <int> device-index;
+    in property <string> pictures-text;
+    in property <string> version;
+    callback apply;
+    callback close;
+    callback choose-device(int);
+    callback choose-pictures;
+    callback forget-films;
+    callback reset-keys;
+    property <bool> advanced;
+    property <bool> asked;
+    property <[string]> languages: [@tr("不指定"), @tr("繁體中文"), @tr("簡體中文"), @tr("日文"), @tr("英文"), @tr("韓文")];
+
+    pure function tenths(value: float) -> string {
+        return (round(value * 10) < 0 ? "-" : "") + floor(abs(round(value * 10)) / 10) + "." + Math.mod(abs(round(value * 10)), 10) + "s";
+    }
+    pure function signed(value: int) -> string { return (value > 0 ? "+" : "") + value; }
+
+    changed tab => { root.capturing = -1; root.asked = false; }
+    changed visible => { root.capturing = -1; root.asked = false; }
+
+    width: 352px;
+    height: min(root.room, 98px + rows.preferred-height + 12px);
+    border-radius: 24px;
+    TouchArea { }
+
+    Text { x: 20px; y: 14px; height: 28px; text: @tr("設定"); font-size: 16px; font-weight: 600; color: #eef3fb; vertical-alignment: center; }
+    Rectangle {
+        x: parent.width - 46px; y: 12px; width: 32px; height: 32px; border-radius: 16px;
+        background: shut.has-hover ? #ffffff24 : transparent;
+        accessible-role: button; accessible-label: @tr("關閉設定"); accessible-action-default => { root.close(); }
+        Text { text: "\u{e8bb}"; font-family: "Segoe MDL2 Assets"; font-size: 12px; color: #eef3fb; horizontal-alignment: center; vertical-alignment: center; }
+        shut := TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+    }
+    Rectangle {
+        x: 12px; y: 54px; width: parent.width - 24px; height: 32px; border-radius: 16px; background: #ffffff14;
+        HorizontalLayout {
+            padding: 3px;
+            for name[i] in [@tr("播放"), @tr("畫面"), @tr("聲音"), @tr("字幕"), @tr("按鍵"), @tr("一般")]: Segment {
+                text: name; on: i == root.tab; room: 8px; clicked => { root.tab = i; }
+            }
+        }
+    }
+
+    Flickable {
+        x: 8px; y: 94px; width: parent.width - 16px; height: parent.height - 106px;
+        content-height: rows.preferred-height;
+        rows := VerticalLayout {
+            alignment: start;
+            if root.tab == 0: VerticalLayout {
+                SwitchRow { label: @tr("從上次的地方繼續"); on: root.s.resume; toggled => { root.s.resume = !root.s.resume; root.apply(); } }
+                SelectRow { label: @tr("播完之後"); options: [@tr("播放下一部"), @tr("停在最後"), @tr("重播這一部")]; index: root.s.after; chosen(i) => { root.s.after = i; root.apply(); } }
+                SegmentRow { label: @tr("快轉秒數"); options: ["5", "10", "30"]; index: root.s.skip == 5 ? 0 : root.s.skip == 10 ? 1 : 2; chosen(i) => { root.s.skip = i == 0 ? 5 : i == 1 ? 10 : 30; root.apply(); } }
+                StepperRow { label: @tr("預設速度"); text: root.s.speed + "×"; stepped(by) => { root.s.speed = clamp(root.s.speed + by * 0.25, 0.25, 3); root.apply(); } reset => { root.s.speed = 1; root.apply(); } }
+                SegmentRow { label: @tr("按住快轉鍵加速"); options: [@tr("關"), "2×", "3×"]; index: max(0, root.s.hold - 1); chosen(i) => { root.s.hold = i == 0 ? 0 : i + 1; root.apply(); } }
+            }
+            if root.tab == 1: VerticalLayout {
+                SegmentRow { label: @tr("畫質"); options: [@tr("省電"), @tr("標準"), @tr("高")]; index: root.s.quality; chosen(i) => { root.s.quality = i; root.apply(); } }
+                SwitchRow { label: @tr("去除色帶"); on: root.s.deband; toggled => { root.s.deband = !root.s.deband; root.apply(); } }
+                Line { }
+                StepperRow { label: @tr("亮度"); text: signed(root.s.brightness); stepped(by) => { root.s.brightness = clamp(root.s.brightness + by * 2, -100, 100); root.apply(); } reset => { root.s.brightness = 0; root.apply(); } }
+                StepperRow { label: @tr("對比"); text: signed(root.s.contrast); stepped(by) => { root.s.contrast = clamp(root.s.contrast + by * 2, -100, 100); root.apply(); } reset => { root.s.contrast = 0; root.apply(); } }
+                StepperRow { label: @tr("飽和度"); text: signed(root.s.saturation); stepped(by) => { root.s.saturation = clamp(root.s.saturation + by * 2, -100, 100); root.apply(); } reset => { root.s.saturation = 0; root.apply(); } }
+                Line { }
+                Rectangle {
+                    height: 38px; border-radius: 12px; background: more.has-hover ? #ffffff14 : transparent;
+                    accessible-role: button; accessible-label: @tr("進階"); accessible-action-default => { root.advanced = !root.advanced; }
+                    Text { x: 12px; text: @tr("進階"); font-size: 13px; color: #aeb9cc; vertical-alignment: center; }
+                    Text { x: parent.width - 24px; text: root.advanced ? "\u{e70e}" : "\u{e70d}"; font-family: "Segoe MDL2 Assets"; font-size: 10px; color: #aeb9cc; vertical-alignment: center; }
+                    more := TouchArea { mouse-cursor: pointer; clicked => { root.advanced = !root.advanced; } }
+                }
+                if root.advanced: SegmentRow { label: @tr("去交錯"); options: [@tr("自動"), @tr("開"), @tr("關")]; index: root.s.deinterlace; chosen(i) => { root.s.deinterlace = i; root.apply(); } }
+                if root.advanced: SwitchRow { label: @tr("硬體解碼"); on: root.s.hardware; toggled => { root.s.hardware = !root.s.hardware; root.apply(); } }
+            }
+            if root.tab == 2: VerticalLayout {
+                SelectRow { label: @tr("輸出裝置"); options: root.devices; index: root.device-index; chosen(i) => { root.choose-device(i); } }
+                SwitchRow { label: @tr("夜間模式"); on: root.s.night; toggled => { root.s.night = !root.s.night; root.apply(); } }
+                SegmentRow { label: @tr("音量上限"); options: ["100%", "150%"]; index: root.s.boost ? 1 : 0; chosen(i) => { root.s.boost = i == 1; root.apply(); } }
+                SelectRow { label: @tr("優先語言"); options: root.languages; index: root.s.sound-language; chosen(i) => { root.s.sound-language = i; root.apply(); } }
+                SwitchRow { label: @tr("多聲道轉立體聲"); on: root.s.stereo; toggled => { root.s.stereo = !root.s.stereo; root.apply(); } }
+                StepperRow { label: @tr("聲音延遲"); text: tenths(root.s.sound-delay); stepped(by) => { root.s.sound-delay = clamp(round(root.s.sound-delay * 10 + by) / 10, -10, 10); root.apply(); } reset => { root.s.sound-delay = 0; root.apply(); } }
+            }
+            if root.tab == 3: VerticalLayout {
+                SelectRow { label: @tr("優先語言"); options: root.languages; index: root.s.subtitle-language; chosen(i) => { root.s.subtitle-language = i; root.apply(); } }
+                SwitchRow { label: @tr("自動載入同名字幕"); on: root.s.load-beside; toggled => { root.s.load-beside = !root.s.load-beside; root.apply(); } }
+                Line { }
+                SelectRow { label: @tr("字型"); options: [@tr("微軟正黑體"), @tr("新細明體"), @tr("標楷體"), "Segoe UI"]; index: root.s.font; chosen(i) => { root.s.font = i; root.apply(); } }
+                Row {
+                    label: @tr("顏色");
+                    for shade[i] in [#ffffff, #ffe59a, #9fe0ff]: Middle {
+                        Rectangle {
+                            width: 28px; height: 28px; border-radius: 14px; border-width: 2px; border-color: i == root.s.color ? #5aa5ff : transparent;
+                            accessible-role: button; accessible-label: i == 0 ? @tr("白色") : i == 1 ? @tr("淺黃色") : @tr("淺藍色"); accessible-checkable: true; accessible-checked: i == root.s.color;
+                            accessible-action-default => { root.s.color = i; root.apply(); }
+                            Rectangle { width: 20px; height: 20px; border-radius: 10px; background: shade; }
+                            TouchArea { mouse-cursor: pointer; clicked => { root.s.color = i; root.apply(); } }
+                        }
+                    }
+                }
+                SegmentRow { label: @tr("外框"); options: [@tr("細"), @tr("中"), @tr("粗")]; index: root.s.outline; chosen(i) => { root.s.outline = i; root.apply(); } }
+                SwitchRow { label: @tr("半透明底色"); on: root.s.shade; toggled => { root.s.shade = !root.s.shade; root.apply(); } }
+                SwitchRow { label: @tr("也套用到 ASS 字幕"); on: root.s.restyle; toggled => { root.s.restyle = !root.s.restyle; root.apply(); } }
+            }
+            if root.tab == 4: VerticalLayout {
+                for row[i] in root.keys: Row {
+                    height: 36px;
+                    label: row.label;
+                    Middle { Chip { label: row.label; lit: root.capturing == i; text: root.capturing == i ? @tr("按新的按鍵…") : row.key; clicked => { root.capturing = root.capturing == i ? -1 : i; } } }
+                }
+                Row { height: 36px; label: @tr("恢復預設按鍵"); Middle { Chip { label: @tr("恢復預設按鍵"); text: @tr("恢復"); clicked => { root.capturing = -1; root.reset-keys(); } } } }
+            }
+            if root.tab == 5: VerticalLayout {
+                SelectRow { label: @tr("介面語言"); options: [@tr("跟隨 Windows"), @tr("繁體中文"), "English"]; index: root.s.language; chosen(i) => { root.s.language = i; root.apply(); } }
+                SwitchRow { label: @tr("記住視窗大小和位置"); on: root.s.remember-window; toggled => { root.s.remember-window = !root.s.remember-window; root.apply(); } }
+                SwitchRow { label: @tr("新影片開在同一個視窗"); on: root.s.single-window; toggled => { root.s.single-window = !root.s.single-window; root.apply(); } }
+                StepperRow { label: @tr("全螢幕控制列收起"); text: tenths(root.s.idle); stepped(by) => { root.s.idle = clamp(round(root.s.idle * 10 + by * 2) / 10, 0.4, 10); root.apply(); } reset => { root.s.idle = 1.2; root.apply(); } }
+                Row { label: @tr("截圖存到"); Middle { Chip { label: @tr("截圖存到"); text: root.pictures-text; clicked => { root.choose-pictures(); } } } }
+                Row {
+                    label: @tr("播放紀錄");
+                    Middle {
+                        Chip {
+                            label: @tr("播放紀錄"); text: root.asked ? @tr("確定清除？") : @tr("清除"); ink: root.asked ? #ff9a8f : #eef3fb;
+                            clicked => { if (root.asked) { root.forget-films(); } root.asked = !root.asked; }
+                        }
+                    }
+                }
+                Row { label: @tr("版本"); Text { text: root.version; font-size: 13px; color: #aeb9cc; vertical-alignment: center; } }
+            }
+        }
+    }
+}

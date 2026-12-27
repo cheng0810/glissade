@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 
 import background_run
 
@@ -73,7 +74,7 @@ def make_media():
         (folder / f'film.zh-TW.{extension}').write_text(text, encoding='utf-8')
 
 
-def play(name, video, speed_only=False, resume=None, series=False):
+def play(name, video, speed_only=False, resume=None, mode=None, window=None):
     folder = OUTPUT / name
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -81,14 +82,32 @@ def play(name, video, speed_only=False, resume=None, series=False):
     env = dict(os.environ, GLIDE_TEST_OUTPUT=str(folder), GLIDE_DATA=str(OUTPUT / (resume or name) / 'data'))
     if resume:
         env['GLIDE_TEST_RESUME'] = '1'
-    if series:
-        env['GLIDE_TEST_SERIES'] = '1'
+    if mode:
+        env[f'GLIDE_TEST_{mode}'] = '1'
+    if window:
+        (folder / 'data').mkdir()
+        (folder / 'data/window.txt').write_text(window)
     if speed_only:
         env['GLIDE_TEST_SPEED'] = '1'
     executable = ROOT / 'target/self-test/release/glide.exe'
     background_run.run([executable, video], cwd=ROOT, env=env, timeout=40)
     lines = (folder / 'report.txt').read_text(encoding='utf-8').splitlines()
     return dict(line.split('=', 1) for line in lines)
+
+
+def hand_over():
+    """Opens a second video while the first plays, which must end up in the same window."""
+    ready = OUTPUT / 'single/ready'
+    ready.unlink(missing_ok=True)
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(play, 'single', MEDIA / 'series/ep 1.mkv', mode='SINGLE', window='60 50 1100 700 0\n')
+        while not ready.exists() and not first.done():
+            time.sleep(.05)
+        env = dict(os.environ, GLIDE_DATA=str(OUTPUT / 'single/data'))
+        start = time.perf_counter()
+        background_run.run([ROOT / 'target/self-test/release/glide.exe', MEDIA / 'series/ep 2.mkv'], cwd=ROOT, env=env, timeout=4)
+        seconds = time.perf_counter() - start
+        return first.result(), seconds
 
 
 def white_rows(path, top, bottom):
@@ -177,14 +196,36 @@ def main():
         shots = list((folder / 'data/pictures').glob('film *.png'))
         size = len(shots) == 1 and shots[0].read_bytes()[16:24]
         expect(size == (1280).to_bytes(4, 'big') + (720).to_bytes(4, 'big'), f'a screenshot has the size of the video {[s.name for s in shots]}')
-    with ThreadPoolExecutor(2) as pool:
-        series = pool.submit(play, 'series', MEDIA / 'series/ep 1.mkv', series=True)
+    with ThreadPoolExecutor(3) as pool:
+        series = pool.submit(play, 'series', MEDIA / 'series/ep 1.mkv', mode='SERIES', window='60 50 1100 700 1\n')
+        chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
+        single = pool.submit(hand_over)
         again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
     series = series.result()
     order = [series[key] for key in ('first', 'second', 'third', 'last', 'back')]
     check(order == ['ep 1.mkv false true', 'ep 2.mkv true true', 'ep 10.mkv true false', 'ep 10.mkv true false', 'ep 2.mkv true true'],
           f'the next episode is one press away, and follows by itself {order}', failures)
     check(series['ended'] == 'true', 'the last one stays at its end', failures)
+    kept = (OUTPUT / 'series/data/window.txt').read_text().split()
+    check(series['maximized'] == 'true' and kept == '60 50 1100 700 1'.split(), f'a maximized window opens maximized and keeps its size {kept}', failures)
+    single, seconds = single.result()
+    check(single['size'] == '1100x700', f"the window opens as it was left {single['size']}", failures)
+    check(single['name'] == 'ep 2.mkv', f"a second video opens in the same window, handed over in {seconds * 1000:.0f} ms", failures)
+    chosen = chosen.result()
+    number = lambda key: float(chosen[key])
+    check(chosen['opened'] == 'true' and chosen['tab'] == '1' and chosen['closed'] == 'true', 'the gear opens the settings and Escape closes them', failures)
+    check(chosen['skip'] == '30' and 29 < number('after-skip') - number('before-skip') < 32, 'going forward follows the chosen seconds', failures)
+    check(number('brightness') == 2 and 'dynaudnorm' in chosen['night'], 'picture and sound choices reach mpv', failures)
+    look = [chosen[key] for key in ('sub-color', 'sub-outline-size', 'sub-font')]
+    check(look == ['#FFFFE59A', '3.000000', 'DFKai-SB'], f'subtitles take their look {look}', failures)
+    check(number('volume') == 140 and number('lowered') == 100, 'the volume goes beyond 100 only when allowed', failures)
+    check(chosen['muted'] == 'yes' and chosen['old-key'] == 'yes', 'a new key works and the old one does not', failures)
+    check(number('held') == 2 and number('released') == 1, 'holding the forward key plays faster', failures)
+    check(chosen['from-menu'] == 'true', 'the right-click menu opens the settings', failures)
+    saved = (OUTPUT / 'settings/data/settings.txt').read_text(encoding='utf-8')
+    check('skip=30\n' in saved and 'night=yes\n' in saved and 'key_mute=70\n' in saved, 'choices are saved', failures)
+    films = OUTPUT / 'settings/data/films.txt'
+    check(not films.exists() or not films.read_text(encoding='utf-8'), 'a cleared history stays empty', failures)
     number = lambda key: float(again[key])
     check(33 < number('resumed.position') < 50, f"a film continues where it stopped {again['resumed.position']}", failures)
     check((number('sub-delay'), number('volume')) == (.2, 60) and abs(number('sub-scale') - 1.1) < .001, 'subtitles and volume are remembered', failures)

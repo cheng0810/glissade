@@ -75,7 +75,7 @@ export component TitleBar inherits Rectangle {
     Rectangle {
         x: 38px; width: 34px; height: 26px; border-radius: 13px;
         background: open.pressed ? #ffffff40 : open.has-hover ? #ffffff24 : transparent;
-        accessible-role: AccessibleRole.button; accessible-label: "開啟檔案"; accessible-action-default => { root.open-video(); }
+        accessible-role: AccessibleRole.button; accessible-label: @tr("開啟檔案"); accessible-action-default => { root.open-video(); }
         FolderIcon { }
         open := TouchArea { mouse-cursor: pointer; clicked => { root.open-video(); } }
     }

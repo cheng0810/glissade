@@ -16,7 +16,7 @@ export component GlassButton inherits Rectangle {
     in property <string> text;
     // 1 play, 2 pause: drawn, because the font has only thin outlines.
     in property <int> symbol;
-    // -10 or 10: a turning arrow around the number of seconds.
+    // A turning arrow around the number of seconds, negative for going back.
     in property <int> skip;
     in property <bool> primary;
     in property <bool> selected;
@@ -59,7 +59,7 @@ export component GlassButton inherits Rectangle {
             commands: root.skip < 0 ? "M4 12 A8 8 0 1 0 6.6 6.1 M4 4 L4 8.5 L8.5 8.5" : "M20 12 A8 8 0 1 1 17.4 6.1 M20 4 L20 8.5 L15.5 8.5";
             stroke: #eef3fb; stroke-width: 1.6px; fill: transparent;
         }
-        Text { x: 0; y: 0.5px; width: 24px; height: 24px; text: "10"; font-size: 8px; font-weight: 700; color: #eef3fb; horizontal-alignment: center; vertical-alignment: center; }
+        Text { x: 0; y: 0.5px; width: 24px; height: 24px; text: abs(root.skip); font-size: 8px; font-weight: 700; color: #eef3fb; horizontal-alignment: center; vertical-alignment: center; }
     }
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }

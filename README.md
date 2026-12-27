@@ -13,13 +13,15 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - Subtitles in a file beside the video, dropped on the window, or chosen in the menu, with their size and delay
 - Continuing where a film stopped, and remembering the volume and the size of subtitles
 - The previous and next video of the folder, which follows by itself at the end
+- A settings panel for playing, picture, sound, subtitles, keys and the app itself, in Chinese and English
+- One window for all videos, which opens where it was left
 - A right-click menu, screenshots, and keeping the window on top
 - Controls in a bar below the video in a window, which never covers it
 - In full screen, floating controls that leave after 1.2 idle seconds, and **subtitles that move up** while they are shown
 
 ## Not there yet
 
-A playlist, a settings panel, and packages.
+A playlist, and packages.
 
 ## Building
 
@@ -46,6 +48,10 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | `src/video.rs` | mpv's render API, drawing into Slint's OpenGL framebuffer, between the bars in a window |
 | `src/preview.rs` | Timeline pictures, from a second mpv on its own thread |
 | `src/main.rs` | Player state, commands and window events |
+| `src/settings.rs`, `src/keys.rs` | The choices and the keys: how they are saved, and what they mean |
+| `src/panel.rs`, `ui/settings-panel.slint` | The settings panel |
+| `src/lang.rs`, `lang/` | Chinese and English texts |
+| `src/single.rs`, `src/window_state.rs` | One window for all videos, and its place |
 | `src/folder.rs` | The videos beside the one that plays |
 | `src/memory.rs` | What is kept between launches |
 | `src/pictures.rs` | The folder for screenshots, `Glide` among the user's pictures |
@@ -60,7 +66,7 @@ Slint clears the window, `BeforeRendering` lets mpv draw, and Slint then draws t
 
 Timeline pictures come from the nearest keyframe, so they can be a few seconds off. The second mpv starts with the first one and leaves after 30 unused seconds.
 
-`%LOCALAPPDATA%\Glide` holds `settings.txt`, and `films.txt` with the paths and positions of the last 300 films that were not seen to the end. Both are plain text, and deleting them forgets everything. `GLIDE_DATA` names another folder.
+`%LOCALAPPDATA%\Glide` holds `settings.txt`, and `films.txt` with the paths and positions of the last 300 films that were not seen to the end. `window.txt` has the place of the window. All are plain text, and deleting them forgets everything. `GLIDE_DATA` names another folder.
 
 HDR video is shown in SDR, because the window has an ordinary OpenGL surface.
 
@@ -78,6 +84,7 @@ HDR video is shown in SDR, because the window has an ordinary OpenGL surface.
 | `T` | Keep the window on top |
 | `F` `F11`, double-click | Full screen |
 | `Ctrl+O` | Open a file |
+| `Ctrl+,` | Settings, where the other keys can be changed |
 
 ## License
 

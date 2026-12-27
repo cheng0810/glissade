@@ -227,12 +227,18 @@ impl Mpv {
         unsafe {
             mpv.check((mpv.api.mpv_initialize)(handle))?;
             for name in observed {
-                let name = c(name);
-                (mpv.api.mpv_observe_property)(handle, 0, name.as_ptr(), FORMAT_NODE);
+                mpv.observe(name);
             }
             (mpv.api.mpv_set_wakeup_callback)(handle, Some(wake), wake_target);
         }
         Ok(mpv)
+    }
+
+    /// Reports a property now and whenever it changes.
+    pub fn observe(&self, name: &str) {
+        let name = c(name);
+        // SAFETY: valid handle and string.
+        unsafe { (self.api.mpv_observe_property)(self.handle, 0, name.as_ptr(), FORMAT_NODE) };
     }
 
     pub fn check(&self, code: c_int) -> Result<(), String> {

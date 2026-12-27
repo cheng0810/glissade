@@ -165,6 +165,114 @@ macro_rules! steps {
     }};
 }
 
+/// Drives the settings panel by pointer and keys, and reads what mpv got.
+fn settings_steps() -> VecDeque<Step> {
+    // The middle of the control at the right end of a row.
+    let press = |t: &Test, row: f32| {
+        let ui = &t.ui;
+        let y = ui.get_settings_y() + 94. + row * 38. + 19.;
+        t.click(ui.get_settings_x() + 352. - 8. - 12. - 16., y);
+    };
+    let tab = |t: &Test, index: i32| {
+        let part = (index as f32 + 0.5) / 6.;
+        let ui = &t.ui;
+        t.click(
+            ui.get_settings_x() + 12. + 328. * part,
+            ui.get_settings_y() + 70.,
+        );
+    };
+    steps! {
+        // The gear, beside the button for full screen.
+        0 => |t| {
+            let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
+            t.click(size.width - 78., t.ui.get_panel_y() + 50.);
+        };
+        300 => move |t| {
+            t.note("opened", t.ui.get_settings_open());
+            t.picture("play");
+            // 30 seconds.
+            press(t, 2.);
+        };
+        100 => |t| {
+            t.note("skip", t.ui.get_settings().skip);
+            t.note("before-skip", t.ui.get_position());
+            t.key("\u{f703}");
+        };
+        500 => move |t| { t.note("after-skip", t.ui.get_position()); tab(t, 1); };
+        300 => move |t| {
+            t.note("tab", t.ui.get_settings_tab());
+            t.picture("picture");
+            // Brightness, below a line.
+            let ui = &t.ui;
+            t.click(ui.get_settings_x() + 352. - 8. - 12. - 16., ui.get_settings_y() + 94. + 2. * 38. + 13. + 19.);
+            // The advanced ones unfold.
+            t.click(ui.get_settings_x() + 60., ui.get_settings_y() + 94. + 5. * 38. + 26. + 19.);
+        };
+        300 => move |t| { t.note("brightness", t.player.mpv.read("brightness")); t.picture("advanced"); tab(t, 2); };
+        300 => move |t| { t.picture("sound"); press(t, 1.); };
+        200 => move |t| { t.note("night", t.player.mpv.read("af")); tab(t, 3); };
+        300 => |t| {
+            t.picture("subtitles");
+            let mut settings = t.ui.get_settings();
+            (settings.color, settings.outline, settings.font, settings.boost) = (1, 2, 2, true);
+            t.ui.set_settings(settings);
+            t.ui.invoke_apply_settings();
+            t.ui.invoke_set_level(140.);
+        };
+        300 => |t| {
+            for name in ["sub-color", "sub-outline-size", "sub-font", "volume"] {
+                t.note(name, t.player.mpv.read(name));
+            }
+            t.picture("styled");
+        };
+        0 => move |t| { tab(t, 4); };
+        300 => move |t| { t.picture("keys"); press(t, 9. * 36. / 38.); };
+        100 => |t| { t.picture("capturing"); t.key("P"); };
+        100 => |t| t.key("\u{1b}");
+        100 => |t| { t.note("closed", !t.ui.get_settings_open()); t.key("p"); };
+        200 => |t| {
+            t.note("muted", t.player.mpv.read("mute"));
+            t.key("m");
+        };
+        200 => |t| {
+            t.note("old-key", t.player.mpv.read("mute"));
+            let text = SharedString::from("\u{f703}");
+            let window = t.ui.window();
+            window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+            window.dispatch_event(WindowEvent::KeyPressRepeated { text });
+        };
+        300 => |t| {
+            t.note("held", t.player.mpv.read("speed"));
+            let text = SharedString::from("\u{f703}");
+            t.ui.window().dispatch_event(WindowEvent::KeyReleased { text });
+        };
+        200 => |t| {
+            t.note("released", t.player.mpv.read("speed"));
+            let mut settings = t.ui.get_settings();
+            (settings.language, settings.boost) = (2, false);
+            t.ui.set_settings(settings);
+            t.ui.invoke_apply_settings();
+            t.ui.set_settings_open(true);
+            t.ui.set_settings_tab(0);
+        };
+        300 => |t| { t.note("lowered", t.player.mpv.read("volume")); t.picture("en-play"); t.ui.set_settings_tab(2); };
+        300 => |t| { t.picture("en-sound"); t.ui.set_settings_tab(3); };
+        300 => |t| { t.picture("en-subtitles"); t.ui.set_settings_tab(5); };
+        300 => |t| { t.picture("en-general"); t.ui.set_settings_open(false); t.right_click(300., 200.); };
+        300 => |t| {
+            t.picture("en-context");
+            // The last row opens the settings again.
+            let ui = &t.ui;
+            t.click(ui.get_context_x() + 100., ui.get_context_y() + ui.get_context_height() - 10. - 19.);
+        };
+        300 => |t| {
+            t.note("from-menu", t.ui.get_settings_open() && !t.ui.get_context_open());
+            t.ui.invoke_forget_films();
+        };
+        200 => |t| t.picture("forgotten");
+    }
+}
+
 pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Video>>>) {
     let folder = PathBuf::from(std::env::var_os("GLIDE_TEST_OUTPUT").expect("GLIDE_TEST_OUTPUT"));
     let test = Rc::new(Test {
@@ -189,6 +297,22 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         wait_until_loaded(test, steps);
         return;
     }
+    if std::env::var_os("GLIDE_TEST_SETTINGS").is_some() {
+        wait_until_loaded(test, settings_steps());
+        return;
+    }
+    if std::env::var_os("GLIDE_TEST_SINGLE").is_some() {
+        let steps = steps! {
+            0 => |t| {
+                let size = t.ui.window().size();
+                t.note("size", format!("{}x{}", size.width, size.height));
+                std::fs::write(t.folder.join("ready"), "").unwrap();
+            };
+            5000 => |t| t.note("name", t.ui.get_name());
+        };
+        wait_until_loaded(test, steps);
+        return;
+    }
     if std::env::var_os("GLIDE_TEST_SERIES").is_some() {
         let around = |t: &Test, name: &str| {
             let ui = &t.ui;
@@ -197,6 +321,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         };
         let steps = steps! {
             300 => move |t| {
+                t.note("maximized", t.ui.get_window_maximized());
                 around(t, "first");
                 t.click(128., t.ui.get_panel_y() + 50.);
             };
@@ -319,9 +444,9 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             };
             300 => |t| {
                 t.context("corner");
-                // The second row from the bottom keeps the window on top.
+                // The third row from the bottom keeps the window on top.
                 let ui = &t.ui;
-                t.click(ui.get_context_x() + 100., ui.get_context_y() + ui.get_context_height() - 10. - 57.);
+                t.click(ui.get_context_x() + 100., ui.get_context_y() + ui.get_context_height() - 10. - 108.);
             };
             200 => |t| {
                 t.note("pinned", t.ui.get_pinned() && !t.ui.get_context_open());
