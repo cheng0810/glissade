@@ -157,6 +157,7 @@ pub fn options(settings: &Settings) -> Vec<(&'static str, String)> {
             "sub-auto",
             if settings.load_beside { "fuzzy" } else { "no" },
         ),
+        ("sub-file-paths", crate::folder::SUBTITLE_FOLDERS),
         ("sub-font", pick(&FONTS, settings.font)),
         ("sub-color", pick(&COLORS, settings.color)),
         ("sub-outline-size", pick(&OUTLINES, settings.outline)),

@@ -87,10 +87,10 @@ def registry_value(key, name=''):
 
 
 def supported_extensions():
-    """All that Glide plays but .ts, which is TypeScript more often."""
+    """All that Glide plays but .ts and .mts, which are TypeScript more often."""
     source = (ROOT / 'src/main.rs').read_text(encoding='utf-8')
     videos = re.search(r'const VIDEOS: [^=]*= \[(.*?)\];', source, re.S)[1]
-    return sorted(set(re.findall(r'"([a-z0-9]+)"', videos)) - {'ts'})
+    return sorted(set(re.findall(r'"([a-z0-9]+)"', videos)) - {'ts', 'mts'})
 
 
 def default_handlers():

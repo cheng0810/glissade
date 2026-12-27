@@ -510,6 +510,39 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         wait_until_loaded(test, steps);
         return;
     }
+    if std::env::var_os("GLIDE_TEST_LONE").is_some() {
+        let steps = steps! {
+            900 => |t| {
+                use slint::Model;
+                let names: Vec<_> = t.ui.get_subtitles().iter().map(|track| track.label).collect();
+                t.note("names", names.join(", "));
+                t.note("subtitled", t.ui.get_subtitled());
+                t.note("external", t.player.mpv.read("current-tracks/sub/external"));
+            };
+        };
+        wait_until_loaded(test, steps);
+        return;
+    }
+    if std::env::var_os("GLIDE_TEST_FORMATS").is_some() {
+        let state = |t: &Test, number: usize| {
+            let decoded = t.player.mpv.read("video-codec");
+            let text = format!("{} {}", t.ui.get_name(), decoded);
+            t.note(&format!("format.{number}"), text);
+            t.note(&format!("position.{number}"), t.player.mpv.read("time-pos"));
+            t.key("\u{f72d}");
+        };
+        let steps = steps! {
+            800 => move |t| state(t, 0);
+            800 => move |t| state(t, 1);
+            800 => move |t| state(t, 2);
+            800 => move |t| state(t, 3);
+            800 => move |t| state(t, 4);
+            800 => move |t| state(t, 5);
+            800 => move |t| state(t, 6);
+        };
+        wait_until_loaded(test, steps);
+        return;
+    }
     if std::env::var_os("GLIDE_TEST_SERIES").is_some() {
         let around = |t: &Test, name: &str| {
             let ui = &t.ui;

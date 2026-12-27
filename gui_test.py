@@ -29,6 +29,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 Dialogue: 0,0:00:00.00,0:01:00.00,Default,,0,0,0,,湖面起霧了，我們再等一下。
 Dialogue: 0,0:00:00.00,0:01:00.00,Default,,0,0,0,,{\\an5\\pos(640,200)}渡口
 '''
+FORMATS = (('a.3gp', 'mpeg4', 'aac'), ('b.asf', 'wmv2', 'wmav2'), ('c.mts', 'libx264', 'ac3'), ('d.ogv', 'libtheora', 'libvorbis'),
+           ('e.rm', 'rv20', 'ac3'), ('f.rmvb', 'rv20', 'ac3'), ('g.vob', 'mpeg2video', 'ac3'))
 
 
 def ffmpeg(*args):
@@ -76,6 +78,12 @@ def make_media():
         episode = series / f'ep {number}.mkv'
         if not episode.exists():
             ffmpeg('-f', 'lavfi', '-i', 'color=0x24405c:s=640x360:r=24:d=8', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', episode)
+    formats = MEDIA / 'formats'
+    formats.mkdir(exist_ok=True)
+    for name, codec, sound in FORMATS:
+        if not (formats / name).exists():
+            ffmpeg('-f', 'lavfi', '-i', 'testsrc=s=352x288:r=25:d=6', '-f', 'lavfi', '-i', 'sine=d=6:r=44100', '-ac', 2,
+                   '-c:v', codec, '-c:a', sound, '-b:v', '800k', *(('-f', 'rm') if name.endswith('.rmvb') else ()), formats / name)
     srt = '1\n00:00:00,000 --> 00:01:00,000\n湖面起霧了，我們再等一下。\n'
     for name, extension, text in (('srt', 'srt', srt), ('ass', 'ass', ASS)):
         folder = MEDIA / name
@@ -84,6 +92,22 @@ def make_media():
             shutil.copy(plain, folder / 'film.mkv')
         (folder / f'film.zh-TW.{extension}').write_text(text, encoding='utf-8')
         (folder / f'film.{extension}').write_text(text, encoding='utf-8')
+        beside = folder / {'srt': 'Subs', 'ass': '字幕'}[name]
+        beside.mkdir(exist_ok=True)
+        (beside / f'film.en.{extension}').write_text(text, encoding='utf-8')
+        (beside / f'unrelated.{extension}').write_text(text, encoding='utf-8')
+        # Another film, so that the files above may belong to it.
+        shutil.copy(series / 'ep 1.mkv', folder / 'another.mkv')
+    inside = MEDIA / 'inside'
+    (inside / 'subs').mkdir(parents=True, exist_ok=True)
+    (inside / 'subs/2_English.srt').write_text(srt, encoding='utf-8')
+    if not (inside / 'film.mkv').exists():
+        ffmpeg('-i', series / 'ep 1.mkv', '-i', inside / 'subs/2_English.srt', '-c', 'copy', '-disposition:s:0', 0, '-metadata:s:s:0', 'language=jpn', inside / 'film.mkv')
+    for name, files in (('lone', ['2_English']), ('choice', ['2_English', '10_French'])):
+        (MEDIA / name / 'subs').mkdir(parents=True, exist_ok=True)
+        shutil.copy(series / 'ep 1.mkv', MEDIA / name / 'film.mkv')
+        for file in files:
+            (MEDIA / name / 'subs' / f'{file}.srt').write_text(srt, encoding='utf-8')
 
 
 def play(name, video, speed_only=False, resume=None, mode=None, window=None, films=None):
@@ -227,7 +251,7 @@ def main():
         expect(report['context.open'] == 'true' and (number('context.x'), number('context.y')) == (400, 150), 'the right-click menu opens at the pointer')
         expect(report['context.closed'] == 'true', 'Escape closes it')
         kind = name.upper()
-        expect(sorted(report['subtitle.names'].split(', ')) == [f'同名字幕 · {kind}', f'繁體中文 · {kind}'], f"files beside the film have names that say which they are [{report['subtitle.names']}]")
+        expect(sorted(report['subtitle.names'].split(', ')) == [f'English · {kind}', f'同名字幕 · {kind}', f'繁體中文 · {kind}'], f"files beside the film have names that say which they are [{report['subtitle.names']}]")
         lists = {key: report[f'beside.{key}'] for key in ('subtitles', 'crossed', 'speed', 'chapters', 'left')}
         expect(lists == {'subtitles': '1 true 4', 'crossed': '1 true 4', 'speed': '3 true 4', 'chapters': '4 true 4', 'left': '1 true 4'}, f'its lists open beside it, on the side with room {lists}')
         expect(report['beside.chosen'].startswith('0 false') and float(report['chosen.speed']) == 1.5, 'a choice there counts and closes both')
@@ -252,6 +276,8 @@ def main():
             ('slow', slow), ('hdr', MEDIA / 'hdr.mkv'), ('resumed', slow, f'10.0\t0.0\t{slow}\t20.0\n'))]
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
         single = pool.submit(hand_over)
+        formats = pool.submit(play, 'formats', MEDIA / 'formats' / FORMATS[0][0], mode='FORMATS')
+        lone, choice, inside = (pool.submit(play, name, MEDIA / name / 'film.mkv', mode='LONE') for name in ('lone', 'choice', 'inside'))
         wheel = pool.submit(play, 'wheel', MEDIA / 'halves.mkv', mode='WHEEL')
         again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
     (still, film), *others = [still.result() for still in stills]
@@ -269,6 +295,13 @@ def main():
     check(sky[2] > sky[1] + 40 and card != sky, f'dusk is painted, with a card of glass on it {sky, card}', failures)
     check(start['loaded'] == 'true' and 20 <= float(start['chosen.position']) < 24, f"a press goes on with the film {start['chosen.position']}", failures)
     check(start['forgotten'] == 'true', 'clearing the history empties the list', failures)
+    lone, choice, inside, formats = lone.result(), choice.result(), inside.result(), formats.result()
+    check((lone['names'], lone['subtitled']) == ('2_English.srt', 'true'), f"the only subtitles of the only film show {lone['names']}", failures)
+    check((choice['names'], choice['subtitled']) == ('2_English.srt, 10_French.srt', 'false'), f"several are listed {choice['names']}", failures)
+    check(inside['names'] == '日本語, 2_English.srt' and inside['external'] != 'yes', f"and never replace those in the film {inside['names'], inside['external']}", failures)
+    played = [formats[f'format.{number}'].split(' ')[0] for number in range(len(FORMATS))]
+    moving = all(float(formats[f'position.{number}'] or 0) > 0 for number in range(len(FORMATS)))
+    check(played == [name for name, *_ in FORMATS] and moving, f"other formats play one after another {[formats[f'format.{n}'] for n in range(len(FORMATS))]}", failures)
     series = series.result()
     order = [series[key] for key in ('first', 'second', 'third', 'last', 'back')]
     check(order == ['ep 1.mkv false true', 'ep 2.mkv true true', 'ep 10.mkv true false', 'ep 10.mkv true false', 'ep 2.mkv true true'],

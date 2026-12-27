@@ -1,5 +1,5 @@
 //! The videos beside the one that plays, in File Explorer's order: `2` precedes `10`.
-use crate::{VIDEOS, has_extension};
+use crate::{SUBTITLES, VIDEOS, has_extension};
 use std::{
     cmp::Ordering,
     ffi::OsStr,
@@ -19,6 +19,9 @@ fn compare(first: &OsStr, second: &OsStr) -> Ordering {
     unsafe { StrCmpLogicalW(first.as_ptr(), second.as_ptr()) }.cmp(&0)
 }
 
+/// Where subtitles often are, beside the film. mpv takes the list as it is.
+pub const SUBTITLE_FOLDERS: &str = "Subs;Sub;Subtitles;字幕";
+
 /// Includes the video itself, whatever its extension. May wait for a slow drive.
 pub fn videos_beside(video: &Path) -> Vec<PathBuf> {
     let entries = video.parent().and_then(|folder| folder.read_dir().ok());
@@ -36,6 +39,29 @@ pub fn videos_beside(video: &Path) -> Vec<PathBuf> {
         .into_iter()
         .map(|name| video.with_file_name(name))
         .collect()
+}
+
+/// The subtitles in folders beside a film that are not named like it. mpv loads the others.
+/// Only for the single film of a folder, because otherwise they may belong to another one.
+pub fn other_subtitles(video: &Path) -> Vec<PathBuf> {
+    let lower = |path: &Path| {
+        path.file_stem()
+            .map(|stem| stem.to_string_lossy().to_lowercase())
+    };
+    let (Some(folder), Some(film)) = (video.parent(), lower(video)) else {
+        return Vec::new();
+    };
+    let mut files: Vec<_> = SUBTITLE_FOLDERS
+        .split(';')
+        .filter_map(|name| folder.join(name).read_dir().ok())
+        .flat_map(|entries| entries.flatten().map(|entry| entry.path()))
+        .filter(|file| has_extension(file, &SUBTITLES))
+        .filter(|file| lower(file).is_some_and(|name| !name.contains(&film)))
+        // The pictures of an `idx` file, which loads them itself.
+        .filter(|file| !has_extension(file, &["sub"]) || !file.with_extension("idx").exists())
+        .collect();
+    files.sort_by(|first, second| compare(first.as_os_str(), second.as_os_str()));
+    files
 }
 
 /// The place of a file in the list, however its letters are written.

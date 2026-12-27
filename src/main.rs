@@ -63,8 +63,9 @@ const SHOWN_UNFINISHED: usize = 2;
 const SAVE: Duration = Duration::from_secs(30);
 const MEDIA_KEYS_AFTER: Duration = Duration::from_millis(500);
 const SUBTITLES: [&str; 8] = ["srt", "ass", "ssa", "vtt", "sub", "sup", "smi", "idx"];
-const VIDEOS: [&str; 12] = [
-    "mkv", "mp4", "m4v", "webm", "mov", "avi", "wmv", "flv", "ts", "m2ts", "mpg", "mpeg",
+const VIDEOS: [&str; 19] = [
+    "mkv", "mp4", "m4v", "webm", "mov", "avi", "wmv", "flv", "ts", "m2ts", "mpg", "mpeg", "mts",
+    "asf", "rmvb", "rm", "3gp", "ogv", "vob",
 ];
 const OPTIONS: &[(&str, &str)] = &[
     ("vo", "libmpv"),
@@ -140,6 +141,8 @@ pub struct Player {
     waiting: RefCell<Option<PathBuf>>,
     /// The file that was asked for is the one that plays.
     ready: Cell<bool>,
+    /// Set until a subtitle file is listed that should show if it is the only one.
+    show_only_subtitle: Cell<bool>,
     memory: RefCell<Memory>,
     delay: Cell<f64>,
     saver: Timer,
@@ -219,6 +222,7 @@ impl Player {
                 position = 0.;
             }
             self.ready.set(false);
+            self.show_only_subtitle.set(false);
             self.position.set(f64::NAN);
             self.path.replace(text.clone().into_owned());
             self.show_delay(delay);
@@ -304,17 +308,34 @@ impl Player {
     /// Looks for the videos beside this one on a thread, because a drive may be slow.
     fn look_around(&self) {
         let (path, number) = (PathBuf::from(&*self.path.borrow()), self.file.get());
+        let subtitles = self.memory.borrow().settings.load_beside;
         std::thread::spawn(move || {
             let files = folder::videos_beside(&path);
+            let subtitles = if subtitles && files.len() == 1 {
+                folder::other_subtitles(&path)
+            } else {
+                Vec::new()
+            };
             let _ = slint::invoke_from_event_loop(move || {
                 with_player(|player| {
                     if player.file.get() == number {
                         player.files.replace(files);
+                        player.offer_subtitles(&subtitles);
                         player.show_neighbors();
                     }
                 });
             });
         });
+    }
+
+    /// Lists subtitles that belong to the only film of a folder. One is shown if there is no
+    /// choice to make.
+    fn offer_subtitles(&self, files: &[PathBuf]) {
+        self.show_only_subtitle.set(files.len() == 1);
+        for file in files {
+            self.mpv
+                .command(&["sub-add", &file.to_string_lossy(), "auto"]);
+        }
     }
 
     /// The file some places further in the folder.
@@ -562,6 +583,20 @@ impl Player {
                         .collect()
                 };
                 let subtitles = tracks("sub");
+                // The list with the added file also has those in the film.
+                if !subtitles.is_empty() && self.show_only_subtitle.take() {
+                    let added = value.list().iter().any(|track| {
+                        track.get("type").text() == Some("sub") && track.get("external").flag()
+                    });
+                    if let [only] = &subtitles[..]
+                        && added
+                    {
+                        self.mpv.set("sid", &only.id.to_string());
+                    } else if !added {
+                        // The list from before the file was added.
+                        self.show_only_subtitle.set(true);
+                    }
+                }
                 ui.set_subtitled(subtitles.iter().any(|track| track.selected));
                 ui.set_subtitles(ModelRc::new(VecModel::from(subtitles)));
                 ui.set_sounds(ModelRc::new(VecModel::from(tracks("audio"))));
@@ -1142,6 +1177,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         connected: Cell::default(),
         waiting: RefCell::new(file.map(PathBuf::from)),
         ready: Cell::default(),
+        show_only_subtitle: Cell::default(),
         memory: RefCell::new(memory),
         delay: Cell::default(),
         saver: Timer::default(),

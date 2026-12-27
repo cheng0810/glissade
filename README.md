@@ -13,7 +13,7 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - The screen stays on while a film plays
 - A timeline with chapter marks, and a picture, the time and the chapter under the pointer
 - A list of chapters with pictures, to go on from any of them
-- Subtitles in a file beside the video, dropped on the window, or chosen in the menu, with their size and delay
+- Subtitles in a file beside the video or in its `Subs` folder, dropped on the window, or chosen in the menu, with their size and delay
 - **Continue watching**: the start screen lists the last two unfinished films
 - Continuing where a film stopped, and remembering the volume and the size of subtitles
 - The previous and next video of the folder, which follows by itself at the end

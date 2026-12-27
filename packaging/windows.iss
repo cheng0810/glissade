@@ -14,8 +14,8 @@
   #define SettingsFolder "{localappdata}\Glide"
 #endif
 #define ProgId RegistryName + ".Video"
-; Not .ts: most files with that name are TypeScript, and Windows might offer Glide for them.
-#dim Extensions[11] {"mkv", "mp4", "m4v", "webm", "mov", "avi", "wmv", "flv", "m2ts", "mpg", "mpeg"}
+; Not .ts and .mts: most files with those names are TypeScript, and Windows might offer Glide for them.
+#dim Extensions[17] {"mkv", "mp4", "m4v", "webm", "mov", "avi", "wmv", "flv", "m2ts", "mpg", "mpeg", "asf", "rmvb", "rm", "3gp", "ogv", "vob"}
 #define Capabilities "Software\" + RegistryName + "\Capabilities"
 
 [Setup]
