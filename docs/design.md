@@ -28,7 +28,7 @@ This section is the same in Glint and Glide. Change it in both or in neither.
 - **Pointer over it:** `hover`. **Held down:** `pressed`. Both fade within 120 ms.
 - **Selected:** `selected` with `selected-text`. Under the pointer it deepens to `selected-hover` and never loses its color.
 - **Disabled:** 36% opacity, with no reaction to the pointer.
-- **Keyboard:** a 2 px ring in `value` with a 2 px gap around the control, also on text fields. It never appears for the pointer.
+- **Keyboard:** a 2 px ring in `value` with a 2 px gap around the control, on buttons and sliders only after Tab, and on a text field whenever it is typed in.
 
 ### Shapes
 
