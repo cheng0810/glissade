@@ -53,10 +53,16 @@ impl Test {
             .expect("Unable to save the picture");
     }
     fn state(&self, name: &str) {
-        self.note(&format!("{name}.shown"), self.ui.get_shown());
+        self.note(&format!("{name}.shown"), self.ui.get_visible_controls());
         self.note(&format!("{name}.playing"), self.ui.get_playing());
         self.note(&format!("{name}.position"), self.ui.get_position());
         self.note(&format!("{name}.sub-pos"), self.player.mpv.read("sub-pos"));
+    }
+    /// Notes a place as parts of the window.
+    fn note_point(&self, name: &str, x: f32, y: f32) {
+        let window = self.ui.window();
+        let size = window.size().to_logical(window.scale_factor());
+        self.note(name, format!("{},{}", x / size.width, y / size.height));
     }
     fn click(&self, x: f32, y: f32) {
         let position = LogicalPosition::new(x, y);
@@ -148,12 +154,11 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         steps = steps! {
             // The pointer rests on the timeline, at three quarters.
             0 => |t| {
-                t.player.wake();
-                let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
-                let width = 960f32.min(size.width - 48.);
-                let x = (size.width - width) / 2. + 20. + (width - 40.) * 0.75;
-                let position = LogicalPosition::new(x, size.height - 28. - 104. + 20.);
-                t.ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+                let ui = &t.ui;
+                let x = ui.get_panel_x() + 20. + (ui.get_panel_width() - 40.) * 0.75;
+                t.note_point("preview-point", x, ui.get_panel_y() - 60.);
+                let position = LogicalPosition::new(x, ui.get_panel_y() + 14.);
+                ui.window().dispatch_event(WindowEvent::PointerMoved { position });
             };
             1200 => |t| {
                 t.note("previewed", t.ui.get_previewed());
@@ -161,6 +166,21 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 t.ui.window().dispatch_event(WindowEvent::PointerExited);
             };
             100 => |t| t.note("preview-left", !t.ui.get_previewed());
+            // In a window the controls stay, and so do the subtitles.
+            0 => |t| rest(&t.ui);
+            600 => |t| { t.state("docked"); t.picture("docked"); };
+            // The play button, first in the bar.
+            0 => |t| t.click(32., t.ui.get_panel_y() + 50.);
+            300 => |t| { t.state("docked-paused"); t.key(" "); };
+            0 => |t| {
+                t.click(300., 200.);
+                t.click(300., 200.);
+            };
+            600 => |t| {
+                t.state("double-click");
+                t.note("double-click.fullscreen", t.ui.window().is_fullscreen());
+                t.note_point("panel", t.ui.get_panel_x(), t.ui.get_panel_y());
+            };
             // The controls leave, and the subtitles go down.
             0 => |t| rest(&t.ui);
             600 => |t| { t.state("hidden"); t.picture("hidden"); };
@@ -169,14 +189,22 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             90 => |t| t.state("moving");
             600 => |t| { t.state("shown"); t.picture("shown"); };
             // Nothing happens for longer than the controls stay.
-            2000 => |t| t.state("idle");
-            // The play button, in the middle of the panel.
-            100 => |t| t.player.wake();
-            300 => |t| {
-                let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
-                t.click(size.width / 2., size.height - 28. - 104. + 42. + 26.);
+            900 => |t| t.state("idle");
+            // The same, with the pointer on the controls.
+            0 => |t| {
+                let scale = f64::from(t.ui.window().scale_factor());
+                let (x, y) = (t.ui.get_panel_x() + 30., t.ui.get_panel_y() + 30.);
+                t.player.pointer.set(Some((f64::from(x) * scale, f64::from(y) * scale)));
+                t.player.wake();
             };
-            2400 => |t| t.state("paused");
+            1700 => |t| { t.state("resting"); t.player.pointer.set(None); };
+            // The play button, in the middle of the panel.
+            0 => |t| {
+                t.player.wake();
+                let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
+                t.click(size.width / 2., t.ui.get_panel_y() + 42. + 26.);
+            };
+            1700 => |t| t.state("paused");
             0 => |t| t.key(" ");
             300 => |t| t.state("resumed");
             0 => |t| t.ui.invoke_seek_to(0.5, true);
@@ -187,19 +215,16 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 t.player.wake();
             };
             300 => |t| t.picture("menu");
-            2200 => |t| { t.state("menu"); t.ui.set_menu(0); };
+            1500 => |t| { t.state("menu"); t.ui.set_menu(0); };
+            0 => |t| t.key("\u{1b}");
+            600 => |t| {
+                t.state("escape");
+                t.note("escape.fullscreen", t.ui.window().is_fullscreen());
+                t.ui.set_menu(1);
+            };
+            300 => |t| { t.picture("docked-menu"); t.ui.set_menu(0); };
             0 => |t| t.ui.invoke_choose_subtitle(0);
-            300 => |t| {
-                t.note("subtitles-off", !t.ui.get_subtitled());
-                t.click(300., 200.);
-                t.click(300., 200.);
-            };
-            500 => |t| {
-                t.state("double-click");
-                t.note("double-click.fullscreen", t.ui.window().is_fullscreen());
-                t.key("\u{1b}");
-            };
-            500 => |t| t.note("escape.fullscreen", t.ui.window().is_fullscreen());
+            300 => |t| t.note("subtitles-off", !t.ui.get_subtitled());
         };
     }
     steps.extend(steps! {

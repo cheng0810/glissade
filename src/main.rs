@@ -26,7 +26,7 @@ use video::Video;
 
 slint::include_modules!();
 
-const IDLE: Duration = Duration::from_secs(2);
+const IDLE: Duration = Duration::from_millis(1200);
 /// The room for a preview, as in `ui/main.slint`.
 const PREVIEW_ROOM: (f64, f64) = (192., 108.);
 /// Previews along the timeline, about two pixels apart.
@@ -130,10 +130,26 @@ impl Player {
         ui.set_shown(true);
         let weak = self.ui.clone();
         self.idle.start(TimerMode::SingleShot, IDLE, move || {
-            if let Some(ui) = weak.upgrade() {
-                rest(&ui);
-            }
+            with_player(|player| {
+                if let Some(ui) = weak.upgrade()
+                    && !player.over_panel(&ui)
+                {
+                    rest(&ui);
+                }
+            });
         });
+    }
+
+    /// Whether the pointer rests on the controls, which then stay.
+    fn over_panel(&self, ui: &AppWindow) -> bool {
+        let scale = f64::from(ui.window().scale_factor());
+        let within = |at: f64, start: f32, length: f32| {
+            (f64::from(start)..f64::from(start + length)).contains(&(at / scale))
+        };
+        self.pointer.get().is_some_and(|(x, y)| {
+            within(x, ui.get_panel_x(), ui.get_panel_width())
+                && within(y, ui.get_panel_y(), ui.get_panel_height())
+        })
     }
 
     fn open(&self, path: &Path) {
@@ -587,7 +603,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             RenderingState::BeforeRendering => {
                 if let (Some(ui), Some(video)) = (weak.upgrade(), &*slot.borrow()) {
                     let size = ui.window().size();
-                    video.draw(size.width, size.height);
+                    let scale = ui.window().scale_factor();
+                    let pixels = |length: f32| (length * scale).round() as u32;
+                    video.draw(
+                        size.width,
+                        size.height,
+                        pixels(ui.get_video_top()),
+                        pixels(ui.get_video_bottom()),
+                    );
                 }
             }
             RenderingState::AfterRendering => {

@@ -11,7 +11,8 @@ import background_run
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / 'test-output'
 MEDIA = OUTPUT / 'media'
-PANEL_TOP, PANEL_HEIGHT = 28 + 104, 104
+# As in ui/main.slint.
+HEIGHT, TITLE, BAR = 756, 32, 76
 
 ASS = '''[Script Info]
 ScriptType: v4.00+
@@ -116,18 +117,25 @@ def main():
         reports = {name: run.result() for name, run in runs.items()}
     report = halves.result()
     picture = OUTPUT / 'halves/preview.ppm'
-    # In the preview above three quarters of the timeline, and in the video itself.
-    preview, video = pixel(picture, (160 + 20 + 920 * .75) / 1280, (720 - 132 - 60) / 720), pixel(picture, .1, .3)
+    point = lambda report, key: tuple(map(float, report[key].split(',')))
+    preview = pixel(picture, *point(report, 'preview-point'))
     check(report['previewed'] == 'true' and preview[1] > 200 and preview[0] < 50, f'the preview shows the later part {preview}', failures)
-    check(video[0] > 200 and video[1] < 50, f'the video stays where it is {video}', failures)
+    # In a window the red video fills exactly what the title bar and the controls leave.
+    red = [pixel(picture, x, y / HEIGHT) for x, y in ((.003, TITLE + 2), (.997, TITLE + 2), (.003, HEIGHT - BAR - 2), (.5, HEIGHT / 2))]
+    check(all(r > 200 and g < 50 for r, g, _ in red), f'the video reaches the title bar and the controls {red}', failures)
+    dark = [pixel(picture, .5, y / HEIGHT) for y in (TITLE - 2, HEIGHT - BAR + 3, HEIGHT - 2)]
+    check(all(r < 40 for r, _, _ in dark), f'the bars do not cover it {dark}', failures)
     check(report['preview-left'] == 'true', 'the preview leaves with the pointer', failures)
     for name, report in reports.items():
         number = lambda key: float(report[key])
         expect = lambda condition, message: check(condition, f'{name}: {message}', failures)
+        expect(report['docked.shown'] == 'true' and number('docked.sub-pos') == 100, 'controls stay in a window, and subtitles stay down')
+        expect(report['docked-paused.playing'] == 'false', 'the docked play button pauses')
         expect(report['hidden.shown'] == 'false' and number('hidden.sub-pos') == 100, 'subtitles are down without controls')
         expect(report['shown.shown'] == 'true' and number('shown.sub-pos') < 95, 'subtitles are up with controls')
         expect(number('shown.sub-pos') < number('moving.sub-pos') < 100, 'the move is animated')
-        expect(report['idle.shown'] == 'false' and number('idle.sub-pos') == 100, 'both return after two idle seconds')
+        expect(report['idle.shown'] == 'false' and number('idle.sub-pos') == 100, 'both return when idle')
+        expect(report['resting.shown'] == 'true', 'the pointer on the controls keeps them')
         expect(report['paused.playing'] == 'false' and report['paused.shown'] == 'true', 'the play button pauses and keeps the controls')
         expect(report['resumed.playing'] == 'true', 'the space key resumes')
         expect(abs(number('sought.position') - number('duration') / 2) < 1.5, 'seeking goes to the middle')
@@ -136,12 +144,16 @@ def main():
         expect(report['double-click.fullscreen'] == 'true' and report['double-click.playing'] == 'true',
                'a double-click fills the screen and keeps playing')
         expect(report['escape.fullscreen'] == 'false', 'Escape leaves full screen')
+        expect(report['escape.shown'] == 'true' and number('escape.sub-pos') == 100, 'the controls dock again')
+        top = point(report, 'panel')[1]
         folder = OUTPUT / name
         low = white_rows(folder / 'hidden.ppm', .5, 1)
+        docked = white_rows(folder / 'docked.ppm', .5, 1 - BAR / HEIGHT)
+        expect(docked and docked[1] < docked[2] * (1 - BAR / HEIGHT) - 4, f'docked controls leave subtitles clear {docked}')
         # Above the panel only: the panel has white text of its own.
-        high = white_rows(folder / 'shown.ppm', .5, 1 - PANEL_TOP / 720)
+        high = white_rows(folder / 'shown.ppm', .5, top)
         expect(low and low[1] > low[2] * .9, f'subtitles sit near the bottom {low}')
-        expect(high and high[1] < high[2] * (1 - PANEL_TOP / 720) - 4, f'subtitles are clear of the panel {high}')
+        expect(high and high[1] < high[2] * top - 4, f'subtitles are clear of the panel {high}')
         expect(low and high and abs((low[1] - low[0]) - (high[1] - high[0])) <= 2, 'the whole line moved')
         if name == 'ass':
             signs = [white_rows(folder / f'{state}.ppm', .15, .45) for state in ('hidden', 'shown')]

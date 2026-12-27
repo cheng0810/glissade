@@ -11,7 +11,8 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - Play, pause, seeking, frame steps, speed, volume and full screen
 - A timeline with chapter marks, and a picture, the time and the chapter under the pointer
 - Subtitles in a file beside the video, dropped on the window, or chosen in the menu
-- **Subtitles that move up while the controls are shown**, and back down with them
+- Controls in a bar below the video in a window, which never covers it
+- In full screen, floating controls that leave after 1.2 idle seconds, and **subtitles that move up** while they are shown
 
 ## Not there yet
 
@@ -39,14 +40,14 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | File | Responsibility |
 | --- | --- |
 | `src/mpv.rs` | libmpv's client API, loaded from `mpv/` beside the executable |
-| `src/video.rs` | mpv's render API, drawing into Slint's OpenGL framebuffer |
+| `src/video.rs` | mpv's render API, drawing into Slint's OpenGL framebuffer, between the bars in a window |
 | `src/preview.rs` | Timeline pictures, from a second mpv on its own thread |
 | `src/main.rs` | Player state, commands and window events |
 | `src/title_bar.rs`, `vendor/` | From Glint |
 | `src/self_test.rs`, `gui_test.py` | The integration test |
 | `ui/main.slint` | The window, the controls and how far subtitles move |
 
-Slint clears the window, `BeforeRendering` lets mpv draw, and Slint then draws the controls on top. Commands to mpv never wait, because mpv may itself be waiting for the UI thread to draw.
+Slint clears the window, `BeforeRendering` lets mpv draw, and Slint then draws the controls on top. mpv can only draw from the bottom left corner, so in a window it draws into a buffer of its own that is copied above the bar. Commands to mpv never wait, because mpv may itself be waiting for the UI thread to draw.
 
 `ui/main.slint` animates `lift`, and each step sets mpv's `sub-pos`. In ASS files, lines with a position of their own stay where they are. Subtitles that are part of the picture cannot move.
 

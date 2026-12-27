@@ -6,8 +6,9 @@ export struct Track { id: int, label: string, selected: bool }
 export component AppWindow inherits Window {
     icon: @image-url("../assets/icons/app-64.png");
     title: root.name == "" ? "Glide" : root.name + " — Glide";
-    preferred-width: 1280px;
-    preferred-height: 720px;
+    // Leaves 16:9 for the video between the title bar and the docked controls.
+    preferred-width: 1152px;
+    preferred-height: 756px;
     min-width: 760px;
     min-height: 430px;
     no-frame: true;
@@ -64,15 +65,25 @@ export component AppWindow inherits Window {
     callback toggle-maximized;
     callback close-window;
 
-    property <bool> visible-controls: root.shown || !root.loaded;
+    // In a window the controls have a bar of their own below the video. In full screen they
+    // float over it and leave when nothing happens.
+    property <bool> docked: !root.fullscreen;
+    out property <length> video-top: root.docked && root.loaded ? 32px : 0px;
+    out property <length> video-bottom: root.docked && root.loaded ? panel.height : 0px;
+    out property <length> panel-x: panel.x;
+    out property <length> panel-y: panel.y;
+    out property <length> panel-width: panel.width;
+    out property <length> panel-height: panel.height;
+
+    out property <bool> visible-controls: root.shown || root.docked || !root.loaded;
     property <float> fade: root.visible-controls ? 1 : 0;
-    animate fade { duration: 200ms; }
+    animate fade { duration: 120ms; }
 
     // Subtitles make room for the controls and return when they leave. mpv's default bottom
     // margin is 34 of 720 parts, and `sub-pos` counts from that line up to the top edge.
     property <length> margin: root.height * 34 / 720;
     property <length> clearance: panel.height + 28px + 12px;
-    property <float> lift: root.shown && root.loaded ? 100 * max(0, (root.clearance - root.margin) / (root.height - root.margin)) : 0;
+    property <float> lift: root.shown && root.loaded && !root.docked ? 100 * max(0, (root.clearance - root.margin) / (root.height - root.margin)) : 0;
     animate lift { duration: 220ms; easing: ease-out; }
     changed lift => { root.lift-subtitles(root.lift); }
 
@@ -128,9 +139,9 @@ export component AppWindow inherits Window {
         }
     }
 
-    if root.fade > 0 && !root.fullscreen: Rectangle {
-        y: 0; height: 32px; opacity: root.fade;
-        background: root.loaded ? @linear-gradient(180deg, #0b1220b3 0%, #0b122066 100%) : transparent;
+    if root.docked: Rectangle {
+        y: 0; height: 32px;
+        background: root.loaded ? #141c2b : transparent;
         TitleBar {
             width: parent.width;
             title: root.title;
@@ -145,7 +156,7 @@ export component AppWindow inherits Window {
 
     if root.menu != 0 && root.loaded: DarkGlass {
         property <[Track]> tracks: root.menu == 1 ? root.subtitles : root.sounds;
-        x: panel.x + panel.width - self.width;
+        x: panel.x + panel.width - self.width - (root.docked ? 12px : 0px);
         y: panel.y - self.height - 12px;
         width: 268px;
         height: choices.preferred-height;
@@ -172,33 +183,42 @@ export component AppWindow inherits Window {
     }
 
     panel := DarkGlass {
-        width: min(960px, root.width - 48px);
-        height: 104px;
+        width: root.docked ? root.width : min(960px, root.width - 48px);
+        height: root.docked ? 76px : 104px;
         x: (root.width - self.width) / 2;
-        y: root.height - self.height - 28px;
+        y: root.height - self.height - (root.docked ? 0px : 28px);
+        border-radius: root.docked ? 0px : 26px;
+        border-width: root.docked ? 0px : 1px;
+        background: root.docked ? #141c2b : @linear-gradient(155deg, #1c2638e6 0%, #141c2bd9 100%);
+        drop-shadow-color: root.docked ? transparent : #00000060;
         visible: root.fade > 0 && root.loaded;
         opacity: root.fade;
         TouchArea { }
         timeline := Bar {
-            x: 20px; y: 0; width: parent.width - 40px; height: 40px;
+            x: 20px; y: 0; width: parent.width - 40px; height: root.docked ? 28px : 40px;
             label: "播放進度"; thickness: 6px; marks: root.chapters;
             value: self.pressed ? self.aim : root.duration > 0 ? root.position / root.duration : 0;
             moved(part) => { root.seek-to(part, false); }
             released(part) => { root.seek-to(part, true); }
         }
         Rectangle {
-            y: 42px; height: 52px;
+            y: root.docked ? 28px : 42px; height: root.docked ? 44px : 52px;
+            // Docked, playing comes first and the volume follows. Floating, playing is in the middle.
             HorizontalLayout {
-                x: 10px; width: self.preferred-width; spacing: 4px;
+                x: root.docked ? transport.x + transport.width + 8px : 10px; width: self.preferred-width; spacing: 4px;
                 VerticalLayout { alignment: center; GlassButton { label: "靜音"; glyph: root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}"; clicked => { root.toggle-mute(); } } }
                 Bar { width: 88px; label: "音量"; fill: #eef3fb; value: root.muted ? 0 : root.volume / 100; moved(part) => { root.set-level(part * 100); } }
                 Text { text: "    " + root.position-text + " / " + root.duration-text; color: #eef3fb; font-size: 13px; vertical-alignment: center; }
             }
-            HorizontalLayout {
-                x: (parent.width - self.width) / 2; width: self.preferred-width; spacing: 6px;
-                VerticalLayout { alignment: center; GlassButton { label: "倒退 10 秒"; skip: -10; clicked => { root.seek-by(-10); } } }
-                GlassButton { primary: true; label: root.playing && !root.ended ? "暫停" : "播放"; symbol: root.playing && !root.ended ? 2 : 1; clicked => { root.toggle-play(); } }
-                VerticalLayout { alignment: center; GlassButton { label: "快轉 10 秒"; skip: 10; clicked => { root.seek-by(10); } } }
+            transport := Rectangle {
+                x: root.docked ? 10px : (parent.width - self.width) / 2; width: root.docked ? 140px : 152px;
+                GlassButton { x: root.docked ? 48px : 0; label: "倒退 10 秒"; skip: -10; clicked => { root.seek-by(-10); } }
+                GlassButton {
+                    x: root.docked ? 0 : 50px; primary: !root.docked;
+                    label: root.playing && !root.ended ? "暫停" : "播放"; symbol: root.playing && !root.ended ? 2 : 1;
+                    clicked => { root.toggle-play(); }
+                }
+                GlassButton { x: root.docked ? 96px : 108px; label: "快轉 10 秒"; skip: 10; clicked => { root.seek-by(10); } }
             }
             HorizontalLayout {
                 x: parent.width - self.width - 10px; width: self.preferred-width; spacing: 2px;
