@@ -54,6 +54,13 @@ unsafe extern "C" fn lookup(context: *mut c_void, name: *const c_char) -> *const
     unsafe { (*context.cast::<Lookup>())(CStr::from_ptr(name)) }
 }
 
+fn functions<'a>(graphics: &GraphicsAPI<'a>) -> Result<Lookup<'a>, String> {
+    match graphics {
+        GraphicsAPI::NativeOpenGL { get_proc_address } => Ok(*get_proc_address),
+        _ => Err("OpenGL is not in use".into()),
+    }
+}
+
 /// Copies mpv's picture to its place. mpv can only draw from the bottom left corner of a target.
 fn copy(gl: &Functions, from: &Target, target: u32, bottom: c_int) {
     let (width, height) = from.size.get();
@@ -105,7 +112,8 @@ pub struct Timing {
 
 pub struct Video {
     mpv: Rc<Mpv>,
-    context: Raw,
+    /// mpv's renderer. It is missing until `connect`.
+    context: Cell<Raw>,
     gl: Rc<Functions>,
     canvas: Target,
     glass: Option<Glass>,
@@ -113,15 +121,8 @@ pub struct Video {
 }
 
 impl Video {
-    pub fn new(
-        mpv: Rc<Mpv>,
-        graphics: &GraphicsAPI,
-        update: unsafe extern "C" fn(*mut c_void),
-    ) -> Result<Self, String> {
-        let GraphicsAPI::NativeOpenGL { get_proc_address } = graphics else {
-            return Err("OpenGL is not in use".into());
-        };
-        let mut find: Lookup = *get_proc_address;
+    pub fn new(mpv: Rc<Mpv>, graphics: &GraphicsAPI) -> Result<Self, String> {
+        let find = functions(graphics)?;
         let gl = Rc::new(Functions::load(find)?);
         let canvas = Target::new(&gl, gl::RGBA8);
         let glass = Glass::new(gl.clone());
@@ -130,7 +131,24 @@ impl Video {
         if let Err(error) = &glass {
             eprintln!("{error}");
         }
-        let glass = glass.ok();
+        Ok(Self {
+            mpv,
+            context: Cell::new(ptr::null_mut()),
+            gl,
+            canvas,
+            glass: glass.ok(),
+            timing: Cell::default(),
+        })
+    }
+
+    /// Lets mpv draw. This loads what decodes on the graphics card, which takes about as long as
+    /// everything before the first frame, so the window is shown first.
+    pub fn connect(
+        &self,
+        graphics: &GraphicsAPI,
+        update: unsafe extern "C" fn(*mut c_void),
+    ) -> Result<(), String> {
+        let mut find = functions(graphics)?;
         let init = InitParams {
             get_proc_address: lookup,
             context: (&raw mut find).cast(),
@@ -143,25 +161,19 @@ impl Video {
         let mut context = ptr::null_mut();
         // SAFETY: Slint made its context current, and mpv looks functions up during creation.
         unsafe {
-            mpv.check((mpv.api.mpv_render_context_create)(
+            self.mpv.check((self.mpv.api.mpv_render_context_create)(
                 &mut context,
-                mpv.handle,
+                self.mpv.handle,
                 params.as_ptr(),
             ))?;
-            (mpv.api.mpv_render_context_set_update_callback)(
+            (self.mpv.api.mpv_render_context_set_update_callback)(
                 context,
                 Some(update),
                 ptr::null_mut(),
             );
         }
-        Ok(Self {
-            mpv,
-            context,
-            gl,
-            canvas,
-            glass,
-            timing: Cell::default(),
-        })
+        self.context.set(context);
+        Ok(())
     }
 
     /// Whether this computer can draw glass.
@@ -202,8 +214,18 @@ impl Video {
             Param::new(BLOCK_FOR_TARGET_TIME, &block),
             Param::END,
         ];
-        // SAFETY: valid context and parameters that outlive the call.
-        unsafe { (self.mpv.api.mpv_render_context_render)(self.context, params.as_ptr()) };
+        let context = self.context.get();
+        // SAFETY: a valid context, and parameters that outlive the call. Slint's is current.
+        unsafe {
+            if !context.is_null() {
+                (self.mpv.api.mpv_render_context_render)(context, params.as_ptr());
+            } else if dusk.is_none() {
+                (self.gl.glBindFramebuffer)(gl::FRAMEBUFFER, target.name as u32);
+                gl::glDisable(gl::SCISSOR_TEST);
+                gl::glClearColor(0., 0., 0., 1.);
+                gl::glClear(gl::COLOR_BUFFER_BIT);
+            }
+        }
         if let Some(glass) = dusk {
             glass.paint_dusk(&self.canvas);
         }
@@ -250,8 +272,11 @@ impl Video {
     }
 
     pub fn shown(&self) {
-        // SAFETY: valid context.
-        unsafe { (self.mpv.api.mpv_render_context_report_swap)(self.context) };
+        let context = self.context.get();
+        if !context.is_null() {
+            // SAFETY: valid context.
+            unsafe { (self.mpv.api.mpv_render_context_report_swap)(context) };
+        }
     }
 
     #[cfg_attr(not(feature = "self-test"), allow(dead_code))]
@@ -263,7 +288,10 @@ impl Video {
 impl Drop for Video {
     fn drop(&mut self) {
         self.canvas.delete(&self.gl);
-        // SAFETY: Slint's context is current while it tears rendering down.
-        unsafe { (self.mpv.api.mpv_render_context_free)(self.context) };
+        let context = self.context.get();
+        if !context.is_null() {
+            // SAFETY: Slint's context is current while it tears rendering down.
+            unsafe { (self.mpv.api.mpv_render_context_free)(context) };
+        }
     }
 }

@@ -63,6 +63,8 @@ unsafe extern "system" {
     );
     #[cfg(feature = "self-test")]
     pub fn glFinish();
+    pub fn glClearColor(red: f32, green: f32, blue: f32, alpha: f32);
+    pub fn glClear(mask: u32);
 }
 
 pub type Lookup<'a> = &'a dyn Fn(&CStr) -> *const c_void;

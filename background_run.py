@@ -80,7 +80,10 @@ def run(args, *, cwd, env, timeout=60):
             raise C.WinError(C.get_last_error())
         if code.value:
             raise subprocess.CalledProcessError(code.value, args)
+        kernel.GetProcessTimes(process.hProcess, C.byref(creation), C.byref(exited), C.byref(cpu_kernel), C.byref(cpu_user))
         return {
+            'cpu_ms': (cpu_kernel.ticks() + cpu_user.ticks()) / 10000,
+            'lived_ms': (exited.ticks() - creation.ticks()) / 10000,
             'request_to_creation_ms': (creation.ticks() - requested.ticks()) / 10000,
             'create_process_return_ms': create_return_ms,
         }

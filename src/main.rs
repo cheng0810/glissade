@@ -127,6 +127,10 @@ pub struct Player {
     mpv: Rc<Mpv>,
     duration: Cell<f64>,
     position: Cell<f64>,
+    /// mpv can draw. It plays without a picture when a file is opened before that.
+    connected: Cell<bool>,
+    /// The file to open then.
+    waiting: RefCell<Option<PathBuf>>,
     /// The file that was asked for is the one that plays.
     ready: Cell<bool>,
     memory: RefCell<Memory>,
@@ -187,6 +191,10 @@ impl Player {
     }
 
     fn open(&self, path: &Path) {
+        if !self.connected.get() {
+            self.waiting.replace(Some(path.to_owned()));
+            return;
+        }
         let text = path.to_string_lossy();
         if has_extension(path, &SUBTITLES) {
             self.mpv.command(&["sub-add", &text, "select"]);
@@ -938,6 +946,13 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
     });
 }
 
+fn no_video(ui: &slint::Weak<AppWindow>, error: &str) {
+    if let Some(ui) = ui.upgrade() {
+        let text = say!("無法顯示影片：{error}", "Unable to show video: {error}");
+        ui.set_notice(text.into());
+    }
+}
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let executable = std::env::current_exe()?;
     let library = executable.with_file_name("mpv").join("libmpv-2.dll");
@@ -1004,6 +1019,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         mpv: mpv.clone(),
         duration: Cell::new(0.),
         position: Cell::default(),
+        connected: Cell::default(),
+        waiting: RefCell::new(file.map(PathBuf::from)),
         ready: Cell::default(),
         memory: RefCell::new(memory),
         delay: Cell::default(),
@@ -1059,34 +1076,37 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let video: Rc<RefCell<Option<Video>>> = Rc::default();
-    let (weak, slot, first) = (ui.as_weak(), video.clone(), Cell::new(file));
+    let (weak, slot, shown) = (ui.as_weak(), video.clone(), Cell::new(false));
     ui.window()
         .set_rendering_notifier(move |state, graphics| match state {
-            RenderingState::RenderingSetup => {
-                match Video::new(mpv.clone(), graphics, on_frame) {
-                    Ok(video) => {
-                        if let Some(ui) = weak.upgrade() {
-                            ui.global::<Look>().set_able(video.has_glass());
-                        }
-                        *slot.borrow_mut() = Some(video);
+            RenderingState::RenderingSetup => match Video::new(mpv.clone(), graphics) {
+                Ok(video) => {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.global::<Look>().set_able(video.has_glass());
                     }
-                    Err(error) => {
-                        if let Some(ui) = weak.upgrade() {
-                            ui.set_notice(
-                                say!("無法顯示影片：{error}", "Unable to show video: {error}")
-                                    .into(),
-                            );
-                        }
-                    }
+                    *slot.borrow_mut() = Some(video);
                 }
-                // mpv plays without a picture when a file is opened before this point.
-                if let Some(file) = first.take() {
-                    let _ = slint::invoke_from_event_loop(move || {
-                        with_player(|player| player.open(Path::new(&file)));
+                Err(error) => no_video(&weak, &error),
+            },
+            RenderingState::BeforeRendering => {
+                // The first frame is on the screen by now.
+                if shown.get() {
+                    with_player(|player| {
+                        if player.connected.replace(true) {
+                            return;
+                        }
+                        if let Some(video) = &*slot.borrow()
+                            && let Err(error) = video.connect(graphics, on_frame)
+                        {
+                            no_video(&weak, &error);
+                        }
+                        if let Some(file) = player.waiting.take() {
+                            let _ = slint::invoke_from_event_loop(move || {
+                                with_player(|player| player.open(&file));
+                            });
+                        }
                     });
                 }
-            }
-            RenderingState::BeforeRendering => {
                 if let (Some(ui), Some(video)) = (weak.upgrade(), &*slot.borrow()) {
                     let mut picture = None;
                     with_player(|player| picture = Some(player.size.get()));
@@ -1101,6 +1121,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 if let Some(video) = &*slot.borrow() {
                     video.shown();
+                }
+                if !shown.replace(true) {
+                    let weak = weak.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.window().request_redraw();
+                        }
+                    });
                 }
             }
             RenderingState::RenderingTeardown => *slot.borrow_mut() = None,
