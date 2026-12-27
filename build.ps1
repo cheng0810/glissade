@@ -1,10 +1,12 @@
 param(
     [ValidateSet('build', 'test', 'check', 'gui-test', 'fmt-check')]
-    [string]$Task = 'build'
+    [string]$Task = 'build',
+    [string]$ArtifactReport
 )
 $ErrorActionPreference = 'Stop'
 $originalPath = $env:PATH
 $originalCargoHome = $env:CARGO_HOME
+$originalRustFlags = $env:CARGO_ENCODED_RUSTFLAGS
 Push-Location $PSScriptRoot
 try {
     $cargoOptions = @('--locked')
@@ -15,8 +17,21 @@ try {
             $cargoOptions += @('--offline', '--config', '.tools/cargo-local.toml')
         }
     }
+    # Panic messages name source files. Keep this computer's folders out of them; the last match wins.
+    $cargoFolder = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
+    $rustFlags = @(if ($originalRustFlags) { $originalRustFlags -split [char]0x1f }
+        elseif ($env:RUSTFLAGS) { -split $env:RUSTFLAGS })
+    $rustFlags += "--remap-path-prefix=$PSScriptRoot=glide", "--remap-path-prefix=$cargoFolder=cargo"
+    $env:CARGO_ENCODED_RUSTFLAGS = $rustFlags -join [char]0x1f
     switch ($Task) {
-        'build' { & cargo build --release @cargoOptions }
+        'build' {
+            if ($ArtifactReport) {
+                & cargo build --release --message-format=json-render-diagnostics @cargoOptions |
+                    Set-Content -LiteralPath $ArtifactReport -Encoding UTF8
+            } else {
+                & cargo build --release @cargoOptions
+            }
+        }
         'test' { & cargo test --release @cargoOptions }
         'check' { & cargo check @cargoOptions }
         'fmt-check' { & rustfmt --check --edition 2024 build.rs src/main.rs }
@@ -31,5 +46,6 @@ try {
 } finally {
     $env:PATH = $originalPath
     $env:CARGO_HOME = $originalCargoHome
+    $env:CARGO_ENCODED_RUSTFLAGS = $originalRustFlags
     Pop-Location
 }

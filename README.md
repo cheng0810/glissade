@@ -25,7 +25,7 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 
 ## Not there yet
 
-A playlist, and packages.
+A playlist, and a public release.
 
 ## Building
 
@@ -41,9 +41,18 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | --- | --- |
 | `.\build.cmd test` | Unit tests |
 | `.\build.cmd gui-test` | Plays generated videos on an isolated desktop and checks the picture. Needs Python and FFmpeg |
+| `.\package.cmd` | An installer and a portable ZIP in `dist/`. Needs Inno Setup 7 and Python |
+| `python package_test.py dist\0.1.0` | Installs, opens, updates and removes the package on an isolated desktop, under a name of its own |
+| `python third_party_notices.py` | Writes the notices again after dependencies change |
 | `python launch_test.py` | After `gui-test`: how long the first frame and the first picture take |
 
 `fetch-mpv.ps1` downloads a pinned libmpv build into `.tools/mpv` and checks its hash. It needs 7-Zip or MSYS2's `bsdtar`.
+
+## Packages
+
+The installer is for the current user and needs no administrator. It adds Glide to **Open with** and Default apps for the videos it plays, and never changes a default. `.ts` is left out, because those files are mostly TypeScript. Uninstalling also deletes the settings and the positions of films. The packages are unsigned.
+
+`packaging/mpv-READ-ME.txt` names the libmpv build. Change it together with `fetch-mpv.ps1`.
 
 ## How it fits together
 

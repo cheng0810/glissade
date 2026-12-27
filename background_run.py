@@ -3,6 +3,7 @@ import ctypes as C
 from ctypes import wintypes as W
 import os
 import subprocess
+import threading
 import uuid
 import time
 
@@ -30,7 +31,38 @@ class FILETIME(C.Structure):
         return (self.high << 32) | self.low
 
 
-def run(args, *, cwd, env, timeout=60):
+def close_windows(desktop, process_id):
+    """Asks the windows of a process to close, as their close buttons do."""
+    user = C.WinDLL('user32', use_last_error=True)
+    visit = C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+    user.SetThreadDesktop.argtypes = [W.HANDLE]
+    user.EnumDesktopWindows.argtypes = [W.HANDLE, visit, W.LPARAM]
+    user.GetWindowThreadProcessId.argtypes = [W.HWND, C.POINTER(W.DWORD)]
+    user.IsWindowVisible.argtypes = [W.HWND]
+    user.GetClassNameW.argtypes = [W.HWND, W.LPWSTR, C.c_int]
+    user.PostMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
+
+    def close(window, _):
+        owner = W.DWORD()
+        user.GetWindowThreadProcessId(window, C.byref(owner))
+        name = C.create_unicode_buffer(64)
+        user.GetClassNameW(window, name, 64)
+        # winit keeps another window for its own messages, and stops working without it.
+        if owner.value == process_id and user.IsWindowVisible(window) and name.value == 'Window Class':
+            user.PostMessageW(window, 0x10, 0, 0)
+        return True
+
+    def work():
+        # Messages reach only windows on the thread's own desktop.
+        user.SetThreadDesktop(desktop)
+        user.EnumDesktopWindows(desktop, visit(close), 0)
+
+    thread = threading.Thread(target=work)
+    thread.start()
+    thread.join()
+
+
+def run(args, *, cwd, env, timeout=60, close_after=None):
     user = C.WinDLL('user32', use_last_error=True)
     kernel = C.WinDLL('kernel32', use_last_error=True)
     user.CreateDesktopW.argtypes = [W.LPCWSTR, C.c_void_p, C.c_void_p, W.DWORD, W.DWORD, C.c_void_p]
@@ -68,6 +100,8 @@ def run(args, *, cwd, env, timeout=60):
         creation, exited, cpu_kernel, cpu_user = (FILETIME() for _ in range(4))
         if not kernel.GetProcessTimes(process.hProcess, C.byref(creation), C.byref(exited), C.byref(cpu_kernel), C.byref(cpu_user)):
             raise C.WinError(C.get_last_error())
+        if close_after is not None and kernel.WaitForSingleObject(process.hProcess, int(close_after * 1000)) == 0x102:
+            close_windows(desktop, process.dwProcessId)
         wait = kernel.WaitForSingleObject(process.hProcess, int(timeout * 1000))
         if wait != 0:
             kernel.TerminateProcess(process.hProcess, 124)

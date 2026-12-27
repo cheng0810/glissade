@@ -1,0 +1,18 @@
+﻿Glide 流光 for Windows x64
+
+Portable: extract the whole ZIP, then run glide.exe. Keep the mpv folder beside it.
+Installer: run the setup EXE. Installation is for the current Windows user.
+Open Glide from the Start menu. Uninstall from Windows Settings > Apps, which also
+removes the settings and the positions of films.
+The installer adds Glide to Open with and Default apps, without changing
+your default application. The portable edition does not.
+Close Glide before updating.
+
+This build is unsigned. Glide is licensed under GPL-3.0-only; see LICENSE.txt.
+Third-party notices are in THIRD-PARTY-NOTICES.txt and mpv/READ-ME.txt.
+
+免安裝版：完整解壓縮 ZIP，執行 glide.exe；請保留旁邊的 mpv 資料夾。
+安裝版：執行 setup.exe，僅安裝到目前 Windows 使用者帳號。
+安裝後從開始功能表開啟；移除時使用 Windows 設定 > 應用程式，設定和播放紀錄會一併刪除。
+安裝版會把 Glide 加入「開啟檔案」與預設應用程式清單，但不會變更你的預設程式；免安裝版不會。
+更新前請先關閉程式。目前版本未簽章。授權請見 LICENSE.txt。
