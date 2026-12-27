@@ -1,5 +1,6 @@
 import { DarkGlass, GlassButton, Track as Bar, Choice, Stepper, Toast } from "components.slint";
 import { ContextMenu } from "context-menu.slint";
+import { PlayHint, CornerHint } from "hints.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
 import { SettingsPanel, Settings, KeyRow } from "settings-panel.slint";
 export { Settings, KeyRow }
@@ -61,6 +62,7 @@ export component AppWindow inherits Window {
     property <string> hint-word;
     // Counts down while the hint shows.
     property <int> hint-ticks;
+    out property <bool> hint-middle: root.hint-kind == 4 || root.hint-kind == 5;
     out property <bool> hint-shown: root.hint-ticks > 0 || root.hurrying;
     out property <string> hint-text: root.hint-kind == 1 ? @tr("−{} 秒", root.hint-seconds) : root.hint-kind == 2 ? @tr("+{} 秒", root.hint-seconds)
         : root.hint-kind == 3 ? (root.muted ? @tr("靜音") : round(root.volume) + "%") : root.hint-kind == 7 ? root.settings.hold + "×" : root.hint-word;
@@ -406,22 +408,23 @@ export component AppWindow inherits Window {
         hint := Text { text: root.label-at(timeline.aim); color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
     }
 
-    // Back is on the left and forward on the right, as the arrows on the keys.
-    deed := Rectangle {
-        property <float> strength: root.hint-shown && root.loaded ? 1 : 0;
-        animate strength { duration: 120ms; }
-        visible: self.strength > 0; opacity: self.strength;
-        x: (root.width - self.width) * (root.hint-kind == 1 ? 0.2 : root.hint-kind == 2 || root.hint-kind == 7 ? 0.8 : 0.5);
+    // Messages keep to the upper right, beside the settings while those are open. Only playing
+    // and pausing show in the middle, where the picture stops or goes on anyway.
+    property <length> corner-right: root.settings-open ? settings.x - 12px : root.width - 20px;
+    property <length> corner-top: root.docked ? 48px : 28px;
+    PlayHint {
+        shown: root.hint-shown && root.hint-middle && root.loaded;
+        playing: root.hint-kind == 4;
+        x: (root.width - self.width) / 2;
         y: root.video-top + (root.height - root.video-top - root.video-bottom - self.height) / 2;
-        width: said.preferred-width; height: 60px; border-radius: 30px; background: #141c2bd9; border-width: 1px; border-color: #ffffff2e;
-        said := HorizontalLayout {
-            padding-left: 24px; padding-right: 24px; spacing: 12px;
-            if root.hint-kind != 6: Text {
-                text: root.hint-kind == 1 ? "\u{eb9e}" : root.hint-kind == 2 || root.hint-kind == 7 ? "\u{eb9d}" : root.hint-kind == 4 ? "\u{e768}" : root.hint-kind == 5 ? "\u{e769}" : root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}";
-                font-family: "Segoe MDL2 Assets"; font-size: 22px; color: white; vertical-alignment: center;
-            }
-            if root.hint-text != "": Text { text: root.hint-text; font-size: 20px; color: white; vertical-alignment: center; }
-        }
+    }
+    corner := CornerHint {
+        shown: root.hint-shown && !root.hint-middle && root.loaded;
+        symbol: root.hint-kind == 1 ? -1 : root.hint-kind == 2 || root.hint-kind == 7 ? 1 : root.hint-kind == 3 ? 2 : 0;
+        text: root.hint-text; detail: root.hint-kind == 1 || root.hint-kind == 2 ? root.position-text : "";
+        level: root.muted ? 0 : root.volume / root.loudest; silent: root.muted || root.volume == 0;
+        x: root.corner-right - self.width;
+        y: root.corner-top + (toast.message != "" ? toast.height + 8px : 0px);
     }
 
     // On the right, so that the subtitles stay in view while their look is chosen.
@@ -445,8 +448,8 @@ export component AppWindow inherits Window {
     out property <length> settings-height: settings.height;
 
     toast := Toast {
-        x: (root.width - self.width) / 2;
-        y: root.docked ? 48px : 32px;
+        x: root.corner-right - self.width;
+        y: root.corner-top;
         acted => { root.restart(); }
     }
 
@@ -472,6 +475,8 @@ export component AppWindow inherits Window {
         toggle-pinned => { root.context-open = false; root.toggle-pinned(); }
         toggle-fullscreen => { root.context-open = false; root.toggle-fullscreen(); }
     }
+    out property <length> hint-x: corner.x;
+    out property <length> hint-y: corner.y;
     out property <length> context-x: context.x;
     out property <length> context-y: context.y;
     out property <length> context-width: context.width;

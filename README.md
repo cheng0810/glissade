@@ -60,6 +60,7 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | `src/self_test.rs`, `gui_test.py` | The integration test |
 | `ui/main.slint` | The window, the controls and how far subtitles move |
 | `ui/context-menu.slint` | The right-click menu |
+| `ui/hints.slint` | What a key did, for a moment over the video |
 
 Slint clears the window, `BeforeRendering` lets mpv draw, and Slint then draws the controls on top. mpv can only draw from the bottom left corner, so in a window it draws into a buffer of its own that is copied above the bar. Commands to mpv never wait, because mpv may itself be waiting for the UI thread to draw.
 

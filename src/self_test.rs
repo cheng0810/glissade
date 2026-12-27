@@ -198,7 +198,7 @@ fn settings_steps() -> VecDeque<Step> {
             t.note("before-skip", t.ui.get_position());
             t.key("\u{f703}");
         };
-        500 => move |t| { t.note("after-skip", t.ui.get_position()); tab(t, 1); };
+        500 => move |t| { t.note("after-skip", t.ui.get_position()); t.picture("hint-beside"); tab(t, 1); };
         300 => move |t| {
             t.note("tab", t.ui.get_settings_tab());
             t.picture("picture");
@@ -289,9 +289,9 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 for name in ["sub-delay", "sub-scale", "volume"] {
                     t.note(name, t.player.mpv.read(name));
                 }
-                t.picture("resumed");
-                t.ui.invoke_restart();
+                t.key("\u{f700}");
             };
+            200 => |t| { t.picture("resumed"); t.ui.invoke_restart(); };
             500 => |t| t.state("restarted");
         };
         wait_until_loaded(test, steps);
@@ -390,13 +390,16 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 t.key("\u{f703}");
                 t.key("\u{f703}");
             };
-            200 => |t| { t.note("hint.forward", t.ui.get_hint_text()); t.picture("hint-forward"); t.key("\u{f702}"); };
+            200 => |t| { t.note("hint.forward", t.ui.get_hint_text()); t.note("hint.aside", !t.ui.get_hint_middle()); t.note_point("hint.corner", t.ui.get_hint_x(), t.ui.get_hint_y()); t.picture("hint-forward"); t.key("\u{f702}"); };
             200 => |t| { t.note("hint.back", t.ui.get_hint_text()); t.picture("hint-back"); t.key("\u{f72d}"); };
             200 => |t| { t.note("hint.next", t.ui.get_hint_text()); t.picture("hint-next"); };
             1200 => |t| t.note("hint.left", !t.ui.get_hint_shown());
             // The play button, first in the bar.
             0 => |t| t.click(32., t.ui.get_panel_y() + 50.);
             300 => |t| { t.state("docked-paused"); t.key(" "); };
+            200 => |t| t.key(" ");
+            200 => |t| { t.picture("hint-pause"); t.key(" "); };
+            100 => |t| { t.note("hint.play", t.ui.get_hint_middle() && t.ui.get_hint_shown()); t.picture("hint-play"); };
             0 => |t| {
                 t.click(300., 200.);
                 t.click(300., 200.);

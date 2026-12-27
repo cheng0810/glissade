@@ -171,7 +171,7 @@ export component Stepper inherits Rectangle {
 }
 
 // Says for a moment what just happened.
-export component Toast inherits Rectangle {
+export component Toast inherits DarkGlass {
     out property <string> message;
     out property <string> action;
     callback acted;
@@ -183,7 +183,7 @@ export component Toast inherits Rectangle {
     }
     visible: root.message != "";
     width: words.preferred-width + 36px + (root.action != "" ? offer.preferred-width + 26px : 0px);
-    height: 38px; border-radius: 19px; background: #141c2be6; border-width: 1px; border-color: #ffffff2e;
+    height: 42px; border-radius: 14px;
     hover := TouchArea { }
     words := Text { x: 18px; text: root.message; color: #eef3fb; font-size: 13px; vertical-alignment: center; accessible-role: text; accessible-label: self.text; }
     offer := Text { x: parent.width - self.width - 18px; visible: root.action != ""; text: root.action; color: act.has-hover ? #9cc8ff : #6fb0ff; font-size: 13px; vertical-alignment: center; }

@@ -164,6 +164,8 @@ def main():
         expect(not volume, f'the volume unfolds under the pointer {volume}')
         hints = [''.join(filter(str.isdigit, report[f'hint.{key}'])) for key in ('volume', 'forward', 'back')]
         expect(hints == ['95', '20', '10'] and report['hint.left'] == 'true', f'keys say what they did, and add up {hints}')
+        x, y = point(report, 'hint.corner')
+        expect(x > .8 and y < .15 and report['hint.aside'] == report['hint.play'] == 'true', f'hints keep to the corner {x, y}, playing and pausing to the middle')
         expect(report['docked-paused.playing'] == 'false', 'the docked play button pauses')
         expect(report['hidden.shown'] == 'false' and number('hidden.sub-pos') == 100, 'subtitles are down without controls')
         expect(report['shown.shown'] == 'true' and number('shown.sub-pos') < 95, 'subtitles are up with controls')
