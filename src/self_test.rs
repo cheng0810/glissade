@@ -706,6 +706,9 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             400 => |t| {
                 t.beside("subtitles");
                 t.picture("beside");
+                use slint::Model;
+                let names: Vec<_> = t.ui.get_subtitles().iter().map(|track| track.label).collect();
+                t.note("subtitle.names", names.join(", "));
                 // On the way to the list the pointer may cross another row.
                 t.hover_row(3);
                 t.hover(t.ui.get_menu_x() + 100., t.ui.get_menu_y() + 100.);

@@ -821,6 +821,23 @@ fn track_label(track: &Value, id: i32) -> String {
         .to_owned()
     });
     let title = track.get("title").text().map(str::to_owned);
+    // mpv leaves the name of the film out of the names of files beside it, so that only the
+    // language and the extension may be left.
+    let file = track.get("external-filename").text().map(Path::new);
+    let extension = file.and_then(|file| file.extension()?.to_str());
+    if let (Some(title), Some(extension)) = (&title, extension) {
+        let format = extension.to_uppercase();
+        let code = track.get("lang").text().unwrap_or_default();
+        if title.eq_ignore_ascii_case(extension) {
+            let name = language.unwrap_or_else(|| tr("同名字幕", "Same name").to_owned());
+            return format!("{name} · {format}");
+        }
+        if let Some(name) = &language
+            && title.eq_ignore_ascii_case(&format!("{code}.{extension}"))
+        {
+            return format!("{name} · {format}");
+        }
+    }
     match (language, title) {
         (Some(language), Some(title)) if title != language => format!("{language} · {title}"),
         (Some(name), _) | (None, Some(name)) => name,
@@ -1307,5 +1324,14 @@ mod tests {
             "English · SDH"
         );
         assert_eq!(track_label(&track(&[]), 3), "軌道 3");
+        let beside = |title: &str, language: &[(&str, &str)]| {
+            let path = format!("C:\\films\\film.{title}");
+            let mut entries = vec![("title", title), ("external-filename", path.as_str())];
+            entries.extend_from_slice(language);
+            track_label(&track(&entries), 1)
+        };
+        assert_eq!(beside("srt", &[]), "同名字幕 · SRT");
+        assert_eq!(beside("zh-TW.srt", &[("lang", "zh-TW")]), "繁體中文 · SRT");
+        assert_eq!(beside("other.ass", &[]), "other.ass");
     }
 }

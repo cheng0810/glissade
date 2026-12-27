@@ -83,6 +83,7 @@ def make_media():
         if not (folder / 'film.mkv').exists():
             shutil.copy(plain, folder / 'film.mkv')
         (folder / f'film.zh-TW.{extension}').write_text(text, encoding='utf-8')
+        (folder / f'film.{extension}').write_text(text, encoding='utf-8')
 
 
 def play(name, video, speed_only=False, resume=None, mode=None, window=None, films=None):
@@ -225,6 +226,8 @@ def main():
                f"a press on a chapter plays from its beginning {report['chapter.position']}")
         expect(report['context.open'] == 'true' and (number('context.x'), number('context.y')) == (400, 150), 'the right-click menu opens at the pointer')
         expect(report['context.closed'] == 'true', 'Escape closes it')
+        kind = name.upper()
+        expect(sorted(report['subtitle.names'].split(', ')) == [f'同名字幕 · {kind}', f'繁體中文 · {kind}'], f"files beside the film have names that say which they are [{report['subtitle.names']}]")
         lists = {key: report[f'beside.{key}'] for key in ('subtitles', 'crossed', 'speed', 'chapters', 'left')}
         expect(lists == {'subtitles': '1 true 4', 'crossed': '1 true 4', 'speed': '3 true 4', 'chapters': '4 true 4', 'left': '1 true 4'}, f'its lists open beside it, on the side with room {lists}')
         expect(report['beside.chosen'].startswith('0 false') and float(report['chosen.speed']) == 1.5, 'a choice there counts and closes both')
