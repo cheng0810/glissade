@@ -1,17 +1,23 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 //! Glide, a video player. mpv plays, Slint draws the controls over its picture.
+mod memory;
 mod mpv;
+mod pictures;
 mod preview;
 #[cfg(feature = "self-test")]
 mod self_test;
 mod title_bar;
 mod video;
 
+use memory::{Memory, resume_point};
 use mpv::{Event, Mpv, Value};
 use preview::{Picture, Previews, Request};
 use slint::{
     ComponentHandle, Image, ModelRc, RenderingState, SharedString, Timer, TimerMode, VecModel,
-    winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent},
+    winit_030::{
+        EventResult, WinitWindowAccessor,
+        winit::{event::WindowEvent, window::WindowLevel},
+    },
 };
 use std::{
     cell::{Cell, RefCell},
@@ -32,7 +38,8 @@ const PREVIEW_ROOM: (f64, f64) = (192., 108.);
 /// Previews along the timeline, about two pixels apart.
 const PREVIEW_STEPS: f32 = 480.;
 const KEPT_PREVIEWS: usize = 128;
-const SPEEDS: [f64; 6] = [1., 1.25, 1.5, 2., 0.5, 0.75];
+/// How often the state is kept while playing, in case Glide does not end properly.
+const SAVE: Duration = Duration::from_secs(30);
 const SUBTITLES: [&str; 8] = ["srt", "ass", "ssa", "vtt", "sub", "sup", "smi", "idx"];
 const VIDEOS: [&str; 12] = [
     "mkv", "mp4", "m4v", "webm", "mov", "avi", "wmv", "flv", "ts", "m2ts", "mpg", "mpeg",
@@ -110,7 +117,13 @@ pub struct Player {
     ui: slint::Weak<AppWindow>,
     mpv: Rc<Mpv>,
     duration: Cell<f64>,
-    speed: Cell<f64>,
+    position: Cell<f64>,
+    /// The file that was asked for is the one that plays.
+    ready: Cell<bool>,
+    memory: RefCell<Memory>,
+    delay: Cell<f64>,
+    saver: Timer,
+    screenshot: RefCell<String>,
     chapters: RefCell<Vec<Chapter>>,
     idle: Timer,
     pointer: Cell<Option<(f64, f64)>>,
@@ -157,13 +170,61 @@ impl Player {
         if has_extension(path, &SUBTITLES) {
             self.mpv.command(&["sub-add", &text, "select"]);
         } else {
+            self.remember();
+            let whole = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
+            let text = whole.to_string_lossy();
+            let (position, delay) = self.memory.borrow().film(&text);
+            self.ready.set(false);
             self.path.replace(text.clone().into_owned());
+            self.show_delay(delay);
             self.file.set(self.file.get() + 1);
             self.kept_previews.borrow_mut().clear();
-            self.mpv.command(&["loadfile", &text]);
+            // Starting there is faster than going there afterwards.
+            let options = format!("start={position:.1},sub-delay={delay:.1}");
+            self.mpv
+                .command(&["loadfile", &text, "replace", "-1", &options]);
+            if position > 0.
+                && let Some(ui) = self.ui.upgrade()
+            {
+                let text = slint::format!("從 {} 繼續", clock(position));
+                ui.invoke_announce(text, "從頭播放".into());
+            }
             self.mpv.set("pause", "no");
         }
         self.wake();
+    }
+
+    /// Keeps where the film is, the volume and the size of subtitles.
+    fn remember(&self) {
+        let mut memory = self.memory.borrow_mut();
+        if self.ready.get() {
+            let position = resume_point(self.position.get(), self.duration.get());
+            memory.keep_film(&self.path.borrow(), position, self.delay.get());
+        }
+        memory.save();
+    }
+
+    fn show_delay(&self, delay: f64) {
+        self.delay.set(delay);
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_subtitle_delay(delay as f32);
+            ui.set_subtitle_delay_text(slint::format!("{delay:.1}s"));
+        }
+    }
+
+    fn take_picture(&self) {
+        let Some(folder) = pictures::folder() else {
+            return;
+        };
+        let _ = std::fs::create_dir_all(&folder);
+        let path = self.path.borrow();
+        let name = Path::new(&*path).file_stem().unwrap_or_default();
+        let millis = (self.position.get().max(0.) * 1000.) as u64;
+        let time = clock(millis as f64 / 1000.).replace(':', "-");
+        let name = format!("{} {time}.{:03}.png", name.to_string_lossy(), millis % 1000);
+        let file = folder.join(name).to_string_lossy().into_owned();
+        self.mpv.ask(&["screenshot-to-file", &file, "subtitles"]);
+        self.screenshot.replace(file);
     }
 
     fn read_events(&self) {
@@ -171,6 +232,7 @@ impl Player {
         while let Some(event) = self.mpv.next_event() {
             match event {
                 Event::Loaded => {
+                    self.ready.set(true);
                     ui.set_loaded(true);
                     ui.set_notice(SharedString::new());
                     self.wake();
@@ -180,6 +242,14 @@ impl Player {
                     ui.set_notice(slint::format!("無法播放這個檔案：{reason}"));
                 }
                 Event::Restarted => {}
+                Event::Answered(worked) => {
+                    let text = if worked {
+                        slint::format!("截圖存到 {}", short_folder(&self.screenshot.borrow()))
+                    } else {
+                        "截圖沒有存成功".into()
+                    };
+                    ui.invoke_announce(text, SharedString::new());
+                }
                 Event::Changed(name, value) => self.changed(&ui, &name, &value),
             }
         }
@@ -189,6 +259,9 @@ impl Player {
         match name {
             "time-pos" => {
                 let position = value.number().unwrap_or(0.);
+                if self.ready.get() && value.number().is_some() {
+                    self.position.set(position);
+                }
                 ui.set_position(position as f32);
                 ui.set_position_text(clock(position).into());
             }
@@ -201,6 +274,7 @@ impl Player {
             }
             "pause" => {
                 ui.set_playing(!value.flag());
+                self.remember();
                 self.wake();
             }
             "eof-reached" => {
@@ -213,13 +287,13 @@ impl Player {
             "dheight" => self
                 .size
                 .set((self.size.get().0, value.number().unwrap_or(0.))),
-            "volume" => ui.set_volume(value.number().unwrap_or(100.) as f32),
-            "mute" => ui.set_muted(value.flag()),
-            "speed" => {
-                let speed = value.number().unwrap_or(1.);
-                self.speed.set(speed);
-                ui.set_speed_text(slint::format!("{speed}×"));
+            "volume" => {
+                let volume = value.number().unwrap_or(100.);
+                self.memory.borrow_mut().volume = volume;
+                ui.set_volume(volume as f32);
             }
+            "mute" => ui.set_muted(value.flag()),
+            "speed" => ui.set_speed(value.number().unwrap_or(1.) as f32),
             "media-title" => ui.set_name(value.text().unwrap_or("").into()),
             "chapter-list" => {
                 *self.chapters.borrow_mut() = value
@@ -337,6 +411,7 @@ fn rest(ui: &AppWindow) {
         && ui.get_playing()
         && !ui.get_ended()
         && ui.get_menu() == 0
+        && !ui.get_context_open()
         && !ui.get_seeking()
     {
         ui.set_shown(false);
@@ -347,6 +422,14 @@ fn has_extension(path: &Path, known: &[&str]) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| known.iter().any(|k| k.eq_ignore_ascii_case(extension)))
+}
+
+/// The last two folders of a file, which is enough to recognize the place.
+fn short_folder(file: &str) -> String {
+    let folders = Path::new(file).parent().into_iter().flat_map(Path::iter);
+    let mut folders: Vec<_> = folders.map(|part| part.to_string_lossy()).collect();
+    folders.drain(..folders.len().saturating_sub(2));
+    folders.join("\\")
 }
 
 fn clock(seconds: f64) -> String {
@@ -443,14 +526,29 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
     on!(on_toggle_mute, |player, ui| player
         .mpv
         .command(&["cycle", "mute"]));
-    on!(on_next_speed, |player, ui| {
-        let at = SPEEDS
-            .iter()
-            .position(|speed| *speed == player.speed.get())
-            .unwrap_or(0);
-        player
-            .mpv
-            .set("speed", &SPEEDS[(at + 1) % SPEEDS.len()].to_string());
+    on!(on_choose_speed, |player, ui, speed| player
+        .mpv
+        .set("speed", &speed.to_string()));
+    on!(on_restart, |player, ui| player
+        .mpv
+        .command(&["seek", "0", "absolute"]));
+    on!(on_take_picture, |player, ui| player.take_picture());
+    on!(on_toggle_pinned, |player, ui| {
+        let pinned = !ui.get_pinned();
+        let level = if pinned {
+            WindowLevel::AlwaysOnTop
+        } else {
+            WindowLevel::Normal
+        };
+        ui.window()
+            .with_winit_window(|window| window.set_window_level(level));
+        ui.set_pinned(pinned);
+        let text = if pinned {
+            "視窗已置頂"
+        } else {
+            "取消置頂"
+        };
+        ui.invoke_announce(text.into(), SharedString::new());
     });
     on!(on_choose_subtitle, |player, ui, id| {
         player.mpv.set(
@@ -465,9 +563,18 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
     on!(on_choose_sound, |player, ui, id| player
         .mpv
         .set("aid", &id.to_string()));
-    on!(on_scale_subtitles, |player, ui, scale| player
-        .mpv
-        .set("sub-scale", &format!("{scale:.2}")));
+    on!(on_scale_subtitles, |player, ui, scale| {
+        let scale = (f64::from(scale) * 10.).round().clamp(5., 20.) / 10.;
+        player.memory.borrow_mut().subtitle_scale = scale;
+        ui.set_subtitle_scale(scale as f32);
+        player.mpv.set("sub-scale", &format!("{scale:.2}"));
+    });
+    on!(on_delay_subtitles, |player, ui, delay| {
+        // Adding zero turns a negative zero into a plain one.
+        let delay = (f64::from(delay) * 10.).round().clamp(-600., 600.) / 10. + 0.;
+        player.show_delay(delay);
+        player.mpv.set("sub-delay", &format!("{delay:.1}"));
+    });
     // Called for every step of the animation in `ui/main.slint`.
     on!(on_lift_subtitles, |player, ui, percent| player
         .mpv
@@ -537,7 +644,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     title_bar::install(&ui);
     title_bar::animate_after_launch(&ui);
 
+    let memory = Memory::load();
+    ui.set_volume(memory.volume as f32);
+    ui.set_subtitle_scale(memory.subtitle_scale as f32);
+    let kept = (memory.volume.to_string(), memory.subtitle_scale.to_string());
     let mut options = OPTIONS.to_vec();
+    options.extend([("volume", kept.0.as_str()), ("sub-scale", &kept.1)]);
     if cfg!(feature = "self-test") {
         // Tests stay silent.
         options.push(("ao", "null"));
@@ -562,7 +674,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         ui: ui.as_weak(),
         mpv: mpv.clone(),
         duration: Cell::new(0.),
-        speed: Cell::new(1.),
+        position: Cell::default(),
+        ready: Cell::default(),
+        memory: RefCell::new(memory),
+        delay: Cell::default(),
+        saver: Timer::default(),
+        screenshot: RefCell::default(),
         chapters: RefCell::default(),
         idle: Timer::default(),
         pointer: Cell::new(None),
@@ -579,6 +696,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     install(&ui, &player);
     PLAYER.set(Some(player.clone()));
+    player.saver.start(TimerMode::Repeated, SAVE, || {
+        with_player(|player| player.remember());
+    });
 
     let video: Rc<RefCell<Option<Video>>> = Rc::default();
     let (weak, slot, first) = (ui.as_weak(), video.clone(), Cell::new(file));
@@ -627,6 +747,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "self-test")]
     self_test::start(&ui, &player, &video);
     ui.run()?;
+    player.remember();
     player.previews.take();
     drop(video);
     PLAYER.set(None);

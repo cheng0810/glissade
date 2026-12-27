@@ -125,3 +125,68 @@ export component Choice inherits Rectangle {
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
+
+component StepButton inherits Rectangle {
+    in property <string> sign;
+    in property <string> label;
+    out property <bool> pressed: touch.pressed;
+    callback began;
+    callback clicked;
+    width: 34px;
+    border-radius: 15px;
+    background: touch.pressed ? #ffffff40 : touch.has-hover ? #ffffff24 : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.began(); root.clicked(); }
+    Text { text: root.sign; font-size: 16px; color: #eef3fb; horizontal-alignment: center; vertical-alignment: center; }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => { if (event.kind == PointerEventKind.down) { root.began(); } }
+        clicked => { root.clicked(); }
+    }
+}
+
+// A value between two buttons. Holding one keeps going, and pressing the value resets it.
+export component Stepper inherits Rectangle {
+    in property <string> label;
+    in property <string> text;
+    callback stepped(int);
+    callback reset;
+    property <int> ticks;
+    width: 124px;
+    height: 30px;
+    border-radius: 15px;
+    background: #ffffff14;
+    Timer {
+        interval: 80ms; running: less.pressed || more.pressed;
+        triggered => { root.ticks += 1; if (root.ticks > 5) { root.stepped(less.pressed ? -1 : 1); } }
+    }
+    less := StepButton { x: 0; sign: "−"; label: root.label + " −"; began => { root.ticks = 0; } clicked => { if (root.ticks <= 5) { root.stepped(-1); } } }
+    Text { text: root.text; font-size: 13px; color: #eef3fb; horizontal-alignment: center; vertical-alignment: center; }
+    TouchArea { x: 34px; width: parent.width - 68px; mouse-cursor: pointer; clicked => { root.reset(); } }
+    more := StepButton { x: parent.width - self.width; sign: "+"; label: root.label + " +"; began => { root.ticks = 0; } clicked => { if (root.ticks <= 5) { root.stepped(1); } } }
+}
+
+// Says for a moment what just happened.
+export component Toast inherits Rectangle {
+    out property <string> message;
+    out property <string> action;
+    callback acted;
+    property <int> ticks;
+    public function show(message: string, action: string) { root.message = message; root.action = action; root.ticks = 0; }
+    Timer {
+        interval: 100ms; running: root.message != "";
+        triggered => { root.ticks += 1; if (root.ticks >= 40 && !hover.has-hover && !act.has-hover) { root.message = ""; } }
+    }
+    visible: root.message != "";
+    width: words.preferred-width + 36px + (root.action != "" ? offer.preferred-width + 26px : 0px);
+    height: 38px; border-radius: 19px; background: #141c2be6; border-width: 1px; border-color: #ffffff2e;
+    hover := TouchArea { }
+    words := Text { x: 18px; text: root.message; color: #eef3fb; font-size: 13px; vertical-alignment: center; accessible-role: text; accessible-label: self.text; }
+    offer := Text { x: parent.width - self.width - 18px; visible: root.action != ""; text: root.action; color: act.has-hover ? #9cc8ff : #6fb0ff; font-size: 13px; vertical-alignment: center; }
+    act := TouchArea {
+        x: offer.x - 10px; width: offer.width + 28px; visible: root.action != ""; mouse-cursor: pointer;
+        accessible-role: button; accessible-label: root.action; accessible-action-default => { root.message = ""; root.acted(); }
+        clicked => { root.message = ""; root.acted(); }
+    }
+}

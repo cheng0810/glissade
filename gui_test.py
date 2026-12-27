@@ -67,11 +67,14 @@ def make_media():
         (folder / f'film.zh-TW.{extension}').write_text(text, encoding='utf-8')
 
 
-def play(name, video, speed_only=False):
+def play(name, video, speed_only=False, resume=None):
     folder = OUTPUT / name
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
-    env = dict(os.environ, GLIDE_TEST_OUTPUT=str(folder))
+    # What Glide remembers stays out of the user's own data.
+    env = dict(os.environ, GLIDE_TEST_OUTPUT=str(folder), GLIDE_DATA=str(OUTPUT / (resume or name) / 'data'))
+    if resume:
+        env['GLIDE_TEST_RESUME'] = '1'
     if speed_only:
         env['GLIDE_TEST_SPEED'] = '1'
     executable = ROOT / 'target/self-test/release/glide.exe'
@@ -158,6 +161,19 @@ def main():
         if name == 'ass':
             signs = [white_rows(folder / f'{state}.ppm', .15, .45) for state in ('hidden', 'shown')]
             expect(signs[0] and signs[0] == signs[1], f'a positioned sign stays where it is {signs}')
+        expect(number('menu.delay') == .2 and abs(number('menu.scale') - 1.1) < .001, 'the menu changes the size and delay of subtitles')
+        expect(report['context.open'] == 'true' and (number('context.x'), number('context.y')) == (400, 150), 'the right-click menu opens at the pointer')
+        expect(report['context.closed'] == 'true', 'Escape closes it')
+        expect(report['corner.open'] == 'true' and number('corner.right') >= 8 and number('corner.below') >= 8, 'it stays inside the window')
+        expect(report['pinned'] == 'true' and report['unpinned'] == 'true', 'the window is kept on top and released')
+        shots = list((folder / 'data/pictures').glob('film *.png'))
+        size = len(shots) == 1 and shots[0].read_bytes()[16:24]
+        expect(size == (1280).to_bytes(4, 'big') + (720).to_bytes(4, 'big'), f'a screenshot has the size of the video {[s.name for s in shots]}')
+    again = play('resume', MEDIA / 'srt/film.mkv', resume='srt')
+    number = lambda key: float(again[key])
+    check(33 < number('resumed.position') < 50, f"a film continues where it stopped {again['resumed.position']}", failures)
+    check((number('sub-delay'), number('volume')) == (.2, 60) and abs(number('sub-scale') - 1.1) < .001, 'subtitles and volume are remembered', failures)
+    check(number('restarted.position') < 2, 'and starts over when asked', failures)
     for name in ('fhd60', 'uhd60'):
         report = play(name, MEDIA / f'{name}.mkv', speed_only=True)
         drops = int(report['drops-after']) - int(report['drops-before'])

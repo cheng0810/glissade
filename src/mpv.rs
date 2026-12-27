@@ -20,6 +20,7 @@ const FORMAT_NODE: c_int = 6;
 const FORMAT_ARRAY: c_int = 7;
 const FORMAT_MAP: c_int = 8;
 const EVENT_NONE: c_int = 0;
+const EVENT_COMMAND_REPLY: c_int = 5;
 const EVENT_END_FILE: c_int = 7;
 const EVENT_FILE_LOADED: c_int = 8;
 const EVENT_PLAYBACK_RESTART: c_int = 21;
@@ -110,6 +111,8 @@ pub enum Event {
     Restarted,
     Failed(String),
     Changed(String, Value),
+    /// Whether a command from `ask` worked.
+    Answered(bool),
 }
 
 unsafe fn text(pointer: *const c_char) -> String {
@@ -241,11 +244,20 @@ impl Mpv {
     }
 
     pub fn command(&self, arguments: &[&str]) {
+        self.send(0, arguments);
+    }
+
+    /// A command whose end is reported as `Event::Answered`.
+    pub fn ask(&self, arguments: &[&str]) {
+        self.send(1, arguments);
+    }
+
+    fn send(&self, tag: u64, arguments: &[&str]) {
         let arguments: Vec<_> = arguments.iter().map(|argument| c(argument)).collect();
         let mut pointers: Vec<_> = arguments.iter().map(|argument| argument.as_ptr()).collect();
         pointers.push(ptr::null());
         // SAFETY: mpv copies the NULL-terminated list before it returns.
-        unsafe { (self.api.mpv_command_async)(self.handle, 0, pointers.as_ptr()) };
+        unsafe { (self.api.mpv_command_async)(self.handle, tag, pointers.as_ptr()) };
     }
 
     pub fn set(&self, name: &str, value: &str) {
@@ -274,6 +286,9 @@ impl Mpv {
                     EVENT_NONE => return None,
                     EVENT_FILE_LOADED => return Some(Event::Loaded),
                     EVENT_PLAYBACK_RESTART => return Some(Event::Restarted),
+                    EVENT_COMMAND_REPLY if event.userdata == 1 => {
+                        return Some(Event::Answered(event.error >= 0));
+                    }
                     EVENT_END_FILE => {
                         let end = &*event.data.cast::<RawEndFile>();
                         if end.reason == END_FILE_ERROR {

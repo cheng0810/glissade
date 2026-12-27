@@ -1,0 +1,72 @@
+import { DarkGlass } from "components.slint";
+
+// Windows' own folder glyph is upright, so this one is drawn.
+export component FolderIcon inherits Path {
+    width: 17px; height: 17px;
+    viewbox-width: 24; viewbox-height: 24;
+    commands: "M3 18.5 V6.5 A1.5 1.5 0 0 1 4.5 5 H9.5 L12 7.5 H19.5 A1.5 1.5 0 0 1 21 9 V18.5 A1.5 1.5 0 0 1 19.5 20 H4.5 A1.5 1.5 0 0 1 3 18.5 Z M3 11 H21";
+    stroke: #eef3fb; stroke-width: 1.3px; fill: transparent;
+}
+
+component Row inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> folder;
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> leads-on;
+    in property <bool> checked;
+    callback clicked;
+    height: 38px;
+    border-radius: 12px;
+    background: touch.has-hover ? #ffffff1c : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    if root.folder: FolderIcon { x: 12px; }
+    if !root.folder: Text { x: 12px; width: 18px; text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: 15px; color: #eef3fb; vertical-alignment: center; }
+    Text { x: 42px; text: root.label; font-size: 13px; color: #eef3fb; vertical-alignment: center; }
+    Text { x: parent.width - self.width - (root.leads-on ? 30px : 12px); text: root.hint; font-size: 12px; color: #aeb9cc; vertical-alignment: center; }
+    if root.leads-on || root.checked: Text {
+        x: parent.width - self.width - (root.checked ? 34px : 12px);
+        text: root.checked ? "\u{e73e}" : "\u{e76c}"; font-family: "Segoe MDL2 Assets"; font-size: root.checked ? 13px : 10px;
+        color: #aeb9cc; vertical-alignment: center;
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Line inherits Rectangle {
+    height: 13px;
+    Rectangle { x: 12px; width: parent.width - 24px; height: 1px; background: #ffffff1f; }
+}
+
+export component ContextMenu inherits DarkGlass {
+    in property <bool> loaded;
+    in property <bool> playing;
+    in property <bool> pinned;
+    in property <bool> fullscreen;
+    in property <string> speed;
+    callback open-video;
+    callback toggle-play;
+    // 1 subtitles, 2 sound, 3 speed.
+    callback open-menu(int);
+    callback take-picture;
+    callback toggle-pinned;
+    callback toggle-fullscreen;
+    width: 256px;
+    height: rows.preferred-height;
+    border-radius: 22px;
+    TouchArea { }
+    rows := VerticalLayout {
+        padding: 10px;
+        Row { folder: true; label: "開啟檔案…"; hint: "Ctrl+O"; clicked => { root.open-video(); } }
+        Line { }
+        if root.loaded: Row { glyph: root.playing ? "\u{e769}" : "\u{e768}"; label: root.playing ? "暫停" : "播放"; hint: "Space"; clicked => { root.toggle-play(); } }
+        if root.loaded: Row { glyph: "\u{ec4a}"; label: "播放速度"; hint: root.speed; leads-on: true; clicked => { root.open-menu(3); } }
+        if root.loaded: Row { glyph: "\u{e7f0}"; label: "字幕"; leads-on: true; clicked => { root.open-menu(1); } }
+        if root.loaded: Row { glyph: "\u{e8d6}"; label: "音軌"; leads-on: true; clicked => { root.open-menu(2); } }
+        if root.loaded: Line { }
+        if root.loaded: Row { glyph: "\u{e722}"; label: "截圖"; hint: "S"; clicked => { root.take-picture(); } }
+        Row { glyph: "\u{e718}"; label: "視窗置頂"; hint: "T"; checked: root.pinned; clicked => { root.toggle-pinned(); } }
+        Row { glyph: root.fullscreen ? "\u{e73f}" : "\u{e740}"; label: root.fullscreen ? "離開全螢幕" : "全螢幕"; hint: "F"; clicked => { root.toggle-fullscreen(); } }
+    }
+}

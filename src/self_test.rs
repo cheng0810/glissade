@@ -75,6 +75,32 @@ impl Test {
             self.ui.window().dispatch_event(event);
         }
     }
+    fn right_click(&self, x: f32, y: f32) {
+        let position = LogicalPosition::new(x, y);
+        let button = PointerEventButton::Right;
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            self.ui.window().dispatch_event(event);
+        }
+    }
+    fn context(&self, name: &str) {
+        let ui = &self.ui;
+        self.note(&format!("{name}.open"), ui.get_context_open());
+        self.note(&format!("{name}.x"), ui.get_context_x());
+        self.note(&format!("{name}.y"), ui.get_context_y());
+        let size = ui.window().size().to_logical(ui.window().scale_factor());
+        self.note(
+            &format!("{name}.right"),
+            size.width - ui.get_context_x() - ui.get_context_width(),
+        );
+        self.note(
+            &format!("{name}.below"),
+            size.height - ui.get_context_y() - ui.get_context_height(),
+        );
+    }
     fn key(&self, text: &str) {
         let text = SharedString::from(text);
         self.ui
@@ -148,6 +174,21 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         folder,
         report: RefCell::default(),
     });
+    if std::env::var_os("GLIDE_TEST_RESUME").is_some() {
+        let steps = steps! {
+            300 => |t| {
+                t.state("resumed");
+                for name in ["sub-delay", "sub-scale", "volume"] {
+                    t.note(name, t.player.mpv.read(name));
+                }
+                t.picture("resumed");
+                t.ui.invoke_restart();
+            };
+            500 => |t| t.state("restarted");
+        };
+        wait_until_loaded(test, steps);
+        return;
+    }
     let speed_only = std::env::var_os("GLIDE_TEST_SPEED").is_some();
     let mut steps = VecDeque::new();
     if !speed_only {
@@ -214,7 +255,21 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 t.ui.set_menu(1);
                 t.player.wake();
             };
-            300 => |t| t.picture("menu");
+            300 => |t| {
+                t.picture("menu");
+                // The buttons of the two rows at the bottom of the menu.
+                let ui = &t.ui;
+                let (right, bottom) = (ui.get_panel_x() + ui.get_panel_width(), ui.get_panel_y() - 12.);
+                let more = right - 12. - 5. - 17.;
+                t.click(more, bottom - 12. - 20.);
+                t.click(more, bottom - 12. - 20.);
+                t.click(more, bottom - 12. - 64.);
+            };
+            200 => |t| {
+                t.note("menu.delay", t.player.mpv.read("sub-delay"));
+                t.note("menu.scale", t.player.mpv.read("sub-scale"));
+                t.picture("menu-changed");
+            };
             1500 => |t| { t.state("menu"); t.ui.set_menu(0); };
             0 => |t| t.key("\u{1b}");
             600 => |t| {
@@ -222,8 +277,30 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 t.note("escape.fullscreen", t.ui.window().is_fullscreen());
                 t.ui.set_menu(1);
             };
-            300 => |t| { t.picture("docked-menu"); t.ui.set_menu(0); };
-            0 => |t| t.ui.invoke_choose_subtitle(0);
+            300 => |t| { t.picture("docked-menu"); t.ui.set_menu(3); };
+            300 => |t| { t.picture("speeds"); t.ui.set_menu(0); };
+            // The right-click menu opens at the pointer, or to its other side at an edge.
+            0 => |t| t.right_click(400., 150.);
+            300 => |t| { t.context("context"); t.picture("context"); };
+            0 => |t| t.key("\u{1b}");
+            100 => |t| {
+                t.note("context.closed", !t.ui.get_context_open());
+                let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
+                t.right_click(size.width - 20., size.height - 100.);
+            };
+            300 => |t| {
+                t.context("corner");
+                // The second row from the bottom keeps the window on top.
+                let ui = &t.ui;
+                t.click(ui.get_context_x() + 100., ui.get_context_y() + ui.get_context_height() - 10. - 57.);
+            };
+            200 => |t| {
+                t.note("pinned", t.ui.get_pinned() && !t.ui.get_context_open());
+                t.key("T");
+                t.key("s");
+            };
+            800 => |t| { t.note("unpinned", !t.ui.get_pinned()); t.picture("toast"); };
+            0 => |t| { t.ui.invoke_choose_subtitle(0); t.ui.invoke_set_level(60.); };
             300 => |t| t.note("subtitles-off", !t.ui.get_subtitled());
         };
     }

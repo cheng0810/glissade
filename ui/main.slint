@@ -1,4 +1,5 @@
-import { DarkGlass, GlassButton, Track as Bar, Choice } from "components.slint";
+import { DarkGlass, GlassButton, Track as Bar, Choice, Stepper, Toast } from "components.slint";
+import { ContextMenu } from "context-menu.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
 
 export struct Track { id: int, label: string, selected: bool }
@@ -27,7 +28,7 @@ export component AppWindow inherits Window {
     in property <[float]> chapters;
     in property <float> volume: 100;
     in property <bool> muted;
-    in property <string> speed-text: "1×";
+    in property <float> speed: 1;
     in property <[Track]> subtitles;
     in property <[Track]> sounds;
     in property <bool> subtitled;
@@ -36,9 +37,16 @@ export component AppWindow inherits Window {
     in property <bool> fullscreen;
     in property <bool> window-maximized;
     in-out property <bool> shown: true;
-    // 0 none, 1 subtitles, 2 sound.
+    // 0 none, 1 subtitles, 2 sound, 3 speed.
     in-out property <int> menu;
-    in-out property <float> subtitle-scale: 1;
+    in property <float> subtitle-scale: 1;
+    in property <float> subtitle-delay;
+    in property <string> subtitle-delay-text: "0.0s";
+    in property <bool> pinned;
+    // The right-click menu, at the pointer.
+    in-out property <bool> context-open;
+    property <length> context-at-x;
+    property <length> context-at-y;
     out property <bool> seeking: timeline.pressed;
 
     callback wake;
@@ -48,11 +56,15 @@ export component AppWindow inherits Window {
     callback step-frame(bool);
     callback set-level(float);
     callback toggle-mute;
-    callback next-speed;
+    callback choose-speed(float);
     callback choose-subtitle(int);
     callback choose-sound(int);
     callback scale-subtitles(float);
+    callback delay-subtitles(float);
     callback lift-subtitles(float);
+    callback take-picture;
+    callback toggle-pinned;
+    callback restart;
     pure callback label-at(float) -> string;
     callback preview-at(float);
     callback open-video;
@@ -90,17 +102,29 @@ export component AppWindow inherits Window {
     property <float> hovered-part: timeline.hovered && panel.visible ? timeline.aim : -1;
     changed hovered-part => { root.preview-at(root.hovered-part); }
 
+    public function announce(message: string, action: string) { toast.show(message, action); }
+    function open-context(x: length, y: length) {
+        root.context-at-x = x; root.context-at-y = y;
+        root.menu = 0; root.context-open = true;
+        root.wake();
+    }
+
     forward-focus: keys;
     keys := FocusScope {
+        property <string> key;
         key-pressed(event) => {
+            // Shift and Caps Lock make no difference.
+            self.key = event.text.to-lowercase();
             root.wake();
             if (event.text == Key.Escape) {
-                if (root.menu != 0) { root.menu = 0; } else if (root.fullscreen) { root.toggle-fullscreen(); }
+                if (root.context-open) { root.context-open = false; } else if (root.menu != 0) { root.menu = 0; } else if (root.fullscreen) { root.toggle-fullscreen(); }
                 return accept;
             }
-            if (event.text == "o" && event.modifiers.control) { root.open-video(); return accept; }
-            if (event.text == "f" || event.text == Key.F11) { root.toggle-fullscreen(); return accept; }
+            if (self.key == "o" && event.modifiers.control) { root.open-video(); return accept; }
+            if (self.key == "f" || event.text == Key.F11) { root.toggle-fullscreen(); return accept; }
+            if (self.key == "t") { root.toggle-pinned(); return accept; }
             if (!root.loaded) { return reject; }
+            if (self.key == "s") { root.take-picture(); return accept; }
             if (event.text == " ") { root.toggle-play(); return accept; }
             if (event.text == Key.LeftArrow) { root.seek-by(-10); return accept; }
             if (event.text == Key.RightArrow) { root.seek-by(10); return accept; }
@@ -108,7 +132,7 @@ export component AppWindow inherits Window {
             if (event.text == Key.DownArrow) { root.set-level(root.volume - 5); return accept; }
             if (event.text == ",") { root.step-frame(false); return accept; }
             if (event.text == ".") { root.step-frame(true); return accept; }
-            if (event.text == "m") { root.toggle-mute(); return accept; }
+            if (self.key == "m") { root.toggle-mute(); return accept; }
             return reject;
         }
     }
@@ -119,6 +143,9 @@ export component AppWindow inherits Window {
             if (root.menu != 0) { root.menu = 0; } else if (root.loaded) { root.toggle-play(); }
         }
         double-clicked => { root.toggle-fullscreen(); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) { root.open-context(self.mouse-x, self.mouse-y); }
+        }
     }
 
     if !root.loaded: Rectangle {
@@ -145,6 +172,8 @@ export component AppWindow inherits Window {
         TitleBar {
             width: parent.width;
             title: root.title;
+            icon: root.icon;
+            open-video => { root.open-video(); }
             maximized: root.window-maximized;
             drag-window => { root.drag-window(); }
             window-menu(x, y) => { root.window-menu(x, y); }
@@ -154,29 +183,58 @@ export component AppWindow inherits Window {
         }
     }
 
-    if root.menu != 0 && root.loaded: DarkGlass {
+    if root.menu != 0 && root.loaded: list := DarkGlass {
         property <[Track]> tracks: root.menu == 1 ? root.subtitles : root.sounds;
+        // The rows below the list keep their place; a long list scrolls above them.
+        property <length> fixed: 24px + (root.menu == 1 ? 2 * 44px + 17px + 2 * 44px : 0px);
+        property <length> wanted: root.menu == 3 ? 6 * 44px - 4px : max(1, self.tracks.length) * 44px - 4px;
         x: panel.x + panel.width - self.width - (root.docked ? 12px : 0px);
         y: panel.y - self.height - 12px;
-        width: 268px;
+        width: 276px;
         height: choices.preferred-height;
         border-radius: 22px;
         // Presses between the choices do not reach the video.
         TouchArea { }
         choices := VerticalLayout {
             padding: 12px; spacing: 4px;
-            for track in tracks: Choice {
-                label: track.label; selected: track.selected;
-                clicked => { if (root.menu == 1) { root.choose-subtitle(track.id); } else { root.choose-sound(track.id); } }
+            Flickable {
+                height: clamp(list.wanted, 40px, max(40px, panel.y - 24px - root.video-top - list.fixed));
+                content-height: list.wanted;
+                VerticalLayout {
+                    alignment: start; spacing: 4px;
+                    if root.menu != 3: VerticalLayout {
+                        spacing: 4px;
+                        for track in tracks: Choice {
+                            label: track.label; selected: track.selected;
+                            clicked => { if (root.menu == 1) { root.choose-subtitle(track.id); } else { root.choose-sound(track.id); } }
+                        }
+                        if tracks.length == 0: Text { height: 40px; text: root.menu == 1 ? "  沒有字幕" : "  沒有聲音"; color: #aeb9cc; font-size: 13px; vertical-alignment: center; }
+                    }
+                    if root.menu == 3: VerticalLayout {
+                        spacing: 4px;
+                        for speed in [0.5, 0.75, 1, 1.25, 1.5, 2]: Choice { label: speed + "×"; selected: root.speed == speed; clicked => { root.choose-speed(speed); root.menu = 0; } }
+                    }
+                }
             }
             if root.menu == 1: Choice { label: "關閉字幕"; selected: !root.subtitled; clicked => { root.choose-subtitle(0); } }
             if root.menu == 1: Choice { label: "載入字幕檔…"; clicked => { root.menu = 0; root.open-subtitle(); } }
+            if root.menu == 1: Rectangle { height: 9px; Rectangle { x: 12px; width: parent.width - 24px; height: 1px; background: #ffffff1f; } }
             if root.menu == 1: HorizontalLayout {
-                height: 40px; padding-left: 12px; padding-right: 14px; spacing: 14px;
+                height: 40px; padding: 5px; padding-left: 12px; alignment: space-between;
                 Text { text: "大小"; color: #eef3fb; font-size: 13px; vertical-alignment: center; }
-                Bar {
-                    label: "字幕大小"; value: (root.subtitle-scale - 0.5) / 1.5;
-                    moved(part) => { root.subtitle-scale = 0.5 + part * 1.5; root.scale-subtitles(root.subtitle-scale); }
+                Stepper {
+                    label: "字幕大小"; text: round(root.subtitle-scale * 100) + "%";
+                    stepped(by) => { root.scale-subtitles(root.subtitle-scale + by * 0.1); }
+                    reset => { root.scale-subtitles(1); }
+                }
+            }
+            if root.menu == 1: HorizontalLayout {
+                height: 40px; padding: 5px; padding-left: 12px; alignment: space-between;
+                Text { text: "延遲"; color: #eef3fb; font-size: 13px; vertical-alignment: center; }
+                Stepper {
+                    label: "字幕延遲"; text: root.subtitle-delay-text;
+                    stepped(by) => { root.delay-subtitles(root.subtitle-delay + by * 0.1); }
+                    reset => { root.delay-subtitles(0); }
                 }
             }
         }
@@ -222,7 +280,7 @@ export component AppWindow inherits Window {
             }
             HorizontalLayout {
                 x: parent.width - self.width - 10px; width: self.preferred-width; spacing: 2px;
-                VerticalLayout { alignment: center; GlassButton { label: "播放速度"; text: root.speed-text; clicked => { root.next-speed(); } } }
+                VerticalLayout { alignment: center; GlassButton { label: "播放速度"; text: root.speed + "×"; selected: root.menu == 3; clicked => { root.menu = root.menu == 3 ? 0 : 3; root.wake(); } } }
                 VerticalLayout { alignment: center; GlassButton { label: "字幕"; glyph: "\u{e7f0}"; selected: root.menu == 1; clicked => { root.menu = root.menu == 1 ? 0 : 1; root.wake(); } } }
                 VerticalLayout { alignment: center; GlassButton { label: "音軌"; glyph: "\u{e8d6}"; selected: root.menu == 2; clicked => { root.menu = root.menu == 2 ? 0 : 2; root.wake(); } } }
                 VerticalLayout { alignment: center; GlassButton { label: "全螢幕"; glyph: root.fullscreen ? "\u{e73f}" : "\u{e740}"; clicked => { root.toggle-fullscreen(); } } }
@@ -251,6 +309,38 @@ export component AppWindow inherits Window {
         width: hint.preferred-width + 20px; height: 28px; border-radius: 9px; background: #0b1220e6;
         hint := Text { text: root.label-at(timeline.aim); color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
     }
+
+    toast := Toast {
+        x: (root.width - self.width) / 2;
+        y: root.docked ? 48px : 32px;
+        acted => { root.restart(); }
+    }
+
+    // A press outside the menu only closes it.
+    if root.context-open: TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) { root.context-open = false; }
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) { root.open-context(self.mouse-x, self.mouse-y); }
+        }
+    }
+    context := ContextMenu {
+        visible: root.context-open;
+        // Opens to the other side of the pointer where there is no room.
+        x: root.context-at-x + self.width + 8px <= root.width ? root.context-at-x : max(8px, root.context-at-x - self.width);
+        y: root.context-at-y + self.height + 8px <= root.height ? root.context-at-y : max(8px, min(root.context-at-y, root.height - 8px) - self.height);
+        loaded: root.loaded; playing: root.playing && !root.ended; pinned: root.pinned; fullscreen: root.fullscreen;
+        speed: root.speed + "×";
+        open-video => { root.context-open = false; root.open-video(); }
+        toggle-play => { root.context-open = false; root.toggle-play(); }
+        open-menu(kind) => { root.context-open = false; root.menu = kind; root.wake(); }
+        take-picture => { root.context-open = false; root.take-picture(); }
+        toggle-pinned => { root.context-open = false; root.toggle-pinned(); }
+        toggle-fullscreen => { root.context-open = false; root.toggle-fullscreen(); }
+    }
+    out property <length> context-x: context.x;
+    out property <length> context-y: context.y;
+    out property <length> context-width: context.width;
+    out property <length> context-height: context.height;
 
     if !root.window-maximized && !root.fullscreen: ResizeEdges {
         width: root.width; height: root.height;

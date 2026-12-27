@@ -1,3 +1,5 @@
+import { FolderIcon } from "context-menu.slint";
+
 // Drawn in place of the system title bar, so the window reads as one surface.
 
 // The icons are drawn rather than taken from a font, whose outlines land between pixels.
@@ -49,6 +51,8 @@ component CaptionButton inherits Rectangle {
 
 export component TitleBar inherits Rectangle {
     in property <string> title;
+    in property <image> icon;
+    callback open-video;
     in property <bool> maximized;
     callback drag-window;
     callback window-menu(length, length);
@@ -66,8 +70,17 @@ export component TitleBar inherits Rectangle {
             }
         }
     }
+    Image { x: 12px; y: 8px; width: 16px; height: 16px; source: root.icon; }
+    // Before the title, so that it stays in place whatever the title is.
+    Rectangle {
+        x: 38px; width: 34px; height: 26px; border-radius: 13px;
+        background: open.pressed ? #ffffff40 : open.has-hover ? #ffffff24 : transparent;
+        accessible-role: AccessibleRole.button; accessible-label: "開啟檔案"; accessible-action-default => { root.open-video(); }
+        FolderIcon { }
+        open := TouchArea { mouse-cursor: pointer; clicked => { root.open-video(); } }
+    }
     Text {
-        x: 14px;
+        x: 80px;
         width: root.width - self.x - 3 * root.button - 8px;
         height: root.height;
         text: root.title;
