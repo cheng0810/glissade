@@ -277,7 +277,7 @@ def main():
     real_settings = Path(os.environ['LOCALAPPDATA']) / 'Glide/window.txt'
     had_settings = real_settings.exists()
     keys_before = extension_keys()
-    assert len(handlers_before) == 11, 'Update the installer when supported formats change'
+    assert len(handlers_before) == 17, 'Update the installer when supported formats change'
     try:
         for iteration in range(2):
             run([str(setup), *common, f'/DIR={install_dir}', f'/LOG={scratch / ("install-"+str(iteration)+".log")}'],
