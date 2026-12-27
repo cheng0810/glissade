@@ -31,7 +31,7 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 
 ## Not there yet
 
-A playlist, and a public release.
+A public release.
 
 ## Building
 
