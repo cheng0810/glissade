@@ -1,13 +1,13 @@
 //! What the settings panel does: applying a choice at once, keys, sound devices and folders.
 use crate::{
-    AppWindow, KeyRow, Player,
+    AppWindow, KeyRow, Look, Player,
     keys::Keys,
     lang,
     lang::{say, tr},
     mpv::Value,
     pictures, settings,
 };
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{
     path::{Path, PathBuf},
     rc::Rc,
@@ -20,9 +20,16 @@ impl Player {
     pub fn show_settings(&self, ui: &AppWindow) {
         ui.set_settings(self.memory.borrow().settings.clone());
         ui.set_version(env!("CARGO_PKG_VERSION").into());
+        self.show_look(ui);
         self.show_keys(ui);
         self.show_devices(ui);
         self.show_pictures_folder(ui);
+    }
+
+    /// The fast picture does without glass.
+    fn show_look(&self, ui: &AppWindow) {
+        let quality = self.memory.borrow().settings.quality;
+        ui.global::<Look>().set_wanted(quality != 0);
     }
 
     fn apply_settings(&self, ui: &AppWindow) {
@@ -34,6 +41,7 @@ impl Player {
         for (_, (name, value)) in changes.filter(|(old, new)| old != new) {
             self.mpv.set(name, &value);
         }
+        self.show_look(ui);
         if old.boost && !new.boost && ui.get_volume() > 100. {
             self.mpv.set("volume", "100");
         }

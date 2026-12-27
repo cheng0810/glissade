@@ -1,11 +1,15 @@
-import { DarkGlass, GlassButton, Track as Bar, Choice, Stepper, Toast } from "components.slint";
+import { DarkGlass, Look, GlassButton, Track as Bar, Choice, Stepper, Toast } from "components.slint";
 import { ContextMenu } from "context-menu.slint";
 import { PlayHint, CornerHint } from "hints.slint";
+import { Ribbon } from "ribbon.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
 import { SettingsPanel, Settings, KeyRow } from "settings-panel.slint";
-export { Settings, KeyRow }
+export { Settings, KeyRow, Look }
 
 export struct Track { id: int, label: string, selected: bool }
+
+// Where glass is: 0 a panel on the video, 1 the bar below it, 2 the one above, 3 rising from below.
+export struct Place { x: length, y: length, width: length, height: length, radius: length, strength: float, kind: int }
 
 export component AppWindow inherits Window {
     icon: @image-url("../assets/icons/app-64.png");
@@ -29,6 +33,9 @@ export component AppWindow inherits Window {
     in property <string> position-text: "0:00";
     in property <string> duration-text: "0:00";
     in property <[float]> chapters;
+    // The chapter that plays, and which of them it is.
+    in property <string> chapter-name;
+    in property <string> chapter-place;
     in property <float> volume: 100;
     in property <bool> muted;
     in property <float> speed: 1;
@@ -132,10 +139,34 @@ export component AppWindow inherits Window {
     // Subtitles make room for the controls and return when they leave. mpv's default bottom
     // margin is 34 of 720 parts, and `sub-pos` counts from that line up to the top edge.
     property <length> margin: root.height * 34 / 720;
-    property <length> clearance: panel.height + 28px + 12px;
+    property <length> clearance: panel.height + 6px;
     property <float> lift: root.shown && root.loaded && !root.docked ? 100 * max(0, (root.clearance - root.margin) / (root.height - root.margin)) : 0;
     animate lift { duration: 220ms; easing: ease-out; }
     changed lift => { root.lift-subtitles(root.lift); }
+
+    // The list above the controls. The rows below its tracks keep their place, and a long list
+    // scrolls above them.
+    property <length> menu-fixed: 24px + (root.menu == 1 ? 189px : 0px);
+    property <length> menu-wanted: root.menu == 3 ? 6 * 44px - 4px : max(1, (root.menu == 1 ? root.subtitles : root.sounds).length) * 44px - 4px;
+    property <length> menu-room: clamp(root.menu-wanted, 40px, max(40px, panel.y - 32px - root.video-top - root.menu-fixed));
+    property <length> menu-height: root.menu-fixed + root.menu-room;
+    property <length> menu-x: root.width - 276px - 14px;
+    property <length> menu-y: panel.y - root.menu-height - (root.docked ? 20px : 4px);
+    out property <length> menu-right: root.menu-x + 276px;
+    out property <length> menu-bottom: root.menu-y + root.menu-height;
+
+    property <bool> context-on-panel: context.y + context.height > panel.y && root.visible-controls;
+    out property <[Place]> panes: !Look.glass || !root.loaded ? [] : [
+        { x: 0px, y: panel.y, width: panel.width, height: panel.height, radius: 0px, strength: root.docked ? 1 : 0, kind: 1 },
+        { x: 0px, y: 0px, width: root.width, height: 32px, radius: 0px, strength: root.docked ? 1 : 0, kind: 2 },
+        { x: 0px, y: panel.y - 8px, width: panel.width, height: panel.height + 8px, radius: 0px, strength: root.docked ? 0 : root.fade, kind: 3 },
+        { x: middle.x, y: middle.y, width: middle.width, height: middle.height, radius: middle.width / 2, strength: middle.opacity, kind: 0 },
+        { x: corner.x, y: corner.y, width: corner.width, height: corner.height, radius: 14px, strength: corner.opacity, kind: 0 },
+        { x: toast.x, y: toast.y, width: toast.width, height: toast.height, radius: 14px, strength: toast.visible ? 1 : 0, kind: 0 },
+        { x: root.menu-x, y: root.menu-y, width: 276px, height: root.menu-height, radius: 22px, strength: root.menu != 0 ? 1 : 0, kind: 0 },
+        { x: settings.x, y: settings.y, width: settings.width, height: settings.height, radius: settings.border-radius, strength: root.settings-open ? 1 : 0, kind: 0 },
+        { x: context.x, y: context.y, width: context.width, height: context.height, radius: 22px, strength: root.context-open && !context.solid ? 1 : 0, kind: 0 },
+    ];
 
     property <float> hovered-part: timeline.hovered && panel.visible ? timeline.aim : -1;
     changed hovered-part => { root.preview-at(root.hovered-part); }
@@ -236,7 +267,7 @@ export component AppWindow inherits Window {
     }
 
     if !root.loaded: Rectangle {
-        background: @linear-gradient(160deg, #1b2538 0%, #0d1422 100%);
+        background: @linear-gradient(160deg, #2a1f49 0%, #0e1222 100%);
         VerticalLayout {
             alignment: center; spacing: 18px;
             Text { text: root.notice != "" ? root.notice : @tr("把影片拖進來"); color: #eef3fb; font-size: 20px; horizontal-alignment: center; }
@@ -244,9 +275,9 @@ export component AppWindow inherits Window {
                 alignment: center;
                 Rectangle {
                     width: 132px; height: 44px; border-radius: 22px;
-                    background: open.has-hover ? #4a96f7 : #2b7be6;
+                    background: open.has-hover ? @linear-gradient(135deg, #ffdca0 0%, #ff9c84 100%) : @linear-gradient(135deg, #ffcf86 0%, #ff8a70 100%);
                     accessible-role: button; accessible-label: @tr("開啟檔案"); accessible-action-default => { root.open-video(); }
-                    Text { text: @tr("開啟檔案"); color: white; font-size: 14px; }
+                    Text { text: @tr("開啟檔案"); color: #2a1b3e; font-size: 14px; font-weight: 600; }
                     open := TouchArea { mouse-cursor: pointer; clicked => { root.open-video(); } }
                 }
             }
@@ -255,7 +286,7 @@ export component AppWindow inherits Window {
 
     if root.docked: Rectangle {
         y: 0; height: 32px;
-        background: root.loaded ? #141c2b : transparent;
+        background: root.loaded && !Look.glass ? #141c2b : transparent;
         TitleBar {
             width: parent.width;
             title: root.title;
@@ -272,21 +303,15 @@ export component AppWindow inherits Window {
 
     if root.menu != 0 && root.loaded: list := DarkGlass {
         property <[Track]> tracks: root.menu == 1 ? root.subtitles : root.sounds;
-        // The rows below the list keep their place; a long list scrolls above them.
-        property <length> fixed: 24px + (root.menu == 1 ? 2 * 44px + 17px + 2 * 44px : 0px);
-        property <length> wanted: root.menu == 3 ? 6 * 44px - 4px : max(1, self.tracks.length) * 44px - 4px;
-        x: panel.x + panel.width - self.width - (root.docked ? 12px : 0px);
-        y: panel.y - self.height - 12px;
-        width: 276px;
-        height: choices.preferred-height;
+        x: root.menu-x; y: root.menu-y; width: 276px; height: root.menu-height;
         border-radius: 22px;
         // Presses between the choices do not reach the video.
         TouchArea { }
         choices := VerticalLayout {
             padding: 12px; spacing: 4px;
             Flickable {
-                height: clamp(list.wanted, 40px, max(40px, panel.y - 24px - root.video-top - list.fixed));
-                content-height: list.wanted;
+                height: root.menu-room;
+                content-height: root.menu-wanted;
                 VerticalLayout {
                     alignment: start; spacing: 4px;
                     if root.menu != 3: VerticalLayout {
@@ -327,61 +352,76 @@ export component AppWindow inherits Window {
         }
     }
 
-    panel := DarkGlass {
-        width: root.docked ? root.width : min(1040px, root.width - 48px);
-        height: root.docked ? 76px : 104px;
-        x: (root.width - self.width) / 2;
-        y: root.height - self.height - (root.docked ? 0px : 28px);
-        border-radius: root.docked ? 0px : 26px;
-        border-width: root.docked ? 0px : 1px;
-        background: root.docked ? #141c2b : @linear-gradient(155deg, #1c2638e6 0%, #141c2bd9 100%);
-        drop-shadow-color: root.docked ? transparent : #00000060;
+    // Docked, the bar has the colors of the video above it. In full screen it has no edge: the
+    // glass begins above the light and grows denser downwards.
+    panel := Rectangle {
+        width: root.width;
+        height: root.docked ? 76px : 112px;
+        y: root.height - self.height;
+        background: root.docked ? (Look.glass ? transparent : #141c2b) : Look.glass ? transparent : @linear-gradient(180deg, #0b122000 0%, #0b1220d9 60%);
         visible: root.fade > 0 && root.loaded;
         opacity: root.fade;
+        property <length> side: root.docked ? 14px : 22px;
         TouchArea { }
-        timeline := Bar {
-            x: 20px; y: 0; width: parent.width - 40px; height: root.docked ? 28px : 40px;
-            label: @tr("播放進度"); thickness: 6px; marks: root.chapters;
+        timeline := Ribbon {
+            // On the lower edge of the video, which it reaches over a little.
+            x: root.docked ? 0px : 28px; y: root.docked ? -12px : 14px;
+            width: parent.width - 2 * self.x; height: 24px;
+            label: @tr("播放進度"); marks: root.chapters;
             value: self.pressed ? self.aim : root.duration > 0 ? root.position / root.duration : 0;
             moved(part) => { root.seek-to(part, false); }
             released(part) => { root.seek-to(part, true); }
         }
-        Rectangle {
-            y: root.docked ? 28px : 42px; height: root.docked ? 44px : 52px;
-            // Docked, playing comes first and the volume follows. Floating, playing is in the middle.
-            // The volume is one button until the pointer reaches it.
-            sound := TouchArea {
-                property <bool> open: self.has-hover || level.pressed;
-                x: root.docked ? transport.x + transport.width + 4px : 10px;
-                width: self.open ? 194px : 44px;
+        row := Rectangle {
+            x: panel.side; width: parent.width - 2 * panel.side;
+            y: root.docked ? 20px : 48px; height: 44px;
+            // Playing keeps its place, and the videos before and after unfold beside it.
+            transport := TouchArea {
+                x: 0; width: self.has-hover ? 140px : 44px;
                 animate width { duration: 140ms; easing: ease-out; }
                 Rectangle {
                     clip: true;
-                    GlassButton { x: 0; label: @tr("靜音"); glyph: root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}"; clicked => { root.toggle-mute(); } }
-                    level := Bar { x: 52px; width: 88px; visible: sound.width > 60px; label: @tr("音量"); fill: #eef3fb; value: root.muted ? 0 : root.volume / root.loudest; moved(part) => { root.set-level(part * root.loudest); } }
-                    Text { x: 144px; width: 46px; text: root.muted ? @tr("靜音") : round(root.volume) + "%"; color: root.muted ? #aeb9cc : #eef3fb; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
+                    GlassButton {
+                        x: 0;
+                        label: root.playing && !root.ended ? @tr("暫停") : @tr("播放"); symbol: root.playing && !root.ended ? 2 : 1;
+                        clicked => { root.toggle-play(); }
+                    }
+                    GlassButton { x: 48px; visible: transport.width > 60px; label: @tr("上一部"); glyph: "\u{e892}"; enabled: root.has-previous; clicked => { root.step-file(-1); } }
+                    GlassButton { x: 96px; visible: transport.width > 60px; label: @tr("下一部"); glyph: "\u{e893}"; enabled: root.has-next; clicked => { root.step-file(1); } }
                 }
             }
-            transport := Rectangle {
-                x: root.docked ? 10px : (parent.width - self.width) / 2; width: root.docked ? 236px : 252px;
-                GlassButton { x: root.docked ? 144px : 0; label: @tr("倒退 {} 秒", root.settings.skip); skip: -root.settings.skip; clicked => { root.run-action(1); } }
-                GlassButton { x: root.docked ? 48px : 50px; label: @tr("上一部"); glyph: "\u{e892}"; enabled: root.has-previous; clicked => { root.step-file(-1); } }
-                GlassButton {
-                    x: root.docked ? 0 : 100px; primary: !root.docked;
-                    label: root.playing && !root.ended ? @tr("暫停") : @tr("播放"); symbol: root.playing && !root.ended ? 2 : 1;
-                    clicked => { root.toggle-play(); }
-                }
-                GlassButton { x: root.docked ? 96px : 158px; label: @tr("下一部"); glyph: "\u{e893}"; enabled: root.has-next; clicked => { root.step-file(1); } }
-                GlassButton { x: root.docked ? 192px : 208px; label: @tr("快轉 {} 秒", root.settings.skip); skip: root.settings.skip; clicked => { root.run-action(2); } }
+            times := HorizontalLayout {
+                x: transport.width + 12px; width: self.preferred-width; spacing: 7px;
+                Text { text: root.position-text; color: white; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                Text { text: root.duration-text; color: #ffffffa6; font-size: 13px; vertical-alignment: center; }
             }
+            // The chapter, in the middle, as far as there is room between the two sides.
             HorizontalLayout {
-                x: parent.width - self.width - 10px; width: self.preferred-width; spacing: 2px;
-                Text { text: root.position-text + " / " + root.duration-text + "  "; color: #eef3fb; font-size: 13px; vertical-alignment: center; }
-                VerticalLayout { alignment: center; GlassButton { label: @tr("播放速度"); text: root.speed + "×"; selected: root.menu == 3; clicked => { root.show-menu(root.menu == 3 ? 0 : 3); } } }
-                VerticalLayout { alignment: center; GlassButton { label: @tr("字幕"); glyph: "\u{e7f0}"; selected: root.menu == 1; clicked => { root.show-menu(root.menu == 1 ? 0 : 1); } } }
-                VerticalLayout { alignment: center; GlassButton { label: @tr("音軌"); glyph: "\u{e8d6}"; selected: root.menu == 2; clicked => { root.show-menu(root.menu == 2 ? 0 : 2); } } }
-                VerticalLayout { alignment: center; GlassButton { label: @tr("設定"); glyph: "\u{e713}"; selected: root.settings-open; clicked => { root.show-settings(!root.settings-open); } } }
-                VerticalLayout { alignment: center; GlassButton { label: @tr("全螢幕"); glyph: root.fullscreen ? "\u{e73f}" : "\u{e740}"; clicked => { root.toggle-fullscreen(); } } }
+                property <length> room: 2 * min(row.width / 2 - times.x - times.width, tools.x - row.width / 2) - 40px;
+                visible: self.room > 60px;
+                width: max(0px, min(self.preferred-width, self.room)); x: (parent.width - self.width) / 2;
+                spacing: 8px; alignment: center;
+                if root.chapter-name != "": Text { text: root.chapter-name; color: #ffffffe0; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                Text { text: root.chapter-place; color: #ffffff99; font-size: 13px; vertical-alignment: center; }
+            }
+            tools := HorizontalLayout {
+                x: parent.width - self.width; width: self.preferred-width;
+                // The volume is one button until the pointer reaches it.
+                sound := TouchArea {
+                    property <bool> open: self.has-hover || level.pressed;
+                    width: self.open ? 198px : 44px;
+                    animate width { duration: 140ms; easing: ease-out; }
+                    Rectangle {
+                        clip: true;
+                        GlassButton { x: 0; label: @tr("靜音"); glyph: root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}"; clicked => { root.toggle-mute(); } }
+                        level := Bar { x: 52px; width: 88px; visible: sound.width > 60px; label: @tr("音量"); value: root.muted ? 0 : root.volume / root.loudest; moved(part) => { root.set-level(part * root.loudest); } }
+                        Text { x: 144px; width: 46px; text: root.muted ? @tr("靜音") : round(root.volume) + "%"; color: root.muted ? #aeb9cc : #eef3fb; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
+                    }
+                }
+                GlassButton { label: @tr("播放速度"); text: root.speed + "×"; selected: root.menu == 3; clicked => { root.show-menu(root.menu == 3 ? 0 : 3); } }
+                GlassButton { label: @tr("字幕"); glyph: "\u{e7f0}"; selected: root.menu == 1; clicked => { root.show-menu(root.menu == 1 ? 0 : 1); } }
+                GlassButton { label: @tr("設定"); glyph: "\u{e713}"; selected: root.settings-open; clicked => { root.show-settings(!root.settings-open); } }
+                GlassButton { label: @tr("全螢幕"); glyph: root.fullscreen ? "\u{e73f}" : "\u{e740}"; clicked => { root.toggle-fullscreen(); } }
             }
         }
     }
@@ -390,8 +430,8 @@ export component AppWindow inherits Window {
         property <length> shown-width: root.preview.width * 1phx;
         width: max(self.shown-width, label.preferred-width + 20px);
         height: root.preview.height * 1phx;
-        x: clamp(panel.x + 20px + timeline.width * timeline.aim - self.width / 2, 8px, root.width - self.width - 8px);
-        y: panel.y - self.height - 8px;
+        x: clamp(timeline.x + timeline.width * timeline.aim - self.width / 2, 8px, root.width - self.width - 8px);
+        y: panel.y + timeline.y - self.height - 4px;
         border-radius: 10px; background: black; clip: true;
         Image { width: parent.shown-width; height: parent.height; source: root.preview; }
         Rectangle {
@@ -402,8 +442,8 @@ export component AppWindow inherits Window {
     }
 
     if timeline.hovered && panel.visible && !root.previewed: Rectangle {
-        x: clamp(panel.x + 20px + timeline.width * timeline.aim - self.width / 2, 8px, root.width - self.width - 8px);
-        y: panel.y - self.height - 6px;
+        x: clamp(timeline.x + timeline.width * timeline.aim - self.width / 2, 8px, root.width - self.width - 8px);
+        y: panel.y + timeline.y - self.height - 2px;
         width: hint.preferred-width + 20px; height: 28px; border-radius: 9px; background: #0b1220e6;
         hint := Text { text: root.label-at(timeline.aim); color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
     }
@@ -412,7 +452,7 @@ export component AppWindow inherits Window {
     // and pausing show in the middle, where the picture stops or goes on anyway.
     property <length> corner-right: root.settings-open ? settings.x - 12px : root.width - 20px;
     property <length> corner-top: root.docked ? 48px : 28px;
-    PlayHint {
+    middle := PlayHint {
         shown: root.hint-shown && root.hint-middle && root.loaded;
         playing: root.hint-kind == 4;
         x: (root.width - self.width) / 2;
@@ -462,6 +502,7 @@ export component AppWindow inherits Window {
     }
     context := ContextMenu {
         visible: root.context-open;
+        solid: !Look.glass || !root.loaded || root.settings-open || root.context-on-panel;
         // Opens to the other side of the pointer where there is no room.
         x: root.context-at-x + self.width + 8px <= root.width ? root.context-at-x : max(8px, root.context-at-x - self.width);
         y: root.context-at-y + self.height + 8px <= root.height ? root.context-at-y : max(8px, min(root.context-at-y, root.height - 8px) - self.height);

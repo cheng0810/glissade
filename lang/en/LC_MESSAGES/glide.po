@@ -77,17 +77,11 @@ msgstr "Mute"
 msgid "音量"
 msgstr "Volume"
 
-msgid "倒退 {} 秒"
-msgstr "Back {} seconds"
-
 msgid "上一部"
 msgstr "Previous video"
 
 msgid "下一部"
 msgstr "Next video"
-
-msgid "快轉 {} 秒"
-msgstr "Forward {} seconds"
 
 msgid "設定"
 msgstr "Settings"

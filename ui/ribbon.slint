@@ -1,0 +1,55 @@
+// The timeline: the light of Glide's icon. Thin where the film began, thick where it is now.
+export component Ribbon inherits Rectangle {
+    in property <float> value;
+    in property <string> label;
+    // Where the chapters begin.
+    in property <[float]> marks;
+    out property <bool> hovered: touch.has-hover || touch.pressed;
+    out property <bool> pressed: touch.pressed;
+    out property <float> aim: clamp(touch.mouse-x / touch.width, 0, 1);
+    callback moved(float);
+    callback released(float);
+    property <float> part: clamp(root.value, 0, 1);
+    // Half the thickness of its end, which grows under the pointer.
+    property <float> thick: root.hovered ? 6 : 4.5;
+    animate thick { duration: 100ms; }
+    property <length> end: max(root.width * root.part, 2 * root.thick * 1px);
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: round(root.part * 100);
+    // What is still to come. The dark edge keeps it visible on a bright picture.
+    Rectangle { height: 4px; border-radius: 2px; background: #00000033; }
+    Rectangle { height: 2px; border-radius: 1px; background: #ffffff66; }
+    for mark in root.marks: Rectangle {
+        visible: mark > root.part;
+        x: root.width * mark - self.width / 2; width: 4px; height: 4px; border-radius: 2px; background: white;
+    }
+    // The glow around the end.
+    Rectangle {
+        x: max(0px, root.end - self.width - 4px); width: min(56px, root.end); height: 5px; border-radius: 2.5px;
+        background: #ffb46e; drop-shadow-blur: 14px; drop-shadow-color: #ffa060c0;
+    }
+    light := Path {
+        x: 0; width: root.end; height: 16px;
+        viewbox-width: self.width / 1px; viewbox-height: 16;
+        property <float> long: self.width / 1px;
+        // Where the round end begins.
+        property <float> bend: self.long - root.thick;
+        fill: @linear-gradient(90deg, #9a5be0 0%, #ff8a70 45%, #ffe59a 100%);
+        MoveTo { x: 0; y: 7.4; }
+        CubicTo { control-1-x: light.bend * 0.4; control-1-y: 7.2; control-2-x: light.bend * 0.7; control-2-y: 8 - root.thick * 0.5; x: light.bend; y: 8 - root.thick; }
+        ArcTo { radius-x: root.thick; radius-y: root.thick; sweep: true; x: light.bend; y: 8 + root.thick; }
+        CubicTo { control-1-x: light.bend * 0.7; control-1-y: 8 + root.thick * 0.5; control-2-x: light.bend * 0.4; control-2-y: 8.8; x: 0; y: 8.6; }
+        Close { }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        moved => { root.moved(root.aim); }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left) {
+                if (event.kind == PointerEventKind.down) { root.moved(root.aim); }
+                if (event.kind == PointerEventKind.up) { root.released(root.aim); }
+            }
+        }
+    }
+}

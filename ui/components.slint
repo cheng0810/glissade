@@ -1,12 +1,25 @@
-// The dark counterparts of Glint's glass surfaces and buttons.
+export global Look {
+    // Whether this computer can draw glass, and whether it should.
+    in property <bool> able: true;
+    in property <bool> wanted: true;
+    out property <bool> glass: root.able && root.wanted;
+    // The light of the icon.
+    out property <color> accent: #ffc08a;
+    out property <color> on: #e0705e;
+}
+
+// The dark counterpart of Glint's glass. `src/glass.rs` draws the blurred video below it, for
+// the panes that the window lists.
 export component DarkGlass inherits Rectangle {
+    // Where it covers something else than the video, which would show through.
+    in property <bool> solid: !Look.glass;
     border-radius: 26px;
-    background: @linear-gradient(155deg, #1c2638e6 0%, #141c2bd9 100%);
+    background: root.solid ? @linear-gradient(155deg, #1c2638f5 0%, #141c2bf0 100%) : @linear-gradient(155deg, #ffffff1a 0%, #ffffff08 100%);
     border-width: 1px;
-    border-color: #ffffff2e;
+    border-color: @linear-gradient(180deg, #ffffff70 0%, #ffffff26 40%, #ffffff26 100%);
     drop-shadow-blur: 26px;
     drop-shadow-offset-y: 8px;
-    drop-shadow-color: #00000060;
+    drop-shadow-color: #00000040;
 }
 
 export component GlassButton inherits Rectangle {
@@ -16,23 +29,19 @@ export component GlassButton inherits Rectangle {
     in property <string> text;
     // 1 play, 2 pause: drawn, because the font has only thin outlines.
     in property <int> symbol;
-    // A turning arrow around the number of seconds, negative for going back.
-    in property <int> skip;
-    in property <bool> primary;
     in property <bool> selected;
     in property <bool> enabled: true;
     callback clicked;
     opacity: root.enabled ? 1 : 0.35;
     accessible-enabled: root.enabled;
-    width: root.primary ? 52px : root.text != "" ? 58px : 44px;
-    height: root.primary ? 52px : 44px;
+    width: root.text != "" ? 58px : 44px;
+    height: 44px;
     border-radius: self.height / 2;
-    background: root.primary ? (touch.pressed ? #1b60c4 : touch.has-hover ? #4a96f7 : @linear-gradient(170deg, #5aa5ff 0%, #2b7be6 55%, #1f68d2 100%))
-        : touch.pressed ? #ffffff40 : touch.has-hover ? #ffffff24 : root.selected ? #ffffff2b : transparent;
+    background: touch.pressed ? #ffffff40 : touch.has-hover ? #ffffff24 : root.selected ? #ffffff2b : transparent;
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
-    if root.skip == 0 && root.symbol == 0: Text {
+    if root.symbol == 0: Text {
         text: root.text != "" ? root.text : root.glyph;
         font-family: root.text != "" ? "" : "Segoe MDL2 Assets";
         font-size: root.text != "" ? 13px : 17px;
@@ -50,17 +59,6 @@ export component GlassButton inherits Rectangle {
         Rectangle { x: 0; width: 5px; border-radius: 1.5px; background: white; }
         Rectangle { x: 9px; width: 5px; border-radius: 1.5px; background: white; }
     }
-    if root.skip != 0: Rectangle {
-        width: 24px;
-        height: 24px;
-        Path {
-            width: 24px; height: 24px;
-            viewbox-width: 24; viewbox-height: 24;
-            commands: root.skip < 0 ? "M4 12 A8 8 0 1 0 6.6 6.1 M4 4 L4 8.5 L8.5 8.5" : "M20 12 A8 8 0 1 1 17.4 6.1 M20 4 L20 8.5 L15.5 8.5";
-            stroke: #eef3fb; stroke-width: 1.6px; fill: transparent;
-        }
-        Text { x: 0; y: 0.5px; width: 24px; height: 24px; text: abs(root.skip); font-size: 8px; font-weight: 700; color: #eef3fb; horizontal-alignment: center; vertical-alignment: center; }
-    }
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -68,10 +66,8 @@ export component GlassButton inherits Rectangle {
 export component Track inherits Rectangle {
     in property <float> value;
     in property <string> label;
-    in property <color> fill: #5aa5ff;
+    in property <color> fill: #eef3fb;
     in property <length> thickness: 4px;
-    in property <[float]> marks;
-    out property <bool> hovered: touch.has-hover || touch.pressed;
     out property <bool> pressed: touch.pressed;
     out property <float> aim: clamp(touch.mouse-x / touch.width, 0, 1);
     callback moved(float);
@@ -85,9 +81,6 @@ export component Track inherits Rectangle {
     }
     Rectangle {
         x: 0; width: root.width * root.part; height: root.thickness; border-radius: self.height / 2; background: root.fill;
-    }
-    for mark in root.marks: Rectangle {
-        x: root.width * mark - 1.5px; width: 3px; height: root.thickness; background: #1a2334;
     }
     Rectangle {
         x: root.width * root.part - self.width / 2;
@@ -112,7 +105,7 @@ export component Choice inherits Rectangle {
     callback clicked;
     height: 40px;
     border-radius: 12px;
-    background: root.selected ? #3f8cf03d : touch.has-hover ? #ffffff1c : transparent;
+    background: root.selected ? #ffffff2b : touch.has-hover ? #ffffff1c : transparent;
     accessible-role: button;
     accessible-label: root.label;
     accessible-checkable: true;
@@ -186,7 +179,7 @@ export component Toast inherits DarkGlass {
     height: 42px; border-radius: 14px;
     hover := TouchArea { }
     words := Text { x: 18px; text: root.message; color: #eef3fb; font-size: 13px; vertical-alignment: center; accessible-role: text; accessible-label: self.text; }
-    offer := Text { x: parent.width - self.width - 18px; visible: root.action != ""; text: root.action; color: act.has-hover ? #9cc8ff : #6fb0ff; font-size: 13px; vertical-alignment: center; }
+    offer := Text { x: parent.width - self.width - 18px; visible: root.action != ""; text: root.action; color: act.has-hover ? white : Look.accent; font-size: 13px; vertical-alignment: center; }
     act := TouchArea {
         x: offer.x - 10px; width: offer.width + 28px; visible: root.action != ""; mouse-cursor: pointer;
         accessible-role: button; accessible-label: root.action; accessible-action-default => { root.message = ""; root.acted(); }

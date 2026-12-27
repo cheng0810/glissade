@@ -1,4 +1,4 @@
-import { DarkGlass, Choice, Stepper } from "components.slint";
+import { DarkGlass, Look, Choice, Stepper } from "components.slint";
 
 // What each number means is in `src/settings.rs`.
 export struct Settings {
@@ -32,7 +32,7 @@ component SwitchRow inherits Row {
     Middle {
         Rectangle {
             width: 40px; height: 22px; border-radius: 11px;
-            background: root.on ? #2b7be6 : #ffffff38;
+            background: root.on ? Look.on : #ffffff38;
             accessible-role: switch; accessible-label: root.label; accessible-checkable: true; accessible-checked: root.on;
             accessible-action-default => { root.toggled(); }
             Rectangle {
@@ -52,7 +52,7 @@ component Segment inherits Rectangle {
     height: 26px; border-radius: 13px;
     min-width: words.preferred-width + root.room;
     horizontal-stretch: 1;
-    background: root.on ? #2b7be6 : touch.has-hover ? #ffffff1c : transparent;
+    background: root.on ? #ffffff38 : touch.has-hover ? #ffffff1c : transparent;
     accessible-role: button; accessible-label: root.text; accessible-checkable: true; accessible-checked: root.on;
     accessible-action-default => { root.clicked(); }
     words := Text { text: root.text; font-size: 12px; color: root.on ? white : #aeb9cc; horizontal-alignment: center; vertical-alignment: center; }
@@ -91,7 +91,7 @@ component Chip inherits Rectangle {
     callback clicked;
     height: 30px; border-radius: 15px;
     width: min(190px, words.preferred-width + (root.arrow != "" ? 44px : 24px));
-    background: root.lit ? #2b7be6 : touch.has-hover ? #ffffff2b : #ffffff14;
+    background: root.lit ? Look.on : touch.has-hover ? #ffffff2b : #ffffff14;
     accessible-role: button; accessible-label: root.label + " " + root.text; accessible-action-default => { root.clicked(); }
     words := Text {
         x: 12px; width: parent.width - (root.arrow != "" ? 40px : 24px); text: root.text; font-size: 13px; color: root.lit ? white : root.ink;
@@ -222,7 +222,7 @@ export component SettingsPanel inherits DarkGlass {
                     label: @tr("顏色");
                     for shade[i] in [#ffffff, #ffe59a, #9fe0ff]: Middle {
                         Rectangle {
-                            width: 28px; height: 28px; border-radius: 14px; border-width: 2px; border-color: i == root.s.color ? #5aa5ff : transparent;
+                            width: 28px; height: 28px; border-radius: 14px; border-width: 2px; border-color: i == root.s.color ? Look.accent : transparent;
                             accessible-role: button; accessible-label: i == 0 ? @tr("白色") : i == 1 ? @tr("淺黃色") : @tr("淺藍色"); accessible-checkable: true; accessible-checked: i == root.s.color;
                             accessible-action-default => { root.s.color = i; root.apply(); }
                             Rectangle { width: 20px; height: 20px; border-radius: 10px; background: shade; }

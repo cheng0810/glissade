@@ -1,4 +1,4 @@
-import { DarkGlass } from "components.slint";
+import { DarkGlass, Look } from "components.slint";
 
 // Playing or pausing, in the middle: a large solid symbol that grows a little as it appears.
 export component PlayHint inherits Rectangle {
@@ -11,7 +11,7 @@ export component PlayHint inherits Rectangle {
     width: 84px + 16px * self.strength;
     height: self.width;
     border-radius: self.width / 2;
-    background: #0b1220a6;
+    background: Look.glass ? #0b122038 : #0b1220a6;
     if root.playing: Path {
         x: (parent.width - self.width) / 2 + 5px; width: 44px; height: 49px;
         viewbox-width: 34; viewbox-height: 38;
@@ -49,17 +49,17 @@ export component CornerHint inherits DarkGlass {
                 width: 19px; height: 14px;
                 viewbox-width: 19; viewbox-height: 14;
                 commands: root.symbol > 0 ? "M1.5 1.5 L9 7 L1.5 12.5 Z M10 1.5 L17.5 7 L10 12.5 Z" : "M17.5 1.5 L10 7 L17.5 12.5 Z M9 1.5 L1.5 7 L9 12.5 Z";
-                fill: #6fb0ff; stroke: #6fb0ff; stroke-width: 1.5px; stroke-line-join: round;
+                fill: Look.accent; stroke: Look.accent; stroke-width: 1.5px; stroke-line-join: round;
             }
         }
         if root.symbol == 2: Text {
-            text: root.silent ? "\u{e74f}" : "\u{e767}"; font-family: "Segoe MDL2 Assets"; font-size: 17px; color: #6fb0ff; vertical-alignment: center;
+            text: root.silent ? "\u{e74f}" : "\u{e767}"; font-family: "Segoe MDL2 Assets"; font-size: 17px; color: Look.accent; vertical-alignment: center;
         }
         if root.symbol == 2: VerticalLayout {
             alignment: center;
             Rectangle {
                 width: 84px; height: 4px; border-radius: 2px; background: #ffffff33;
-                Rectangle { x: 0; width: parent.width * clamp(root.level, 0, 1); border-radius: 2px; background: #6fb0ff; }
+                Rectangle { x: 0; width: parent.width * clamp(root.level, 0, 1); border-radius: 2px; background: Look.accent; }
             }
         }
         // Wide enough for every volume, so that the card keeps its size.

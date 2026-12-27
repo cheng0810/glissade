@@ -151,10 +151,10 @@ def main():
     preview = pixel(picture, *point(report, 'preview-point'))
     check(report['previewed'] == 'true' and preview[1] > 200 and preview[0] < 50, f'the preview shows the later part {preview}', failures)
     # In a window the red video fills exactly what the title bar and the controls leave.
-    red = [pixel(picture, x, y / HEIGHT) for x, y in ((.003, TITLE + 2), (.997, TITLE + 2), (.003, HEIGHT - BAR - 2), (.5, HEIGHT / 2))]
+    red = [pixel(picture, x, y / HEIGHT) for x, y in ((.003, TITLE + 2), (.997, TITLE + 2), (.003, HEIGHT - BAR - 12), (.5, HEIGHT / 2))]
     check(all(r > 200 and g < 50 for r, g, _ in red), f'the video reaches the title bar and the controls {red}', failures)
-    dark = [pixel(picture, .5, y / HEIGHT) for y in (TITLE - 2, HEIGHT - BAR + 3, HEIGHT - 2)]
-    check(all(r < 40 for r, _, _ in dark), f'the bars do not cover it {dark}', failures)
+    dark = [pixel(picture, .5, y / HEIGHT) for y in (TITLE - 4, HEIGHT - BAR + 14, HEIGHT - 2)]
+    check(all(40 < r < 200 and g < 50 for r, g, _ in dark), f'the bars take a darker shade of it {dark}', failures)
     check(report['preview-left'] == 'true', 'the preview leaves with the pointer', failures)
     for name, report in reports.items():
         number = lambda key: float(report[key])
@@ -184,7 +184,7 @@ def main():
         top = point(report, 'panel')[1]
         folder = OUTPUT / name
         low = white_rows(folder / 'hidden.ppm', .5, 1)
-        docked = white_rows(folder / 'docked.ppm', .5, 1 - BAR / HEIGHT)
+        docked = white_rows(folder / 'docked.ppm', .5, 1 - (BAR + 8) / HEIGHT)
         expect(docked and docked[1] < docked[2] * (1 - BAR / HEIGHT) - 4, f'docked controls leave subtitles clear {docked}')
         # Above the panel only: the panel has white text of its own.
         high = white_rows(folder / 'shown.ppm', .5, top)
@@ -241,10 +241,11 @@ def main():
         drops = int(report['drops-after']) - int(report['drops-before'])
         print(f"      {name}: {report['frames']} draws in 4 s, average {float(report['draw-average-ms']):.2f} ms, "
               f"longest {float(report['draw-longest-ms']):.2f} ms, dropped {drops}, "
-              f"decoder {report['hwdec']}, {report['renderer']}")
+              f"glass {float(report['glass-ms']):.2f} ms, decoder {report['hwdec']}, {report['renderer']}")
         times = [float(time) for time in report['preview-ms'].split(',')]
         print(f"      {name}: previews after {report['preview-ms']} ms, the first with a new decoder")
         check(max(times) < 1000, f'{name}: previews appear within a second', failures)
+        check(0 < float(report['glass-ms']) < 8, f'{name}: the glass is drawn, well within a frame', failures)
         check(drops <= 3, f'{name}: plays without dropping frames', failures)
     if failures:
         sys.exit(f'{len(failures)} checks failed.')

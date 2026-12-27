@@ -185,7 +185,7 @@ fn settings_steps() -> VecDeque<Step> {
         // The gear, beside the button for full screen.
         0 => |t| {
             let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
-            t.click(size.width - 78., t.ui.get_panel_y() + 50.);
+            t.click(size.width - 80., t.ui.get_panel_y() + 42.);
         };
         300 => move |t| {
             t.note("opened", t.ui.get_settings_open());
@@ -273,6 +273,13 @@ fn settings_steps() -> VecDeque<Step> {
     }
 }
 
+/// The right edge of the volume button while it is closed.
+fn volume(t: &Test) -> f32 {
+    let window = t.ui.window();
+    let size = window.size().to_logical(window.scale_factor());
+    size.width - 14. - 3. * 44. - 58.
+}
+
 pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Video>>>) {
     let folder = PathBuf::from(std::env::var_os("GLIDE_TEST_OUTPUT").expect("GLIDE_TEST_OUTPUT"));
     let test = Rc::new(Test {
@@ -323,7 +330,13 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             300 => move |t| {
                 t.note("maximized", t.ui.get_window_maximized());
                 around(t, "first");
-                t.click(128., t.ui.get_panel_y() + 50.);
+                // The next video, beside the play button once that is under the pointer.
+                let position = LogicalPosition::new(36., t.ui.get_panel_y() + 42.);
+                t.ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+            };
+            300 => |t| {
+                t.picture("transport");
+                t.click(132., t.ui.get_panel_y() + 42.);
             };
             700 => move |t| {
                 around(t, "second");
@@ -350,9 +363,9 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             // The pointer rests on the timeline, at three quarters.
             0 => |t| {
                 let ui = &t.ui;
-                let x = ui.get_panel_x() + 20. + (ui.get_panel_width() - 40.) * 0.75;
+                let x = ui.get_panel_x() + ui.get_panel_width() * 0.75;
                 t.note_point("preview-point", x, ui.get_panel_y() - 60.);
-                let position = LogicalPosition::new(x, ui.get_panel_y() + 14.);
+                let position = LogicalPosition::new(x, ui.get_panel_y());
                 ui.window().dispatch_event(WindowEvent::PointerMoved { position });
             };
             1200 => |t| {
@@ -368,14 +381,14 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 t.picture("docked");
                 t.note("volume.closed", !t.ui.get_volume_open());
                 // The volume button, after the ones for playing.
-                let position = LogicalPosition::new(272., t.ui.get_panel_y() + 50.);
+                let position = LogicalPosition::new(volume(t) - 20., t.ui.get_panel_y() + 42.);
                 t.ui.window().dispatch_event(WindowEvent::PointerMoved { position });
             };
             300 => |t| {
                 t.note("volume.hovered", t.ui.get_volume_open());
                 t.picture("volume");
                 // Out along the slider, which must stay open.
-                let position = LogicalPosition::new(350., t.ui.get_panel_y() + 50.);
+                let position = LogicalPosition::new(volume(t) - 100., t.ui.get_panel_y() + 42.);
                 t.ui.window().dispatch_event(WindowEvent::PointerMoved { position });
             };
             200 => |t| {
@@ -395,7 +408,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             200 => |t| { t.note("hint.next", t.ui.get_hint_text()); t.picture("hint-next"); };
             1200 => |t| t.note("hint.left", !t.ui.get_hint_shown());
             // The play button, first in the bar.
-            0 => |t| t.click(32., t.ui.get_panel_y() + 50.);
+            0 => |t| t.click(36., t.ui.get_panel_y() + 42.);
             300 => |t| { t.state("docked-paused"); t.key(" "); };
             200 => |t| t.key(" ");
             200 => |t| { t.picture("hint-pause"); t.key(" "); };
@@ -434,11 +447,10 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 t.player.wake();
             };
             1700 => |t| { t.state("resting"); t.player.pointer.set(None); };
-            // The play button, in the middle of the panel.
+            // The play button, on the left.
             0 => |t| {
                 t.player.wake();
-                let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
-                t.click(size.width / 2., t.ui.get_panel_y() + 42. + 26.);
+                t.click(44., t.ui.get_panel_y() + 70.);
             };
             1700 => |t| t.state("paused");
             0 => |t| t.key(" ");
@@ -454,7 +466,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 t.picture("menu");
                 // The buttons of the two rows at the bottom of the menu.
                 let ui = &t.ui;
-                let (right, bottom) = (ui.get_panel_x() + ui.get_panel_width(), ui.get_panel_y() - 12.);
+                let (right, bottom) = (ui.get_menu_right(), ui.get_menu_bottom());
                 let more = right - 12. - 5. - 17.;
                 t.click(more, bottom - 12. - 20.);
                 t.click(more, bottom - 12. - 20.);
@@ -512,6 +524,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             t.note("frames", timing.frames);
             t.note("draw-average-ms", timing.total.as_secs_f64() * 1000. / f64::from(timing.frames.max(1)));
             t.note("draw-longest-ms", timing.longest.as_secs_f64() * 1000.);
+            t.note("glass-ms", timing.glass.as_secs_f64() * 1000.);
             t.note("hwdec", t.player.mpv.read("hwdec-current"));
             t.picture("end");
         };

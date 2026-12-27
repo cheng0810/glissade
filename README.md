@@ -17,8 +17,9 @@ A video player for Windows, and a sibling of [Glint](https://github.com/cheng081
 - One window for all videos, which opens where it was left
 - A short hint for what a key did, such as the seconds skipped
 - A right-click menu, screenshots, and keeping the window on top
-- Controls in a bar below the video in a window, which never covers it
-- In full screen, floating controls that leave after 1.2 idle seconds, and **subtitles that move up** while they are shown
+- Controls in a bar below the video in a window, which never covers it and takes the colors next to it
+- **Panels of glass**, with the video blurred behind them. The fast picture quality does without
+- In full screen, controls on glass that rises from the lower edge. They leave after 1.2 idle seconds, and **subtitles move up** while they are shown
 
 ## Not there yet
 
@@ -47,6 +48,7 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | --- | --- |
 | `src/mpv.rs` | libmpv's client API, loaded from `mpv/` beside the executable |
 | `src/video.rs` | mpv's render API, drawing into Slint's OpenGL framebuffer, between the bars in a window |
+| `src/glass.rs`, `src/gl.rs` | The blurred video behind panels and in the bars |
 | `src/preview.rs` | Timeline pictures, from a second mpv on its own thread |
 | `src/main.rs` | Player state, commands and window events |
 | `src/settings.rs`, `src/keys.rs` | The choices and the keys: how they are saved, and what they mean |
@@ -60,9 +62,10 @@ Windows 10 x64, with the Rust toolchain that Glint uses.
 | `src/self_test.rs`, `gui_test.py` | The integration test |
 | `ui/main.slint` | The window, the controls and how far subtitles move |
 | `ui/context-menu.slint` | The right-click menu |
+| `ui/ribbon.slint` | The timeline, drawn as the light of the icon |
 | `ui/hints.slint` | What a key did, for a moment over the video |
 
-Slint clears the window, `BeforeRendering` lets mpv draw, and Slint then draws the controls on top. mpv can only draw from the bottom left corner, so in a window it draws into a buffer of its own that is copied above the bar. Commands to mpv never wait, because mpv may itself be waiting for the UI thread to draw.
+Slint clears the window, `BeforeRendering` lets mpv draw, and Slint then draws the controls on top. mpv can only draw from the bottom left corner, so in a window it draws into a buffer of its own that is copied above the bar. Glass starts from that buffer: `src/glass.rs` makes it small, blurs it and draws it where `panes` in `ui/main.slint` says, before Slint draws the panels. Commands to mpv never wait, because mpv may itself be waiting for the UI thread to draw.
 
 `ui/main.slint` animates `lift`, and each step sets mpv's `sub-pos`. In ASS files, lines with a position of their own stay where they are. Subtitles that are part of the picture cannot move.
 

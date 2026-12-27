@@ -1,6 +1,8 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 //! Glide, a video player. mpv plays, Slint draws the controls over its picture.
 mod folder;
+mod gl;
+mod glass;
 mod keys;
 mod lang;
 mod memory;
@@ -16,12 +18,14 @@ mod title_bar;
 mod video;
 mod window_state;
 
+use glass::{Area, Kind, Pane};
 use lang::{say, tr};
 use memory::{Memory, resume_point};
 use mpv::{Event, Mpv, Value};
 use preview::{Picture, Previews, Request};
 use slint::{
-    ComponentHandle, Image, ModelRc, RenderingState, SharedString, Timer, TimerMode, VecModel,
+    ComponentHandle, Image, Model, ModelRc, RenderingState, SharedString, Timer, TimerMode,
+    VecModel,
     winit_030::{
         EventResult, WinitWindowAccessor,
         winit::{event::WindowEvent, window::WindowLevel},
@@ -36,7 +40,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
-use video::Video;
+use video::{Layout, Video};
 
 slint::include_modules!();
 
@@ -327,6 +331,7 @@ impl Player {
                 }
                 ui.set_position(position as f32);
                 ui.set_position_text(clock(position).into());
+                self.show_chapter(ui);
             }
             "duration" => {
                 let duration = value.number().unwrap_or(0.);
@@ -399,6 +404,23 @@ impl Player {
         }
     }
 
+    /// Names the chapter that plays.
+    fn show_chapter(&self, ui: &AppWindow) {
+        let chapters = self.chapters.borrow();
+        let current = chapters
+            .iter()
+            .rposition(|chapter| chapter.start <= self.position.get());
+        let (name, place) = match current {
+            Some(index) => (
+                chapters[index].title.as_str(),
+                format!("{} / {}", index + 1, chapters.len()),
+            ),
+            None => ("", String::new()),
+        };
+        ui.set_chapter_name(name.into());
+        ui.set_chapter_place(place.into());
+    }
+
     fn show_chapters(&self, ui: &AppWindow) {
         let duration = self.duration.get();
         let marks: Vec<f32> = self
@@ -410,6 +432,7 @@ impl Player {
             .map(|start| (start / duration) as f32)
             .collect();
         ui.set_chapters(ModelRc::new(VecModel::from(marks)));
+        self.show_chapter(ui);
     }
 
     /// Shows the picture at a point of the timeline. A negative one means that the pointer left.
@@ -471,6 +494,42 @@ impl Player {
             Some(chapter) => format!("{} · {}", clock(time), chapter.title),
             None => clock(time),
         }
+    }
+}
+
+/// Where the video and the glass go, in pixels.
+fn layout(ui: &AppWindow, picture: Option<(f64, f64)>) -> Layout {
+    let size = ui.window().size();
+    let scale = ui.window().scale_factor();
+    let pixels = |length: f32| (length * scale).round();
+    let panes = ui.get_panes();
+    let panes = panes
+        .iter()
+        .filter(|pane| pane.strength > 0. && pane.width > 0. && pane.height > 0.);
+    let panes = panes.map(|pane| Pane {
+        area: Area {
+            x: pixels(pane.x),
+            y: pixels(pane.y),
+            width: pixels(pane.width),
+            height: pixels(pane.height),
+        },
+        radius: pane.radius * scale,
+        strength: pane.strength,
+        kind: match pane.kind {
+            1 => Kind::Below,
+            2 => Kind::Above,
+            3 => Kind::Rising,
+            _ => Kind::Panel,
+        },
+    });
+    Layout {
+        width: size.width,
+        height: size.height,
+        top: pixels(ui.get_video_top()) as u32,
+        bottom: pixels(ui.get_video_bottom()) as u32,
+        scale,
+        picture,
+        panes: panes.collect(),
     }
 }
 
@@ -831,7 +890,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .set_rendering_notifier(move |state, graphics| match state {
             RenderingState::RenderingSetup => {
                 match Video::new(mpv.clone(), graphics, on_frame) {
-                    Ok(video) => *slot.borrow_mut() = Some(video),
+                    Ok(video) => {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.global::<Look>().set_able(video.has_glass());
+                        }
+                        *slot.borrow_mut() = Some(video);
+                    }
                     Err(error) => {
                         if let Some(ui) = weak.upgrade() {
                             ui.set_notice(
@@ -850,15 +914,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             RenderingState::BeforeRendering => {
                 if let (Some(ui), Some(video)) = (weak.upgrade(), &*slot.borrow()) {
-                    let size = ui.window().size();
-                    let scale = ui.window().scale_factor();
-                    let pixels = |length: f32| (length * scale).round() as u32;
-                    video.draw(
-                        size.width,
-                        size.height,
-                        pixels(ui.get_video_top()),
-                        pixels(ui.get_video_bottom()),
-                    );
+                    let mut picture = None;
+                    with_player(|player| picture = Some(player.size.get()));
+                    video.draw(&layout(&ui, picture));
                 }
             }
             RenderingState::AfterRendering => {
