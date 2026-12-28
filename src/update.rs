@@ -14,7 +14,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 const RELEASES: &str = "https://github.com/cheng0810/glissade/releases";
@@ -22,6 +22,8 @@ const RELEASES: &str = "https://github.com/cheng0810/glissade/releases";
 const DELAY: Duration = Duration::from_secs(if cfg!(feature = "self-test") { 1 } else { 10 });
 /// How soon to see again whether there is a good moment for the message.
 const RETRY: Duration = Duration::from_secs(if cfg!(feature = "self-test") { 1 } else { 3 });
+/// A press this soon after the end of a download was meant for Cancel, which was in the same place.
+const MEANT_CANCEL: Duration = Duration::from_secs(1);
 const DAY: u64 = 24 * 60 * 60;
 const LONGEST_SETUP: usize = 400 * 1024 * 1024;
 const LONGEST_LIST: usize = 64 * 1024;
@@ -43,6 +45,8 @@ pub struct Updates {
     version: RefCell<String>,
     state: Cell<State>,
     stop: RefCell<Arc<AtomicBool>>,
+    /// When the download ended.
+    ended: Cell<Option<Instant>>,
     /// Open again after installing.
     again: Cell<bool>,
     /// Waits for a good moment to tell about the version.
@@ -179,6 +183,10 @@ fn clean(folder: &Path, version: Option<&str>) {
             let _ = std::fs::remove_file(file.path());
         }
     }
+}
+
+fn just_ended(ended: Option<Instant>) -> bool {
+    ended.is_some_and(|ended| ended.elapsed() < MEANT_CANCEL)
 }
 
 /// Runs after the window has closed.
@@ -357,6 +365,7 @@ impl Player {
                 self.show_update(State::Found);
                 self.hide_update();
             }
+            State::Ready if just_ended(self.updates.ended.get()) => {}
             State::Ready => {
                 self.updates.again.set(true);
                 if let Some(ui) = self.ui.upgrade() {
@@ -405,6 +414,7 @@ impl Player {
     }
 
     fn update_downloaded(&self, done: bool) {
+        self.updates.ended.set(done.then(Instant::now));
         self.show_update(if done { State::Ready } else { State::Found });
         if done {
             let version = self.updates.version.borrow();
@@ -518,6 +528,13 @@ mod tests {
         let ready = !part.exists() && setup.exists();
         std::fs::remove_dir_all(&folder).unwrap();
         assert!(!stopped && !left && kept && ready);
+    }
+
+    #[test]
+    fn a_late_cancel_does_not_restart() {
+        assert!(just_ended(Some(Instant::now())));
+        assert!(!just_ended(Instant::now().checked_sub(MEANT_CANCEL)));
+        assert!(!just_ended(None));
     }
 
     #[test]
