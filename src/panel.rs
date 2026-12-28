@@ -68,6 +68,9 @@ impl Player {
             self.show_keys(ui);
             self.show_devices(ui);
         }
+        if old.updates != new.updates {
+            self.switch_updates(new.updates);
+        }
     }
 
     fn show_keys(&self, ui: &AppWindow) {

@@ -1,4 +1,4 @@
-import { DarkGlass, Look, Choice, Stepper } from "components.slint";
+import { DarkGlass, Look, Choice, Stepper, UpdateRow } from "components.slint";
 import { Tip, Reach, Keyboard } from "look.slint";
 
 // What each number means is in `src/settings.rs`.
@@ -165,6 +165,11 @@ export component SettingsPanel inherits DarkGlass {
     in property <int> device-index;
     in property <string> pictures-text;
     in property <string> version;
+    // The words for a newer version, or none. The dot on the button leads here.
+    in property <string> update;
+    in property <string> update-hint;
+    callback go-on-with-update;
+    property <length> above: root.update != "" ? 38px : 0px;
     callback apply;
     callback close;
     callback choose-device(int);
@@ -187,7 +192,7 @@ export component SettingsPanel inherits DarkGlass {
     changed visible => { root.capturing = -1; root.asked = false; }
 
     width: 352px;
-    height: min(root.room, 98px + rows.preferred-height + 12px);
+    height: min(root.room, 98px + root.above + rows.preferred-height + 12px);
     border-radius: 24px;
     TouchArea { }
 
@@ -206,8 +211,9 @@ export component SettingsPanel inherits DarkGlass {
             clicked => { Tip.hide(self.label); root.close(); }
         }
     }
+    if root.update != "": UpdateRow { x: 8px; y: 48px; width: parent.width - 16px; height: 36px; label: root.update; hint: root.update-hint; clicked => { root.go-on-with-update(); } }
     Rectangle {
-        x: 12px; y: 54px; width: parent.width - 24px; height: 32px; border-radius: 16px; background: Look.track;
+        x: 12px; y: 54px + root.above; width: parent.width - 24px; height: 32px; border-radius: 16px; background: Look.track;
         HorizontalLayout {
             padding: 3px;
             for name[i] in [@tr("播放"), @tr("畫面"), @tr("聲音"), @tr("字幕"), @tr("按鍵"), @tr("一般")]: Segment {
@@ -217,7 +223,7 @@ export component SettingsPanel inherits DarkGlass {
     }
 
     Flickable {
-        x: 8px; y: 94px; width: parent.width - 16px; height: parent.height - 106px;
+        x: 8px; y: 94px + root.above; width: parent.width - 16px; height: parent.height - 106px - root.above;
         content-height: rows.preferred-height;
         rows := VerticalLayout {
             alignment: start;

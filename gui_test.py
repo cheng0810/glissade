@@ -1,10 +1,12 @@
 """Play generated videos in Glissade on an isolated desktop and check what it shows."""
 from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 import background_run
@@ -143,7 +145,7 @@ def make_media():
             (MEDIA / name / 'subs' / f'{file}.srt').write_text(srt, encoding='utf-8')
 
 
-def play(name, video, speed_only=False, resume=None, mode=None, window=None, films=None, data=None):
+def play(name, video, speed_only=False, resume=None, mode=None, window=None, films=None, data=None, releases=None, executable=None):
     folder = OUTPUT / name
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -161,10 +163,116 @@ def play(name, video, speed_only=False, resume=None, mode=None, window=None, fil
         (folder / 'data/films.txt').write_text(films, encoding='utf-8')
     if speed_only:
         env['GLISSADE_TEST_SPEED'] = '1'
-    executable = ROOT / 'target/self-test/release/glissade.exe'
+    if releases:
+        env['GLISSADE_TEST_RELEASES'] = releases
+    executable = executable or ROOT / 'target/self-test/release/glissade.exe'
     background_run.run([executable, *([video] if video else [])], cwd=ROOT, env=env, timeout=40)
     lines = (folder / 'report.txt').read_text(encoding='utf-8').splitlines()
     return dict(line.split('=', 1) for line in lines)
+
+
+def releases(version, asked):
+    """A server with a release whose installer never arrives."""
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_GET(self):
+            asked.append(self.path)
+            if self.path == '/releases/latest':
+                self.send_response(302)
+                self.send_header('Location', f'http://127.0.0.1:{self.server.server_port}/releases/tag/v{version}')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            name = f'Glissade-{version}-windows-x64-setup.exe'
+            body = f'{"0" * 64}  {name}\r\n'.encode() if self.path.endswith('.txt') else bytes(1000)
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(body) if self.path.endswith('.txt') else 100000))
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+                for _ in range(0 if self.path.endswith('.txt') else 90):
+                    time.sleep(.1)
+                    self.wfile.write(body)
+            except OSError:
+                pass
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f'http://127.0.0.1:{server.server_port}/releases'
+
+
+def news(version='99.0.0', later='99.1.0'):
+    """A new version is found, then known, then asked for again a day later, then followed by another."""
+    built = ROOT / 'target/self-test/release'
+    # Beside its uninstaller Glissade is the installed edition.
+    installed = OUTPUT / 'installed'
+    shutil.rmtree(installed, ignore_errors=True)
+    (installed / 'mpv').mkdir(parents=True)
+    for file in ('glissade.exe', 'mpv/libmpv-2.dll'):
+        shutil.copy(built / file, installed / file)
+    (installed / 'unins000.exe').write_bytes(b'')
+    film, first = MEDIA / 'srt/film.mkv', OUTPUT / 'news-data/data'
+    shutil.rmtree(first.parent, ignore_errors=True)
+    first.mkdir(parents=True)
+    (first / 'settings.txt').write_text('updates=no\n')
+    # The page of the latest release is asked for once by each run, or not at all.
+    asked = {name: [] for name in ('news', 'known', 'day', 'later', 'untold')}
+    servers = {name: releases(later if name in ('later', 'untold') else version, asked[name]) for name in asked}
+
+    def run(name, mode, data, **how):
+        report = play(name, film, mode=mode, data=data, releases=servers[name.removeprefix('news-')][1], **how)
+        return dict(report, asked=asked[name.removeprefix('news-')].count('/releases/latest'))
+
+    def after(name, **how):
+        """Another start with what the first one left. Without its film, which would say where it goes on."""
+        data = OUTPUT / f'news-data-{name}/data'
+        shutil.rmtree(data.parent, ignore_errors=True)
+        shutil.copytree(first, data, ignore=shutil.ignore_patterns('films.txt'))
+        if name in ('day', 'later'):
+            (data / 'update/seen.txt').write_text(f'{int(time.time()) - 90000}\t{version}\n')
+        if name == 'untold':
+            # Closed before there was a good moment for the message.
+            (data / 'update/announced.txt').unlink()
+        return run(f'news-{name}', 'KNOWN', data.parent.name, **how)
+
+    installed = installed / 'glissade.exe'
+    try:
+        reports = {'news': run('news', 'NEWS', 'news-data', executable=installed), 'told': (first / 'update/announced.txt').read_text().strip()}
+        with ThreadPoolExecutor(2) as pool:
+            later_runs = {name: pool.submit(after, name, **({'executable': installed} if name == 'untold' else {})) for name in ('known', 'day', 'later', 'untold')}
+        return reports | {f'news-{name}': run.result() for name, run in later_runs.items()}
+    finally:
+        for server, _ in servers.values():
+            server.shutdown()
+
+
+def check_news(reports, failures):
+    first = reports['news']
+    point = lambda key: tuple(map(float, first[key].split(',')))
+    # Near #ffcf86, on whichever background.
+    near = lambda color: all(abs(one - other) < 30 for one, other in zip(color, (255, 207, 134)))
+    gold = lambda name, key='dot': near(pixel(OUTPUT / f'news/{name}.ppm', *point(key)))
+    offer = '[有新版 99.0.0|更新]'
+    check(first['off'] == '0 [] []' and not gold('off'), f"turned off, nothing is said of a new version {first['off']}", failures)
+    check(first['full'] == '1 [更新到 99.0.0…] []' and gold('full', 'full.dot') and not gold('rested', 'full.dot'),
+          f"in full screen only the dot shows, and leaves with the bar {first['full']}", failures)
+    check(first['message'].endswith(offer) and reports['told'] == '99.0.0', f"the message follows in the window {first['message']}", failures)
+    x, y = point('message.at')
+    check(x > .6 and TITLE / HEIGHT < y < .1, f'at the upper right below the title bar {x, y}', failures)
+    check(first['covered'].endswith(' []') and first['stays'].endswith(offer) and first['left'].endswith(' []'),
+          f"it waits out full screen, stays ten seconds and leaves {first['covered'], first['stays'], first['left']}", failures)
+    check(all(gold(name) for name in ('message', 'left', 'menu', 'downloading', 'settings', 'stopped', 'on-again')), 'the dot stays on the gear', failures)
+    check(first['downloading'].startswith('2 [取消下載 99.0.0] [正在下載 99.0.0|取消]'), f"the first entry of the menu downloads it {first['downloading']}", failures)
+    check(first['settings'].startswith('2 ') and first['stopped'] == '1 [更新到 99.0.0…] []', f"the first row of the settings goes on with that {first['stopped']}", failures)
+    check(first['switched-off'] == '0 [] []' and not gold('switched-off') and first['on-again'] == '1 [更新到 99.0.0…] []',
+          f"the switch takes all of it away and brings it back in silence {first['switched-off'], first['on-again']}", failures)
+    known, day, later, untold = (reports[f'news-{name}'] for name in ('known', 'day', 'later', 'untold'))
+    check((known['news'], known['asked']) == ('1 [下載 99.0.0…] [|]', 0) and (day['news'], day['asked']) == ('1 [下載 99.0.0…] [|]', 1),
+          f"the same version is announced once, also after a day {known['news'], day['news'], day['asked']}", failures)
+    check(later['news'] == '1 [下載 99.1.0…] [有新版 99.1.0|下載]', f"the next one is announced again, and the portable edition downloads by hand {later['news']}", failures)
+    check((untold['news'], untold['asked']) == ('1 [更新到 99.0.0…] [有新版 99.0.0|更新]', 0), f"one not yet announced is so after the next start {untold['news']}", failures)
 
 
 def hand_over():
@@ -376,6 +484,7 @@ def main():
         names = pool.submit(play, 'names', MEDIA / f'long/{LONG}.mkv', mode='NAMES')
         wheel = pool.submit(play, 'wheel', MEDIA / 'halves.mkv', mode='WHEEL')
         phone = pool.submit(play, 'phone', MEDIA / 'phone.mp4', mode='PHONE')
+        told = pool.submit(news)
         lone, choice, inside = (pool.submit(play, name, MEDIA / name / 'film.mkv', mode='LONE') for name in ('lone', 'choice', 'inside'))
         stills = [pool.submit(first_picture, *given) for given in (
             ('slow', slow), ('hdr', MEDIA / 'hdr.mkv'), ('resumed', slow, f'10.0\t0.0\t{slow}\t20.0\n'.replace('/', '\\')))]
@@ -499,6 +608,7 @@ def main():
     check((keyboard['fullscreen'], keyboard['rested'], keyboard['woken']) == ('true', 'true', 'true') and keyboard['again'].startswith('true 22 '), 'Tab brings the controls back in full screen', failures)
     check_view(*view.result(), failures)
     check_mini(mini.result(), failures)
+    check_news(told.result(), failures)
     check_list(*listed.result(), failures)
     long_list = long_list.result()
     opened, scrolled, dropped = ([int(n) for n in long_list[key].split()] for key in ('opened', 'scrolled', 'dropped'))

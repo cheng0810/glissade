@@ -77,6 +77,7 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 | `selected-text` | `#ffffff` |
 | `value` | `#b79be8` |
 | `action` | `#ffc08a` |
+| `news` | `#ffcf86`, only for a newer version |
 | `track` | `#ffffff14` |
 | Main button | `105deg, #b583ec 0%, #ff9482 50%, #ffcf86 100%`, words `#2a1b3e` |
 
@@ -92,6 +93,7 @@ Buttons in the control bar are 44 px high. Menu rows are 36 px high, and lower w
 - **Continue watching:** the thin bar below each unfinished film keeps its gradient, `90deg, #ff8a70 0%, #ffe59a 100%`. Like the timeline, it shows how far the film was seen. It is the one exception to the shared rule on gradients.
 - **Play and pause:** the large symbol stays in the middle of the video. The shared rules for messages do not apply to it.
 - **Messages** and the small cards for volume and seeking are at the upper right, because subtitles are at the bottom.
+- **A newer version:** its message comes once for every version, never over a full-screen film, stays for 10 seconds and has a small cross. Until it is installed a 7 px dot in `news` stays at the upper right of the gear, which comes and goes with the bar. The first entry of the right-click menu and the first row of the settings, above the tabs, carry the same dot and lead to the update.
 - **Playlist:** a panel on the right, 360 px wide. Its button is in the bar only while the user has a list of their own.
 - **Mini window:** no title bar and no bar. At rest a 3 px line in the colors of the timeline is all that lies on the video. Its buttons are on dark discs, `#0b1220a6`.
 - **Chapters:** the current chapter uses `selected`, and its picture has a `value` border.

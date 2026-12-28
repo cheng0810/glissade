@@ -1,4 +1,4 @@
-import { DarkGlass, Look } from "components.slint";
+import { DarkGlass, Look, UpdateRow } from "components.slint";
 import { Reach } from "look.slint";
 import { KeyRow } from "settings-panel.slint";
 import { ListIcon } from "film-list.slint";
@@ -112,7 +112,7 @@ export component ContextMenu inherits DarkGlass {
     TouchArea { }
     rows := VerticalLayout {
         padding: 10px;
-        if root.update != "": Row { height: root.row-height; glyph: "\u{e896}"; label: root.update; hint: root.update-hint; clicked => { root.go-on-with-update(); } hovered(over) => { root.hover(10, 0, over); } }
+        if root.update != "": UpdateRow { height: root.row-height; label: root.update; hint: root.update-hint; clicked => { root.go-on-with-update(); } hovered(over) => { root.hover(10, 0, over); } }
         if root.update != "": Line { }
         top := Row { height: root.row-height; folder: true; label: @tr("開啟檔案…"); hint: "Ctrl+O"; clicked => { root.open-video(); } hovered(over) => { root.hover(0, 0, over); } }
         Line { }

@@ -323,6 +323,12 @@ msgstr "Continue watching"
 msgid "章節"
 msgstr "Chapters"
 
+msgid "下載 {}…"
+msgstr "Download {}…"
+
+msgid "關閉訊息"
+msgstr "Close the message"
+
 msgid "更新到 {}…"
 msgstr "Update to {}…"
 

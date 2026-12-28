@@ -251,6 +251,32 @@ export component Stepper inherits Rectangle {
     more := StepButton { x: parent.width - self.width; sign: "+"; turn: root.turns ? 1 : 0; label: root.label + " +"; began => { root.ticks = 0; } clicked => { if (root.ticks <= 5) { root.stepped(1); } } }
 }
 
+// Stays where a newer version can be found, until that is installed.
+export component NewsDot inherits Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Look.news; }
+
+// Leads to a newer version, from the right-click menu and from the settings.
+export component UpdateRow inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    callback clicked;
+    callback hovered(bool);
+    border-radius: 12px;
+    background: Look.back(false, touch.has-hover, touch.pressed);
+    animate background { duration: 120ms; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    NewsDot { x: 17px; }
+    Text { x: 42px; text: root.label; font-size: 13px; font-weight: 600; color: Look.news; vertical-alignment: center; }
+    Text { x: parent.width - self.width - 12px; text: root.hint; font-size: 12px; color: Look.faint; vertical-alignment: center; }
+    Reach { round: 12px; pressed => { root.clicked(); } }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { root.hovered(self.has-hover); }
+    }
+}
+
 // Says for a moment what just happened.
 export component Toast inherits DarkGlass {
     out property <string> message;
@@ -259,15 +285,21 @@ export component Toast inherits DarkGlass {
     out property <int> about;
     // How much of the update is there, or -1. The message stays until it is all there.
     in property <float> part: -1;
+    // An update waits with its words while a film has the whole screen, and its time stands still.
+    in property <bool> covered;
     callback acted;
+    property <bool> news: root.about == 1;
+    // What was not asked for can be sent away.
+    property <bool> closable: root.news && root.part < 0;
+    property <length> after: root.closable ? 42px : 20px;
     property <int> ticks;
     public function show(message: string, action: string, about: int) { root.message = message; root.action = action; root.about = about; root.ticks = 0; }
     Timer {
-        interval: 100ms; running: root.message != "" && root.part < 0;
-        triggered => { root.ticks += 1; if (root.ticks >= 40 && !hover.has-hover && !act.has-hover) { root.message = ""; } }
+        interval: 100ms; running: root.visible && root.part < 0;
+        triggered => { root.ticks += 1; if (root.ticks >= (root.news ? 100 : 40) && !hover.has-hover && !act.has-hover && !shut.has-hover) { root.message = ""; } }
     }
-    visible: root.message != "";
-    width: words.preferred-width + 40px + (root.action != "" ? offer.preferred-width + 26px : 0px);
+    visible: root.message != "" && !(root.news && root.covered);
+    width: words.preferred-width + 20px + root.after + (root.action != "" ? offer.preferred-width + 26px : 0px);
     height: 44px; border-radius: 22px;
     if root.part >= 0: Rectangle {
         x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px; border-radius: 21px; clip: true;
@@ -275,12 +307,28 @@ export component Toast inherits DarkGlass {
     }
     hover := TouchArea { }
     words := Text { x: 20px; text: root.message; color: Look.text; font-size: 13px; vertical-alignment: center; accessible-role: text; accessible-label: self.text; }
-    offer := Text { x: parent.width - self.width - 20px; visible: root.action != ""; text: root.action; color: act.has-hover ? white : Look.action; font-size: 13px; vertical-alignment: center; }
+    offer := Text { x: parent.width - self.width - root.after; visible: root.action != ""; text: root.action; color: act.has-hover ? white : root.news ? Look.news : Look.action; font-size: 13px; font-weight: root.news ? 600 : 400; vertical-alignment: center; }
     Reach { x: offer.x - 10px; width: offer.width + 20px; y: 6px; height: 32px; enabled: root.action != ""; visible: self.enabled; pressed => { root.message = ""; root.acted(); } }
     act := TouchArea {
-        x: offer.x - 10px; width: offer.width + 28px; visible: root.action != ""; mouse-cursor: pointer;
+        x: offer.x - 10px; width: offer.width + (root.closable ? 14px : 28px); visible: root.action != ""; mouse-cursor: pointer;
         accessible-role: button; accessible-label: root.action; accessible-action-default => { root.message = ""; root.acted(); }
         clicked => { root.message = ""; root.acted(); }
+    }
+    cross := Rectangle {
+        visible: root.closable;
+        x: parent.width - 38px; width: 28px; height: 28px; border-radius: 14px;
+        background: Look.back(false, shut.has-hover, shut.pressed);
+        animate background { duration: 120ms; }
+        property <string> label: @tr("關閉訊息");
+        function close() { Tip.hide(self.label); root.message = ""; }
+        accessible-role: button; accessible-label: self.label; accessible-action-default => { self.close(); }
+        Text { text: "\u{e8bb}"; font-family: "Segoe MDL2 Assets"; font-size: 10px; color: Look.faint; horizontal-alignment: center; vertical-alignment: center; }
+        Reach { enabled: root.closable; pressed => { cross.close(); } }
+        shut := TouchArea {
+            enabled: root.closable; mouse-cursor: pointer;
+            changed has-hover => { if (self.has-hover) { Tip.show(cross.label, "", cross.absolute-position, cross.width, cross.height); } else { Tip.hide(cross.label); } }
+            clicked => { cross.close(); }
+        }
     }
 }
 

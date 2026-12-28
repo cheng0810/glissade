@@ -1,4 +1,4 @@
-import { DarkGlass, Look, GlassButton, Track as Bar, Choice, FoldRow, Stepper, Toast } from "components.slint";
+import { DarkGlass, Look, GlassButton, Track as Bar, Choice, FoldRow, Stepper, Toast, NewsDot } from "components.slint";
 import { ContextMenu } from "context-menu.slint";
 import { PlayHint, CornerHint, Tooltip } from "hints.slint";
 import { Tip, Keyboard } from "look.slint";
@@ -189,8 +189,16 @@ export component AppWindow inherits Window {
     in property <int> update-state;
     in property <string> update-version;
     in property <float> update-part;
+    // The portable edition is only led to the page of the new version.
+    in property <bool> update-by-hand;
     callback go-on-with-update;
+    out property <string> update-words: root.update-state == 1 ? (root.update-by-hand ? @tr("下載 {}…", root.update-version) : @tr("更新到 {}…", root.update-version))
+        : root.update-state == 2 ? @tr("取消下載 {}", root.update-version) : root.update-state == 3 ? @tr("重新啟動並更新") : "";
+    property <string> update-hint: root.update-state == 2 ? round(root.update-part * 100) + "%" : "";
     out property <string> message: toast.message;
+    out property <bool> message-shown: toast.visible && !root.mini;
+    out property <length> message-x: toast.x;
+    out property <length> message-y: toast.y;
     out property <string> message-action: toast.action;
     out property <bool> tip-shown: tip.shown;
     out property <bool> tip-solid: tip.solid;
@@ -316,6 +324,7 @@ export component AppWindow inherits Window {
 
     public function announce(message: string, action: string) { toast.show(message, action, 0); }
     public function announce-update(message: string, action: string) { toast.show(message, action, 1); }
+    public function hide-update() { if (toast.about == 1) { toast.show("", "", 1); } }
     function open-context(x: length, y: length) {
         if (root.mini) { return; }
         root.context-at-x = x; root.context-at-y = y;
@@ -574,7 +583,7 @@ export component AppWindow inherits Window {
                     if root.chapter-rows.length > 0: GlassButton { label: @tr("章節"); glyph: "\u{e8fd}"; selected: root.menu == 4 && !root.context-open; clicked => { root.show-menu(root.menu == 4 ? 0 : 4); } }
                     speed-button := GlassButton { label: @tr("播放速度"); text: root.speed + "×"; selected: root.menu == 3 && !root.context-open; clicked => { root.show-menu(root.menu == 3 ? 0 : 3); } }
                     subtitle-button := GlassButton { label: @tr("字幕"); glyph: "\u{e7f0}"; selected: root.menu == 1 && !root.context-open; clicked => { root.show-menu(root.menu == 1 ? 0 : 1); } }
-                    gear := GlassButton { label: @tr("設定"); hint: "Ctrl+,"; glyph: "\u{e713}"; selected: root.settings-open; clicked => { root.show-settings(!root.settings-open); } }
+                    gear := GlassButton { label: @tr("設定"); hint: "Ctrl+,"; glyph: "\u{e713}"; selected: root.settings-open; clicked => { root.show-settings(!root.settings-open); } if root.update-state != 0: NewsDot { x: 29px; y: 8px; } }
                     full-button := GlassButton { label: root.fullscreen ? @tr("離開全螢幕") : @tr("全螢幕"); hint: root.key-rows[10].key; glyph: root.fullscreen ? "\u{e73f}" : "\u{e740}"; clicked => { root.toggle-fullscreen(); } }
                 }
             }
@@ -616,7 +625,7 @@ export component AppWindow inherits Window {
             text: root.hint-text; detail: root.hint-kind == 1 || root.hint-kind == 2 ? root.position-text : "";
             level: root.muted ? 0 : root.volume / root.loudest; silent: root.muted || root.volume == 0;
             x: root.corner-right - self.width;
-            y: root.corner-top + (toast.message != "" ? toast.height + 8px : 0px);
+            y: root.corner-top + (toast.visible ? toast.height + 8px : 0px);
         }
 
         // On the right, so that the subtitles stay in view while their look is chosen.
@@ -628,6 +637,8 @@ export component AppWindow inherits Window {
             s <=> root.settings;
             keys: root.key-rows; devices: root.devices; device-index: root.device-index;
             pictures-text: root.pictures-text; version: root.version;
+            update: root.update-words; update-hint: root.update-hint;
+            go-on-with-update => { root.go-on-with-update(); }
             offer-default-app: root.offer-default-app;
             open-default-apps => { root.open-default-apps(); }
             apply => { root.apply-settings(); }
@@ -667,6 +678,7 @@ export component AppWindow inherits Window {
         Rectangle { visible: !root.mini; toast := Toast {
             x: root.corner-right - self.width;
             y: root.corner-top;
+            covered: root.fullscreen || root.mini;
             part: self.about == 1 && root.update-state == 2 ? root.update-part : -1;
             acted => { if (self.about == 1) { root.go-on-with-update(); } else { root.restart(); } }
         } }
@@ -785,8 +797,7 @@ export component AppWindow inherits Window {
             loaded: root.loaded; playing: root.playing && !root.ended; pinned: root.pinned; fullscreen: root.fullscreen;
             speed: root.speed + "×"; keys: root.key-rows; chapters: root.chapter-rows.length > 0;
             menu: root.menu;
-            update: root.update-state == 1 ? @tr("更新到 {}…", root.update-version) : root.update-state == 2 ? @tr("取消下載 {}", root.update-version) : root.update-state == 3 ? @tr("重新啟動並更新") : "";
-            update-hint: root.update-state == 2 ? round(root.update-part * 100) + "%" : "";
+            update: root.update-words; update-hint: root.update-hint;
             go-on-with-update => { root.close-menus(); root.go-on-with-update(); }
             open-settings => { root.show-settings(true); }
             open-video => { root.close-menus(); root.open-video(); }

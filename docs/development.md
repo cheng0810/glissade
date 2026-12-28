@@ -100,7 +100,7 @@ They come from the nearest keyframe, so they can be a few seconds off. The secon
 | `films.txt` | The paths and positions of the last 300 films, whether they were seen to the end, and the two subtitles that showed together |
 | `playlist.txt` | The paths of a playlist that was arranged |
 | `window.txt`, `mini.txt` | The places of the window and the mini window |
-| `update/` | When Glissade last looked for a new version, and a downloaded installer |
+| `update/` | When Glissade last looked for a new version, the version that was last announced, and a downloaded installer |
 
 How updates work is in [Windows packages](packaging.md#updates).
 

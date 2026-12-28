@@ -110,7 +110,7 @@ Requires Windows 10 x64. Download one of these packages from [Releases](https://
 | **Installer** `setup.exe` | Run the installer. It needs no administrator and does not change your default video player, which you can set from the settings of Glissade, under General. |
 | **Portable** `portable.zip` | Extract the whole archive, then run `glissade.exe`. Keep the `mpv` folder beside it. |
 
-The installed edition can update itself, and the portable one opens the download page. The packages are not code-signed, so Windows may show a warning. This document describes version 1.0.0.
+Glissade announces a new version once. After that a small dot on the settings button and the first entry of the right-click menu lead to it. The installed edition can update itself, and the portable one opens the download page. The packages are not code-signed, so Windows may show a warning. This document describes version 1.0.0.
 
 ## Keyboard shortcuts
 

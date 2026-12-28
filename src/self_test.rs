@@ -667,6 +667,63 @@ fn keyboard_steps() -> VecDeque<Step> {
     }
 }
 
+/// Where a new version shows, and when its message does. `gui_test.py` is the server.
+fn news_steps() -> VecDeque<Step> {
+    fn note(t: &Test, name: &str) {
+        let ui = &t.ui;
+        let message = if ui.get_message_shown() {
+            format!("{}|{}", ui.get_message(), ui.get_message_action())
+        } else {
+            String::new()
+        };
+        let state = (ui.get_update_state(), ui.get_update_words());
+        t.note(name, format!("{} [{}] [{message}]", state.0, state.1));
+        t.picture(name);
+    }
+    fn switch(t: &Test, on: bool) {
+        let mut settings = t.ui.get_settings();
+        settings.updates = on;
+        t.ui.set_settings(settings);
+        t.ui.invoke_apply_settings();
+    }
+    steps! {
+        1500 => |t| { note(t, "off"); t.ui.invoke_toggle_fullscreen(); };
+        900 => |t| switch(t, true);
+        2500 => |t| t.player.wake();
+        300 => |t| {
+            note(t, "full");
+            t.note_point("full.dot", t.ui.get_panel_width() - 88. + 10.5, t.ui.get_panel_y() + 70. - 10.5);
+            rest(&t.ui);
+        };
+        600 => |t| { note(t, "rested"); t.ui.invoke_toggle_fullscreen(); };
+        2200 => |t| {
+            note(t, "message");
+            t.note_point("dot", t.ui.get_panel_width() - 80. + 10.5, t.ui.get_panel_y() + 42. - 10.5);
+            t.note_point("message.at", t.ui.get_message_x(), t.ui.get_message_y());
+            t.ui.invoke_toggle_fullscreen();
+        };
+        900 => |t| { note(t, "covered"); t.ui.invoke_toggle_fullscreen(); };
+        5500 => |t| note(t, "stays");
+        7000 => |t| { note(t, "left"); t.right_click(400., 60.); };
+        // The first entry.
+        300 => |t| {
+            note(t, "menu");
+            t.click(t.ui.get_context_x() + 100., t.ui.get_context_y() + 10. + 15.);
+        };
+        900 => |t| {
+            note(t, "downloading");
+            t.click(t.ui.get_panel_width() - 80., t.ui.get_panel_y() + 42.);
+        };
+        300 => |t| {
+            note(t, "settings");
+            t.click(t.ui.get_settings_x() + 100., t.ui.get_settings_y() + 48. + 18.);
+        };
+        500 => |t| { note(t, "stopped"); t.ui.set_settings_tab(5); switch(t, false); };
+        300 => |t| { note(t, "switched-off"); switch(t, true); };
+        1500 => |t| note(t, "on-again");
+    }
+}
+
 /// Finds an update, downloads it, and closes to install it. `update_test.py` is the server.
 fn update_steps() -> VecDeque<Step> {
     let say = |t: &Test, name: &str| {
@@ -676,6 +733,7 @@ fn update_steps() -> VecDeque<Step> {
             name,
             format!("{} {}|{}", ui.get_update_state(), text.0, text.1),
         );
+        t.note(&format!("{name}.words"), ui.get_update_words());
         t.picture(name);
     };
     steps! {
@@ -697,7 +755,13 @@ fn update_steps() -> VecDeque<Step> {
         };
         500 => move |t| { say(t, "stopped"); t.right_click(400., 150.); };
         300 => |t| { t.picture("menu"); t.key("\u{1b}"); t.ui.invoke_go_on_with_update(); };
-        5000 => move |t| { say(t, "ready"); t.ui.invoke_go_on_with_update(); };
+        5000 => move |t| { say(t, "ready"); t.right_click(400., 150.); };
+        300 => |t| { t.picture("ready-menu"); t.key("\u{1b}"); t.ui.set_settings_open(true); };
+        // Installs it from the settings.
+        300 => |t| {
+            t.picture("ready-settings");
+            t.click(t.ui.get_settings_x() + 100., t.ui.get_settings_y() + 48. + 18.);
+        };
     }
 }
 
@@ -1233,6 +1297,23 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
     }
     if std::env::var_os("GLISSADE_TEST_KEYBOARD").is_some() {
         wait_until_loaded(test, keyboard_steps());
+        return;
+    }
+    if std::env::var_os("GLISSADE_TEST_NEWS").is_some() {
+        wait_until_loaded(test, news_steps());
+        return;
+    }
+    if std::env::var_os("GLISSADE_TEST_KNOWN").is_some() {
+        let steps = steps! {
+            3500 => |t| {
+                let ui = &t.ui;
+                let text = (ui.get_update_state(), ui.get_update_words(), ui.get_message(), ui.get_message_action());
+                t.note("news", format!("{} [{}] [{}|{}]", text.0, text.1, text.2, text.3));
+                t.right_click(400., 60.);
+            };
+            300 => |t| t.picture("menu");
+        };
+        wait_until_loaded(test, steps);
         return;
     }
     if std::env::var_os("GLISSADE_TEST_UPDATE").is_some() {

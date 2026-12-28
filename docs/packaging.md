@@ -71,6 +71,8 @@ The builds stay on their page for about two months. So the archive is also kept 
 
 Once a day, ten seconds after the start, Glissade asks `github.com` for the latest release. It sends nothing about the user or the films, and **Look for updates** in the settings turns it off.
 
+A new version is announced once, for ten seconds. While a film fills the screen, the window is small or minimized, or another message shows, that waits for a better moment, if need be until a later start. From then on a dot on the settings button, the first entry of the right-click menu and the first row of the settings remain until it is installed. Turning **Look for updates** off takes all of that away and stops a download, and an installer that was already downloaded is not run.
+
 One press downloads the installer, and it is installed when Glissade closes, or at once with **Restart now**. An installer is kept only when its hash is the one in the `SHA256SUMS.txt` of the release. The hash comes from the same place as the installer, so it finds broken downloads, not a release that someone else changed. The portable edition opens the page of the release instead.
 
 A release needs the tag `v<version>` with the files of `dist/<version>`.

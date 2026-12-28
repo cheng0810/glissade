@@ -4,6 +4,7 @@ use crate::{
     lang::{say, tr},
     memory, web, with_player,
 };
+use slint::{ComponentHandle, TimerMode, winit_030::WinitWindowAccessor};
 use std::{
     cell::{Cell, RefCell},
     ffi::c_void,
@@ -19,6 +20,8 @@ use std::{
 const RELEASES: &str = "https://github.com/cheng0810/glissade/releases";
 /// Long after the film began, which matters more.
 const DELAY: Duration = Duration::from_secs(if cfg!(feature = "self-test") { 1 } else { 10 });
+/// How soon to see again whether there is a good moment for the message.
+const RETRY: Duration = Duration::from_secs(if cfg!(feature = "self-test") { 1 } else { 3 });
 const DAY: u64 = 24 * 60 * 60;
 const LONGEST_SETUP: usize = 400 * 1024 * 1024;
 const LONGEST_LIST: usize = 64 * 1024;
@@ -42,6 +45,8 @@ pub struct Updates {
     stop: RefCell<Arc<AtomicBool>>,
     /// Open again after installing.
     again: Cell<bool>,
+    /// Waits for a good moment to tell about the version.
+    offer: slint::Timer,
 }
 
 #[link(name = "shell32")]
@@ -142,6 +147,17 @@ fn write_seen(version: &str) {
     }
 }
 
+/// Whether the message about this version was shown before. It comes only once.
+fn was_announced(folder: &Path, version: &str) -> bool {
+    std::fs::read_to_string(folder.join("announced.txt")).is_ok_and(|text| text.trim() == version)
+}
+
+fn mark_announced(folder: &Path, version: &str) {
+    if std::fs::create_dir_all(folder).is_ok() {
+        let _ = std::fs::write(folder.join("announced.txt"), format!("{version}\n"));
+    }
+}
+
 /// Removes installers of all versions but this one.
 fn clean(folder: &Path, version: Option<&str>) {
     let wanted = version.map(setup_name);
@@ -181,13 +197,19 @@ impl Player {
         }
     }
 
+    fn hide_update(&self) {
+        if let Some(ui) = self.ui.upgrade() {
+            ui.invoke_hide_update();
+        }
+    }
+
     fn announce_update(&self, text: &str, action: &str) {
         if let Some(ui) = self.ui.upgrade() {
             ui.invoke_announce_update(text.into(), action.into());
         }
     }
 
-    /// Looks once a day. What was found or downloaded earlier is offered at once, without words.
+    /// Looks once a day. What was found or downloaded earlier is there at once.
     pub fn look_for_update(&self) {
         let Some(folder) = folder() else { return };
         let seen = std::fs::read_to_string(folder.join("seen.txt")).unwrap_or_default();
@@ -210,20 +232,36 @@ impl Player {
                 });
             }
             if (time..time + DAY).contains(&now()) {
+                self.offer_update();
                 return;
             }
         }
         let Some(source) = source() else { return };
         std::thread::spawn(move || {
             // Without a network the next launch tries again.
-            let Some(version) = latest(&source) else {
-                return;
-            };
-            write_seen(&version);
+            let version = latest(&source);
+            if let Some(version) = &version {
+                write_seen(version);
+            }
             let _ = slint::invoke_from_event_loop(move || {
-                with_player(|player| player.found_update(version));
+                with_player(|player| match version {
+                    Some(version) => player.found_update(version),
+                    None => player.offer_update(),
+                });
             });
         });
+    }
+
+    /// The switch in the settings. Turned off, nothing of an update is left to see.
+    pub fn switch_updates(&self, on: bool) {
+        if on {
+            self.look_for_update();
+            return;
+        }
+        self.updates.offer.stop();
+        self.updates.stop.borrow().store(true, Ordering::Relaxed);
+        self.hide_update();
+        self.show_update(State::Nothing);
     }
 
     fn found_update(&self, version: String) {
@@ -232,15 +270,56 @@ impl Player {
         if !is_newer(&version) || state == State::Downloading || (same && state == State::Ready) {
             return;
         }
-        let text = say!("有新版 {version}", "Version {version} is out");
+        // Turned off while GitHub was asked.
+        if !self.memory.borrow().settings.updates {
+            return;
+        }
+        if !same {
+            self.hide_update();
+        }
         self.updates.version.replace(version);
         self.show_update(State::Found);
-        // Never over a film that fills the screen. The menu has it too.
-        if let Some(ui) = self.ui.upgrade()
-            && !ui.get_fullscreen()
-        {
-            self.announce_update(&text, self.update_action());
+        self.offer_update();
+    }
+
+    /// Tells about the version now, or as soon as the message can be seen and disturbs nothing.
+    fn offer_update(&self) {
+        if self.try_offer() {
+            return;
         }
+        self.updates.offer.start(TimerMode::Repeated, RETRY, || {
+            with_player(|player| {
+                if player.try_offer() {
+                    player.updates.offer.stop();
+                }
+            });
+        });
+    }
+
+    /// Whether that is settled. The dot, the menu and the settings have the version all along.
+    fn try_offer(&self) -> bool {
+        let (Some(ui), Some(folder)) = (self.ui.upgrade(), folder()) else {
+            return true;
+        };
+        let version = self.updates.version.borrow();
+        if self.updates.state.get() != State::Found || was_announced(&folder, &version) {
+            return true;
+        }
+        let minimized = ui
+            .window()
+            .with_winit_window(|window| window.is_minimized() == Some(true));
+        // Never over a film that fills the screen, nor in place of another message.
+        if ui.get_fullscreen()
+            || ui.get_mini()
+            || !ui.get_message().is_empty()
+            || minimized == Some(true)
+        {
+            return false;
+        }
+        mark_announced(&folder, &version);
+        let text = say!("有新版 {version}", "Version {version} is out");
+        self.announce_update(&text, self.update_action());
+        true
     }
 
     fn update_action(&self) -> &'static str {
@@ -253,6 +332,13 @@ impl Player {
 
     /// The next step: download, stop downloading, or install.
     fn go_on_with_update(&self) {
+        if self.updates.state.get() == State::Found
+            && let Some(folder) = folder()
+        {
+            // Whoever chose it in the menu knows it already.
+            mark_announced(&folder, &self.updates.version.borrow());
+            self.hide_update();
+        }
         match self.updates.state.get() {
             State::Nothing => {}
             State::Found if !is_installed() => open_page(&format!("{RELEASES}/latest")),
@@ -260,7 +346,7 @@ impl Player {
             State::Downloading => {
                 self.updates.stop.borrow().store(true, Ordering::Relaxed);
                 self.show_update(State::Found);
-                self.announce_update("", "");
+                self.hide_update();
             }
             State::Ready => {
                 self.updates.again.set(true);
@@ -364,6 +450,7 @@ pub fn open_page(address: &str) {
 }
 
 pub fn install_callbacks(ui: &AppWindow, player: &Rc<Player>) {
+    ui.set_update_by_hand(!is_installed());
     let own = player.clone();
     ui.on_go_on_with_update(move || own.go_on_with_update());
     slint::Timer::single_shot(DELAY, || with_player(|player| player.look_for_update()));
@@ -406,6 +493,19 @@ mod tests {
         let kept = folder.join(setup_name("1.1.0")).exists() && folder.join("seen.txt").exists();
         std::fs::remove_dir_all(&folder).unwrap();
         assert!(kept && left == 2);
+    }
+
+    #[test]
+    fn every_version_is_announced_once() {
+        let folder = std::env::temp_dir().join(format!("glissade-news-{}", std::process::id()));
+        assert!(!was_announced(&folder, "1.5.0"));
+        mark_announced(&folder, "1.5.0");
+        let same = was_announced(&folder, "1.5.0");
+        let next = was_announced(&folder, "1.5.1");
+        mark_announced(&folder, "1.5.1");
+        let later = was_announced(&folder, "1.5.1");
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(same && !next && later);
     }
 
     #[test]
