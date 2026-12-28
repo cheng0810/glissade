@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-    <a href="https://github.com/cheng0810/glissade/releases">What's new</a>
+    <a href="docs/guide.md">User guide</a> · <a href="https://github.com/cheng0810/glissade/releases">What's new</a>
 </p>
 
 <p align="center">
@@ -140,7 +140,7 @@ Glissade announces a new version once. After that a small dot on the settings bu
 | `Ctrl+O` | Open a file |
 | `Ctrl+,` | Settings |
 
-The keys for playing, volume, full screen, screenshots and windows can be changed in the settings. Other functions are in the right-click menu.
+The keys for playing, volume, full screen, screenshots and windows can be changed in the settings. Other functions are in the right-click menu. The [user guide](docs/guide.md) has all of them.
 
 ## Current limits
 

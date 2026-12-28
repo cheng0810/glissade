@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-    <a href="https://github.com/cheng0810/glissade/releases">更新內容</a>
+    <a href="docs/guide.zh-TW.md">使用指南</a> · <a href="https://github.com/cheng0810/glissade/releases">更新內容</a>
 </p>
 
 <p align="center">
@@ -140,7 +140,7 @@ Glissade 是一款開源的 Windows 影片播放器，以啟動速度和沉靜�
 | `Ctrl+O` | 開啟檔案 |
 | `Ctrl+,` | 設定 |
 
-播放、音量、全螢幕、截圖與視窗的按鍵可在設定中變更。其他功能可從右鍵選單開啟。
+播放、音量、全螢幕、截圖與視窗的按鍵可在設定中變更。其他功能可從右鍵選單開啟，完整說明請參閱[使用指南](docs/guide.zh-TW.md)。
 
 ## 目前限制
 
