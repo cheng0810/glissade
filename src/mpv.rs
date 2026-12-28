@@ -119,6 +119,8 @@ pub enum Event {
     Answered(bool),
     /// The bounds that `measure` asked for.
     Measured(Value),
+    /// The text that `expand` asked for.
+    Expanded(Value),
 }
 
 unsafe fn text(pointer: *const c_char) -> String {
@@ -271,6 +273,11 @@ impl Mpv {
         self.send(2, &[&start[..], &hidden].concat());
     }
 
+    /// Asks for a text with the values of properties in it.
+    pub fn expand(&self, text: &str) {
+        self.send(3, &["expand-text", text]);
+    }
+
     fn send(&self, tag: u64, arguments: &[&str]) {
         let arguments: Vec<_> = arguments.iter().map(|argument| c(argument)).collect();
         let mut pointers: Vec<_> = arguments.iter().map(|argument| argument.as_ptr()).collect();
@@ -307,9 +314,13 @@ impl Mpv {
                     EVENT_COMMAND_REPLY if event.userdata == 1 => {
                         return Some(Event::Answered(event.error >= 0));
                     }
-                    EVENT_COMMAND_REPLY if event.userdata == 2 && event.error >= 0 => {
-                        let reply = &*event.data.cast::<RawReply>();
-                        return Some(Event::Measured(value(&reply.result)));
+                    EVENT_COMMAND_REPLY if event.userdata >= 2 && event.error >= 0 => {
+                        let reply = value(&(*event.data.cast::<RawReply>()).result);
+                        return Some(if event.userdata == 2 {
+                            Event::Measured(reply)
+                        } else {
+                            Event::Expanded(reply)
+                        });
                     }
                     EVENT_END_FILE => {
                         let end = &*event.data.cast::<RawEndFile>();

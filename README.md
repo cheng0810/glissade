@@ -44,7 +44,8 @@ Glissade is an open-source video player for Windows, designed for a fast start a
 - **Continue watching:** the start screen lists the last two unfinished films, and each film goes on where it stopped.
 - **Timeline and chapters:** a picture, the time and the chapter under the pointer, and a list of chapters with pictures.
 - **Subtitles:** found beside the video or in its `Subs` folder, dropped on the window or chosen in the menu. Size, delay, font and color can be changed, and two languages can show at once.
-- **Repeat a part:** mark where it begins and ends with `R`, and drag the marks on the timeline.
+- **Repeat a part:** begins with the line that is spoken, or with ten seconds. Move both ends in the bar or on the timeline.
+- **Frame by frame:** opened from the right-click menu, for finding the exact moment.
 - **Playlist:** shows the folder, and the next video follows by itself. Drag films into another order, or add others.
 - **Mini window:** stays above all other windows, in the shape of the film.
 - **Picture and sound:** proportions, zoom and rotation, remembered for each film, plus playback speed, screenshots and a night mode for sound.
@@ -81,7 +82,7 @@ Requires Windows 10 x64. A release will have two packages:
 
 | Package | Usage |
 | --- | --- |
-| **Installer** `setup.exe` | Run the installer. It needs no administrator and does not change your default video player, which you can set in Windows Settings. |
+| **Installer** `setup.exe` | Run the installer. It needs no administrator and does not change your default video player, which you can set from the settings of Glissade, under General. |
 | **Portable** `portable.zip` | Extract the whole archive, then run `glissade.exe`. Keep the `mpv` folder beside it. |
 
 The installed edition can update itself, and the portable one opens the download page. The packages are not code-signed, so Windows may show a warning. This document describes version 0.3.1. Up to 0.2.9 the program was called Glide.
@@ -99,7 +100,7 @@ The installed edition can update itself, and the portable one opens the download
 | `F` `F11`, double-click | Full screen; `Esc` leaves it |
 | `P` | Mini window, and back |
 | `L` | Playlist |
-| `R` | Mark the beginning, then the end of a part that repeats; once more to stop |
+| `R` | Repeat a part, or stop |
 | `S` | Screenshot |
 | `T` | Keep the window on top |
 | `Tab`, `Enter` | Go to the next button, and press it |

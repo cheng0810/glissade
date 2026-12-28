@@ -15,6 +15,7 @@ component Row inherits Rectangle {
     in property <string> glyph;
     in property <bool> folder;
     in property <bool> films;
+    in property <bool> frames;
     in property <string> label;
     in property <string> hint;
     in property <bool> leads-on;
@@ -32,7 +33,12 @@ component Row inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     if root.folder: FolderIcon { x: 12px; }
     if root.films: ListIcon { x: 12px; }
-    if !root.folder && !root.films: Text { x: 12px; width: 18px; text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: 15px; color: Look.text; vertical-alignment: center; }
+    // Pictures of a film, one after another.
+    if root.frames: Path {
+        x: 12px; width: 17px; height: 17px; viewbox-width: 17; viewbox-height: 17;
+        commands: "M1.5 4.5 H10.5 V12.5 H1.5 Z M13 4.5 V12.5 M15.5 5.5 V11.5"; stroke: Look.text; stroke-width: 1.2px; fill: transparent;
+    }
+    if !root.folder && !root.films && !root.frames: Text { x: 12px; width: 18px; text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: 15px; color: Look.text; vertical-alignment: center; }
     Text { x: 42px; text: root.label; font-size: 13px; color: Look.text; vertical-alignment: center; }
     Text { x: parent.width - self.width - (root.leads-on ? 30px : 12px); text: root.hint; font-size: 12px; color: Look.faint; vertical-alignment: center; }
     if root.leads-on || root.checked: Text {
@@ -91,14 +97,14 @@ export component ContextMenu inherits DarkGlass {
     in property <bool> chapters;
     callback toggle-mini;
     callback open-list;
-    // What the next press does about repeating.
-    in property <string> repeat-label;
+    in property <bool> repeating;
     callback repeat-part;
+    callback step-frames;
     // In a low window the rows move closer together, so that all are within reach.
     in property <length> room;
-    property <int> count: (root.loaded ? 13 + (root.chapters ? 1 : 0) : 4) + (root.update != "" ? 1 : 0);
+    property <int> count: (root.loaded ? 14 + (root.chapters ? 1 : 0) : 4) + (root.update != "" ? 1 : 0);
     property <length> between: 20px + 13px * ((root.loaded ? 3 : 2) + (root.update != "" ? 1 : 0));
-    property <length> row-height: clamp((root.room - root.between) / root.count, 22px, 38px);
+    property <length> row-height: clamp((root.room - root.between) / root.count, 22px, 36px);
     public function take-focus() { top.take-focus(); }
     width: 256px;
     height: rows.preferred-height;
@@ -117,7 +123,8 @@ export component ContextMenu inherits DarkGlass {
         if root.loaded: Row { height: root.row-height; glyph: "\u{e8d6}"; label: @tr("音軌"); leads-on: true; clicked => { root.open-menu(2); } active: root.menu == 2; hovered(over) => { root.hover(5, 2, over); } }
         if root.loaded: Row { height: root.row-height; glyph: "\u{e7f4}"; label: @tr("畫面"); leads-on: true; clicked => { root.open-menu(5); } active: root.menu == 5; hovered(over) => { root.hover(11, 5, over); } }
         if root.loaded: Row { height: root.row-height; films: true; label: @tr("播放清單"); hint: root.keys[14].key; clicked => { root.open-list(); } hovered(over) => { root.hover(13, 0, over); } }
-        if root.loaded: Row { height: root.row-height; glyph: "\u{e8ee}"; label: root.repeat-label; hint: root.keys[15].key; clicked => { root.repeat-part(); } hovered(over) => { root.hover(14, 0, over); } }
+        if root.loaded: Row { height: root.row-height; glyph: "\u{e8ee}"; label: root.repeating ? @tr("結束重複") : @tr("重複一段"); hint: root.keys[15].key; clicked => { root.repeat-part(); } hovered(over) => { root.hover(14, 0, over); } }
+        if root.loaded: Row { height: root.row-height; frames: true; label: @tr("逐格播放"); clicked => { root.step-frames(); } hovered(over) => { root.hover(15, 0, over); } }
         if root.loaded: Line { }
         if root.loaded: Row { height: root.row-height; glyph: "\u{e722}"; label: @tr("截圖"); hint: root.keys[11].key; clicked => { root.take-picture(); } hovered(over) => { root.hover(6, 0, over); } }
         Row { height: root.row-height; glyph: "\u{e718}"; label: @tr("視窗置頂"); hint: root.keys[12].key; checked: root.pinned; clicked => { root.toggle-pinned(); } hovered(over) => { root.hover(7, 0, over); } }

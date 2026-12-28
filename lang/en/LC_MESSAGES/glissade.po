@@ -392,8 +392,23 @@ msgstr "Show as second subtitles"
 msgid "重複一段"
 msgstr "Repeat a part"
 
-msgid "標出終點"
-msgstr "Mark the end"
-
 msgid "結束重複"
 msgstr "Stop repeating"
+
+msgid "逐格播放"
+msgstr "Frame by frame"
+
+msgid "結束逐格播放"
+msgstr "Close frame by frame"
+
+msgid "起點"
+msgstr "Start"
+
+msgid "終點"
+msgstr "End"
+
+msgid "預設播放器"
+msgstr "Default player"
+
+msgid "開啟 Windows 設定"
+msgstr "Open Windows settings"

@@ -136,7 +136,7 @@ impl Test {
     }
     /// Points at a row of the right-click menu that leads on, counted from the chapters.
     fn hover_row(&self, row: u8) {
-        let y = self.ui.get_context_y() + 99. + 38. * f32::from(row) + 19.;
+        let y = self.ui.get_context_y() + 95. + 36. * f32::from(row) + 18.;
         self.hover(self.ui.get_context_x() + 100., y);
     }
     /// Which list is open, whether the right-click menu is, and how far the list is from it.
@@ -229,13 +229,18 @@ macro_rules! steps {
     }};
 }
 
-/// A part that repeats: marked with the key, changed with the pointer, ended with the button.
+/// A part that repeats and single frames, both from the right-click menu.
 fn repeat_steps() -> VecDeque<Step> {
     fn note(t: &Test, name: &str) {
         let read = |property: &str| t.player.mpv.read(property);
         let marks = (t.ui.get_repeat_from() * 60., t.ui.get_repeat_to() * 60.);
         let (a, b, at) = (read("ab-loop-a"), read("ab-loop-b"), t.ui.get_position());
         t.note(name, format!("{} {} {a} {b} {at}", marks.0, marks.1));
+    }
+    fn frames(t: &Test, name: &str) {
+        let state = (t.ui.get_framing(), t.player.mpv.read("pause"));
+        let at = t.player.mpv.read("time-pos");
+        t.note(name, format!("{} {} {at}", state.0, state.1));
     }
     fn drag(t: &Test, from: f32, to: f32) {
         let (y, width) = (t.ui.get_panel_y(), t.ui.get_panel_width());
@@ -259,52 +264,104 @@ fn repeat_steps() -> VecDeque<Step> {
             t.ui.window().dispatch_event(event);
         }
     }
+    /// A row of the menu after the first line, in a film with chapters.
+    fn row(t: &Test, index: f32) {
+        let height = (t.ui.get_context_height() - 59.) / 15.;
+        let y = t.ui.get_context_y() + 23. + height * (index + 1.5);
+        t.click(t.ui.get_context_x() + 100., y);
+    }
+    fn tool(t: &Test, x: f32) {
+        t.click(t.ui.get_tools_x() + x, t.ui.get_panel_y() + 42.);
+    }
+    fn press(t: &Test, x: f32, down: bool) {
+        let position = LogicalPosition::new(t.ui.get_tools_x() + x, t.ui.get_panel_y() + 42.);
+        let button = PointerEventButton::Left;
+        t.ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        t.ui.window().dispatch_event(if down {
+            WindowEvent::PointerPressed { position, button }
+        } else {
+            WindowEvent::PointerReleased { position, button }
+        });
+    }
     let seek = |t: &Test, to: f32| t.ui.invoke_seek_to(to / 60., true);
     steps! {
-        0 => move |t| seek(t, 20.);
-        500 => |t| t.key("r");
-        200 => |t| { note(t, "start"); t.picture("start"); };
-        1000 => |t| t.key("r");
-        400 => |t| { note(t, "both"); t.picture("both"); };
-        700 => |t| note(t, "once");
-        700 => |t| note(t, "twice");
-        700 => |t| note(t, "thrice");
-        0 => |t| drag(t, t.ui.get_repeat_to() * 60., 40.);
+        0 => move |t| seek(t, 5.7);
+        500 => |t| t.right_click(400., 150.);
+        200 => |t| { t.picture("menu"); row(t, 7.); };
+        300 => |t| { note(t, "line"); t.picture("line"); };
+        900 => |t| note(t, "once");
+        800 => |t| {
+            note(t, "twice");
+            t.note("room", t.ui.get_tools_room());
+            // The sign after B, twice, and the one before A.
+            tool(t, 162. + 154. - 17.);
+            tool(t, 162. + 154. - 17.);
+            tool(t, 39.);
+        };
+        300 => |t| {
+            note(t, "wider");
+            tool(t, 356. - 16.);
+        };
+        // The line has just ended.
+        200 => move |t| { note(t, "closed"); seek(t, 8.); };
+        300 => |t| t.key("r");
+        300 => |t| { note(t, "ended-line"); t.key("r"); };
+        200 => move |t| { note(t, "off"); t.picture("off"); seek(t, 20.); };
+        300 => |t| t.key("r");
+        300 => |t| { note(t, "silent"); drag(t, t.ui.get_repeat_to() * 60., 40.); };
         300 => |t| { note(t, "longer"); drag(t, t.ui.get_repeat_from() * 60., 35.); };
         500 => |t| { note(t, "later"); t.picture("later"); drag(t, 40., 60.); };
         200 => move |t| seek(t, 59.);
-        400 => |t| note(t, "end");
-        1600 => |t| {
+        1900 => |t| {
             note(t, "again");
             t.note("ended", t.ui.get_ended());
             // The marks do not pass each other.
             drag(t, 35., 70.);
         };
-        300 => |t| { note(t, "short"); t.right_click(400., 150.); };
         300 => |t| {
-            t.picture("menu");
-            t.ui.set_context_open(false);
-            // The button left of the chapters.
-            t.click(t.ui.get_panel_width() - 14. - 4. * 44. - 58. - 22., t.ui.get_panel_y() + 42.);
+            note(t, "short");
+            t.ui.window().set_size(slint::LogicalSize::new(840., 480.));
         };
-        300 => |t| { note(t, "off"); t.picture("off"); t.player.mpv.set("pause", "yes"); };
-        300 => |t| t.key("r");
-        200 => |t| { note(t, "paused"); t.key("r"); };
-        200 => |t| { note(t, "same"); t.key("r"); t.ui.invoke_seek_to(0.2, true); };
-        400 => |t| t.key("r");
-        300 => |t| {
-            // Marked backwards. The film goes on, and the next one has no marks.
-            note(t, "backwards");
-            t.note("playing", t.ui.get_playing());
-            t.ui.invoke_toggle_mini();
+        500 => |t| {
+            t.note("narrow", t.ui.get_tools_room());
+            t.picture("narrow");
+            // The volume unfolds and leaves less room.
+            t.hover(840. - 14. - 4. * 44. - 58. - 22., t.ui.get_panel_y() + 42.);
         };
+        500 => |t| {
+            t.note("tight", t.ui.get_tools_room());
+            t.picture("tight");
+            t.ui.invoke_toggle_fullscreen();
+        };
+        900 => |t| { t.picture("full"); t.ui.invoke_toggle_fullscreen(); };
+        600 => |t| t.ui.invoke_toggle_mini();
         600 => |t| {
             t.picture("mini");
             t.ui.invoke_toggle_mini();
             let film = PathBuf::from(&*t.player.path.borrow());
             t.player.open(&film.with_file_name("other.mkv"));
         };
-        900 => |t| note(t, "other");
+        900 => |t| { note(t, "other"); t.right_click(400., 150.); };
+        200 => |t| row(t, 8.);
+        400 => |t| { frames(t, "frames"); tool(t, 66.); };
+        500 => |t| { frames(t, "next"); t.picture("frames"); tool(t, 22.); };
+        600 => |t| { frames(t, "back"); press(t, 66., true); };
+        1200 => |t| press(t, 66., false);
+        500 => |t| { frames(t, "held"); t.ui.invoke_toggle_play(); };
+        600 => |t| {
+            frames(t, "played");
+            t.right_click(400., 150.);
+        };
+        200 => |t| row(t, 8.);
+        400 => |t| tool(t, 110.);
+        200 => |t| {
+            frames(t, "ended-frames");
+            t.ui.set_offer_default_app(true);
+            t.ui.set_settings_tab(5);
+            t.ui.set_settings_open(true);
+        };
+        300 => |t| t.picture("default");
     }
 }
 
@@ -883,7 +940,7 @@ fn list_steps(again: bool) -> VecDeque<Step> {
             t.picture("menu");
             // Without chapters the row after that of the picture.
             t.hover_row(4);
-            t.click(t.ui.get_context_x() + 100., t.ui.get_context_y() + 99. + 38. * 4. + 19.);
+            t.click(t.ui.get_context_x() + 100., t.ui.get_context_y() + 95. + 36. * 4. + 18.);
         };
         300 => move |t| { say(t, "from-menu"); t.key("\u{1b}"); };
         200 => |t| { t.note("escaped", !t.ui.get_list_open()); t.picture("button"); };

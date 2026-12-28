@@ -118,7 +118,7 @@ fn fetch(source: &str, version: &str, step: impl FnMut(f32) -> bool) -> Option<(
 }
 
 /// Whether the installer put Glissade here. The portable edition is replaced by hand.
-fn is_installed() -> bool {
+pub fn is_installed() -> bool {
     std::env::current_exe().is_ok_and(|glissade| glissade.with_file_name("unins000.exe").exists())
 }
 
@@ -255,7 +255,7 @@ impl Player {
     fn go_on_with_update(&self) {
         match self.updates.state.get() {
             State::Nothing => {}
-            State::Found if !is_installed() => open_page(),
+            State::Found if !is_installed() => open_page(&format!("{RELEASES}/latest")),
             State::Found => self.download_update(),
             State::Downloading => {
                 self.updates.stop.borrow().store(true, Ordering::Relaxed);
@@ -341,13 +341,14 @@ impl Player {
     }
 }
 
-fn open_page() {
-    // Tests stay out of the browser of the user.
+/// Opens a page of the web, or of the settings of Windows.
+pub fn open_page(address: &str) {
+    // Tests open nothing that the user would see.
     if cfg!(feature = "self-test") {
         return;
     }
     let wide = |text: &str| -> Vec<u16> { text.encode_utf16().chain([0]).collect() };
-    let (verb, page) = (wide("open"), wide(&format!("{RELEASES}/latest")));
+    let (verb, page) = (wide("open"), wide(address));
     let none = std::ptr::null();
     // SAFETY: both texts end with NUL and outlive the call.
     unsafe {

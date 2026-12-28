@@ -1,0 +1,69 @@
+// What the bar has beside the time while it is used. It is opened from the right-click menu.
+import { GlassButton, Look, Stepper } from "components.slint";
+
+// A triangle with a bar behind it, unlike the one for the next video.
+component FrameButton inherits GlassButton {
+    in property <bool> forward;
+    callback stepped;
+    property <int> ticks;
+    symbol: 3;
+    changed held => { if (root.held) { root.ticks = 0; } }
+    clicked => { if (root.ticks <= 4) { root.stepped(); } root.ticks = 0; }
+    Timer {
+        interval: 100ms; running: root.held;
+        triggered => { root.ticks += 1; if (root.ticks > 4) { root.stepped(); } }
+    }
+    Path {
+        width: 18px; height: 16px; viewbox-width: 18; viewbox-height: 16;
+        commands: root.forward ? "M2 2.5 H4 V13.5 H2 Z M8 3 L15.5 8 L8 13 Z" : "M16 2.5 H14 V13.5 H16 Z M10 3 L2.5 8 L10 13 Z";
+        fill: Look.text; stroke: Look.text; stroke-width: 1.2px;
+    }
+}
+
+component CloseButton inherits GlassButton { width: 32px; height: 32px; y: 6px; glyph: "\u{e711}"; }
+
+export component FrameTools inherits Rectangle {
+    in property <string> back-key;
+    in property <string> forward-key;
+    callback stepped(bool);
+    callback close;
+    width: 126px; height: 44px;
+    FrameButton { x: 0; label: @tr("上一格"); hint: root.back-key; stepped => { root.stepped(false); } }
+    FrameButton { x: 44px; forward: true; label: @tr("下一格"); hint: root.forward-key; stepped => { root.stepped(true); } }
+    CloseButton { x: 94px; label: @tr("結束逐格播放"); clicked => { root.close(); } }
+}
+
+component MarkStepper inherits Rectangle {
+    in property <string> letter;
+    in property <string> label;
+    in property <string> text;
+    in property <bool> tight;
+    callback stepped(int);
+    callback heard;
+    width: root.tight ? 90px : 154px;
+    border-radius: 16px; background: Look.track;
+    Text { x: 12px; text: root.letter; color: Look.action; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+    Stepper {
+        x: 22px; width: parent.width - self.x; background: transparent;
+        label: root.label; text: root.tight ? "" : root.text;
+        stepped(by) => { root.stepped(by); }
+        reset => { root.heard(); }
+    }
+}
+
+export component RepeatTools inherits Rectangle {
+    in property <string> from;
+    in property <string> to;
+    in property <string> key;
+    // In a narrow window the times are left out.
+    in property <bool> tight;
+    // The second mark or the first, and by how many steps.
+    callback stepped(bool, int);
+    // Plays from a mark.
+    callback heard(bool);
+    callback close;
+    width: root.tight ? 228px : 356px; height: 44px;
+    MarkStepper { x: 0; y: 6px; height: 32px; letter: "A"; label: @tr("起點"); text: root.from; tight: root.tight; stepped(by) => { root.stepped(false, by); } heard => { root.heard(false); } }
+    MarkStepper { x: self.width + 8px; y: 6px; height: 32px; letter: "B"; label: @tr("終點"); text: root.to; tight: root.tight; stepped(by) => { root.stepped(true, by); } heard => { root.heard(true); } }
+    CloseButton { x: parent.width - self.width; label: @tr("結束重複"); hint: root.key; clicked => { root.close(); } }
+}

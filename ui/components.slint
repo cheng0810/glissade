@@ -27,6 +27,7 @@ export component GlassButton inherits Rectangle {
     // The key that does the same.
     in property <string> hint;
     out property <bool> focused: reach.has-focus;
+    out property <bool> held: touch.pressed;
     callback clicked;
     public function take-focus() { reach.focus(); }
     opacity: root.enabled ? 1 : 0.36;

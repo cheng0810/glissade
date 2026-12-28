@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 //! Glissade, a video player. mpv plays, Slint draws the controls over its picture.
 mod awake;
+mod default_app;
 mod folder;
 mod gl;
 mod glass;
@@ -161,7 +162,10 @@ pub struct Player {
     memory: RefCell<Memory>,
     delay: Cell<f64>,
     shown: subtitles::Shown,
-    repeat: Cell<repeat::Repeat>,
+    /// The part that repeats.
+    repeat: Cell<Option<(f64, f64)>>,
+    /// When the latest line of subtitles began and ends.
+    line: Cell<Option<(f64, f64)>>,
     saver: Timer,
     screenshot: RefCell<String>,
     /// What plays one after another.
@@ -256,7 +260,11 @@ impl Player {
             self.position.set(f64::NAN);
             self.path.replace(text.clone().into_owned());
             self.show_delay(delay);
-            self.set_repeat(repeat::Repeat::Off);
+            self.set_repeat(None);
+            self.line.set(None);
+            if let Some(ui) = self.ui.upgrade() {
+                ui.set_framing(false);
+            }
             let view = self.memory.borrow().view(&text);
             self.show_view(&view);
             self.file.set(self.file.get() + 1);
@@ -571,6 +579,7 @@ impl Player {
                     );
                 }
                 Event::Restarted => self.end_still(&ui),
+                Event::Expanded(times) => self.note_line(&times),
                 Event::Measured(size) => self.subtitle_measured(&size),
                 Event::Answered(worked) => {
                     let text = if worked {
@@ -685,7 +694,13 @@ impl Player {
                     .collect();
                 self.show_chapters(ui);
             }
-            "sub-text" => self.subtitle_text(value.text().unwrap_or("")),
+            "sub-text" => {
+                let text = value.text().unwrap_or("");
+                if !text.is_empty() {
+                    self.ask_line();
+                }
+                self.subtitle_text(text);
+            }
             "track-list" => {
                 let tracks = |kind: &str| -> Vec<&Value> {
                     let offered = self.offered.borrow();
@@ -1086,9 +1101,16 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
     on!(on_choose_speed, |player, ui, speed| player
         .mpv
         .set("speed", &speed.to_string()));
-    on!(on_repeat_part, |player, ui| player.press_repeat(&ui));
+    on!(on_repeat_part, |player, ui| player.toggle_repeat(&ui));
     on!(on_move_repeat, |player, ui, second, part| player
         .move_repeat(second, part));
+    on!(on_step_repeat, |player, ui, second, by| player
+        .step_repeat(second, by));
+    on!(on_hear_repeat, |player, ui, second| player
+        .hear_repeat(second));
+    on!(on_pause_for_frames, |player, ui| player
+        .mpv
+        .set("pause", "yes"));
     on!(on_step_file, |player, ui, by| player.step_file(by));
     on!(on_open_unfinished, |player, ui, path| player
         .open(Path::new(path.as_str())));
@@ -1214,6 +1236,14 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
                     handler.add_films(std::slice::from_ref(path));
                 } else {
                     handler.open(path);
+                }
+            }
+            // The default player may have been chosen in Windows meanwhile.
+            WindowEvent::Focused(true) => {
+                if let Some(ui) = handler.ui.upgrade()
+                    && ui.get_settings_open()
+                {
+                    ui.invoke_check_default_app();
                 }
             }
             // The release of a key goes to the next window.
@@ -1366,6 +1396,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         media_keys: RefCell::default(),
         chapters: RefCell::default(),
         repeat: Cell::default(),
+        line: Cell::default(),
         idle: Timer::default(),
         pointer: Cell::new(None),
         path: RefCell::default(),
@@ -1409,6 +1440,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     });
     PLAYER.set(Some(player.clone()));
+    default_app::install_callbacks(&ui);
     update::install_callbacks(&ui, &player);
     player.saver.start(TimerMode::Repeated, SAVE, || {
         with_player(|player| player.remember());

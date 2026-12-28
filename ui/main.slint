@@ -3,6 +3,7 @@ import { ContextMenu } from "context-menu.slint";
 import { PlayHint, CornerHint, Tooltip } from "hints.slint";
 import { Tip, Keyboard } from "look.slint";
 import { StartCard, UnfinishedFilm } from "start.slint";
+import { FrameTools, RepeatTools } from "tools.slint";
 import { ChapterList, ChapterRow } from "chapters.slint";
 import { Ribbon } from "ribbon.slint";
 import { PictureMenu, View } from "picture.slint";
@@ -56,20 +57,27 @@ export component AppWindow inherits Window {
     // The chapter that plays, or -1.
     in property <int> chapter-now: -1;
     callback go-to-chapter(int);
-    // The part that repeats, or -1. With only the first, its end is still to be marked.
+    // The part that repeats, or -1.
     in property <float> repeat-from: -1;
     in property <float> repeat-to: -1;
-    property <string> repeat-label: root.repeat-from < 0 ? @tr("重複一段") : root.repeat-to < 0 ? @tr("標出終點") : @tr("結束重複");
-    // Marks A, marks B, ends.
+    in property <string> repeat-from-text;
+    in property <string> repeat-to-text;
+    // Begins or ends that.
     callback repeat-part();
     // The second mark or the first, and where to.
     callback move-repeat(bool, float);
-    public function show-repeat(word: string, detail: string) {
-        root.show-hint(8, word);
-        root.hint-detail = detail;
-        // Longer to read than the others.
-        root.hint-ticks = 16;
-    }
+    callback step-repeat(bool, int);
+    callback hear-repeat(bool);
+    public function show-repeat(word: string) { root.show-hint(8, word); }
+    // The buttons for single frames are in the bar, until the film plays again.
+    in-out property <bool> framing;
+    callback pause-for-frames();
+    // Playing shows for a moment with every frame too.
+    Timer { interval: 300ms; running: root.framing && root.playing; triggered => { root.framing = false; } }
+    // Whether another program opens films, so that the settings say where to change it.
+    in property <bool> offer-default-app;
+    callback check-default-app();
+    callback open-default-apps();
     in property <float> volume: 100;
     in property <bool> muted;
     in property <float> speed: 1;
@@ -169,7 +177,6 @@ export component AppWindow inherits Window {
     property <int> hint-kind;
     property <int> hint-seconds;
     property <string> hint-word;
-    property <string> hint-detail;
     // Counts down while the hint shows.
     property <int> hint-ticks;
     out property <bool> hint-middle: root.hint-kind == 4 || root.hint-kind == 5;
@@ -195,6 +202,8 @@ export component AppWindow inherits Window {
     property <length> context-at-x;
     property <length> context-at-y;
     out property <bool> seeking: timeline.pressed;
+    out property <length> tools-x: panel.side + row.free;
+    out property <length> tools-room: row.room;
 
     callback wake;
     callback toggle-play;
@@ -318,7 +327,7 @@ export component AppWindow inherits Window {
         root.menu = 0; root.context-open = false;
         root.settings-open = open;
         if (open) { root.list-open = false; }
-        if (open) { root.find-devices(); }
+        if (open) { root.find-devices(); root.check-default-app(); }
         root.wake();
     }
     function close-menus() { root.menu = 0; root.context-open = false; }
@@ -510,6 +519,9 @@ export component AppWindow inherits Window {
             row := Rectangle {
                 x: panel.side; width: parent.width - 2 * panel.side;
                 y: root.docked ? 20px : 48px; height: 44px;
+                // Between the time and the buttons on the right.
+                property <length> free: times.x + times.width + 14px;
+                property <length> room: tools.x - self.free - 10px;
                 // Playing keeps its place, and the videos before and after unfold beside it.
                 transport := TouchArea {
                     x: 0; width: self.has-hover || play-button.focused || previous-button.focused || next-button.focused ? 140px : 44px;
@@ -518,7 +530,7 @@ export component AppWindow inherits Window {
                         clip: true;
                         play-button := GlassButton {
                             x: 0; hint: root.key-rows[0].key;
-                            label: root.playing && !root.ended ? @tr("暫停") : @tr("播放"); symbol: root.playing && !root.ended ? 2 : 1;
+                            label: root.playing && !root.ended ? @tr("暫停") : @tr("播放"); symbol: root.playing && !root.ended && !root.framing ? 2 : 1;
                             clicked => { root.toggle-play(); }
                         }
                         previous-button := GlassButton { x: 48px; hint: root.key-rows[5].key; visible: transport.width > 60px; label: @tr("上一部"); glyph: "\u{e892}"; enabled: root.has-previous; clicked => { root.step-file(-1); } }
@@ -530,6 +542,19 @@ export component AppWindow inherits Window {
                     Text { text: root.position-text; color: white; font-size: 14px; font-weight: 600; vertical-alignment: center; }
                     Text { text: "/"; color: #ffffff80; font-size: 13px; vertical-alignment: center; }
                     Text { text: root.duration-text; color: Look.faint; font-size: 13px; vertical-alignment: center; }
+                }
+                // What was opened from the menu, as long as there is room for it.
+                if root.framing && row.room >= 126px: FrameTools {
+                    x: row.free; back-key: root.key-rows[7].key; forward-key: root.key-rows[8].key;
+                    stepped(forward) => { root.run-action(forward ? 8 : 7); }
+                    close => { root.framing = false; }
+                }
+                if !root.framing && root.repeat-from >= 0 && row.room >= 228px: RepeatTools {
+                    x: row.free; tight: row.room < 356px; key: root.key-rows[15].key;
+                    from: root.repeat-from-text; to: root.repeat-to-text;
+                    stepped(second, by) => { root.step-repeat(second, by); }
+                    heard(second) => { root.hear-repeat(second); }
+                    close => { root.repeat-part(); }
                 }
                 tools := HorizontalLayout {
                     x: parent.width - self.width; width: self.preferred-width;
@@ -545,7 +570,6 @@ export component AppWindow inherits Window {
                             Text { x: 144px; width: 46px; text: root.muted ? @tr("靜音") : round(root.volume) + "%"; color: root.muted ? Look.faint : Look.text; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
                         }
                     }
-                    if root.repeat-from >= 0: GlassButton { label: root.repeat-label; hint: root.key-rows[15].key; glyph: "\u{e8ee}"; selected: root.repeat-to >= 0; clicked => { root.repeat-part(); } }
                     if root.list-own: GlassButton { label: @tr("播放清單"); hint: root.key-rows[14].key; symbol: 3; selected: root.list-open; clicked => { root.show-list(!root.list-open); } ListIcon { } }
                     if root.chapter-rows.length > 0: GlassButton { label: @tr("章節"); glyph: "\u{e8fd}"; selected: root.menu == 4 && !root.context-open; clicked => { root.show-menu(root.menu == 4 ? 0 : 4); } }
                     speed-button := GlassButton { label: @tr("播放速度"); text: root.speed + "×"; selected: root.menu == 3 && !root.context-open; clicked => { root.show-menu(root.menu == 3 ? 0 : 3); } }
@@ -588,8 +612,8 @@ export component AppWindow inherits Window {
         }
         corner := CornerHint {
             shown: root.hint-shown && !root.hint-middle && root.loaded;
-            symbol: root.hint-kind == 1 ? -1 : root.hint-kind == 2 || root.hint-kind == 7 ? 1 : root.hint-kind == 3 ? 2 : root.hint-kind == 8 && root.hint-detail != "" ? 3 : 0;
-            text: root.hint-text; detail: root.hint-kind == 1 || root.hint-kind == 2 ? root.position-text : root.hint-kind == 8 ? root.hint-detail : "";
+            symbol: root.hint-kind == 1 ? -1 : root.hint-kind == 2 || root.hint-kind == 7 ? 1 : root.hint-kind == 3 ? 2 : root.hint-kind == 8 && root.repeat-to >= 0 ? 3 : 0;
+            text: root.hint-text; detail: root.hint-kind == 1 || root.hint-kind == 2 ? root.position-text : "";
             level: root.muted ? 0 : root.volume / root.loudest; silent: root.muted || root.volume == 0;
             x: root.corner-right - self.width;
             y: root.corner-top + (toast.message != "" ? toast.height + 8px : 0px);
@@ -604,6 +628,8 @@ export component AppWindow inherits Window {
             s <=> root.settings;
             keys: root.key-rows; devices: root.devices; device-index: root.device-index;
             pictures-text: root.pictures-text; version: root.version;
+            offer-default-app: root.offer-default-app;
+            open-default-apps => { root.open-default-apps(); }
             apply => { root.apply-settings(); }
             close => { root.settings-open = false; }
             choose-device(index) => { root.choose-device(index); }
@@ -746,7 +772,8 @@ export component AppWindow inherits Window {
             room: root.height - root.video-top - 16px;
             toggle-mini => { root.close-menus(); root.toggle-mini(); }
             open-list => { root.show-list(true); }
-            repeat-label: root.repeat-label;
+            repeating: root.repeat-from >= 0;
+            step-frames => { root.close-menus(); root.framing = true; root.pause-for-frames(); }
             repeat-part => { root.close-menus(); root.repeat-part(); }
             solid: !Look.glass || !root.loaded || root.list-open || root.settings-open || root.context-on-panel;
             // Opens to the other side of the pointer where there is no room, and with none above

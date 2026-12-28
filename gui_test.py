@@ -118,6 +118,12 @@ def make_media():
     shutil.copy(series / 'ep 1.mkv', long / f'{LONG}.mkv')
     for end in ('.srt', '.zh-TW.srt'):
         (long / f'{LONG}{end}').write_text(srt, encoding='utf-8')
+    lines = MEDIA / 'lines'
+    lines.mkdir(exist_ok=True)
+    (lines / 'film.srt').write_text('1\n00:00:05,000 --> 00:00:06,500\n湖面起霧了。\n', encoding='utf-8')
+    for name in ('film', 'other'):
+        if not (lines / f'{name}.mkv').exists():
+            shutil.copy(plain, lines / f'{name}.mkv')
     # Many subtitles in the film. Those of the first grow to two lines, and to one that has to be broken.
     several = MEDIA / 'several'
     several.mkdir(exist_ok=True)
@@ -271,23 +277,26 @@ def check_list(first, again, outside, kept, folder, still, failures):
     check(folder == {'rows': 'ep 1.mkv|ep 2.mkv|ep 10.mkv', 'own': 'false'} and not still, f'one press goes back to the folder {folder}', failures)
 
 
-def check_repeat(repeat, failures):
-    keep = ('playing', 'ended')
-    notes = {name: value.split(' ') for name, value in repeat.items() if name not in keep and len(value.split(' ')) == 5}
+def check_repeat(report, failures):
+    notes = {name: value.split(' ') for name, value in report.items() if len(value.split(' ')) == 5}
     marks = lambda name: [round(float(value), 1) for value in notes[name][:2]]
     at = lambda name: float(notes[name][4])
     looped = lambda name: 'no' not in notes[name][2:4]
-    a, b = marks('both')
-    check(marks('start')[0] == a and marks('start')[1] == -60 and not looped('start') and 20 <= a < 21.5 and 1 < b - a < 2 and looped('both'),
-          f'one press marks the beginning, the next the end {a, b}', failures)
-    check(all(a - .1 <= at(name) <= b + .1 for name in ('both', 'once', 'twice', 'thrice')), f"that part repeats {[at(name) for name in ('both', 'once', 'twice', 'thrice')]}", failures)
+    check(marks('line') == [5, 6.5] and looped('line') and all(4.9 <= at(name) <= 6.6 for name in ('line', 'once', 'twice')),
+          f"the menu repeats the line that is spoken {marks('line'), at('line'), at('once'), at('twice')}", failures)
+    check(marks('wider') == [4.5, 7.5], f"both ends move by half seconds {marks('wider')}", failures)
+    check(marks('ended-line') == [5, 6.5] and round(marks('silent')[1] - marks('silent')[0], 1) == 10 and 20 <= marks('silent')[0] < 21,
+          f"a line that just ended counts, and without one ten seconds repeat {marks('ended-line'), marks('silent')}", failures)
     near = lambda name, *wanted: all(abs(one - other) < .3 for one, other in zip(marks(name), wanted))
-    check(near('longer', a, 40) and near('later', 35, 40) and 35 <= at('later') < 36, f"both marks can be dragged, and a new beginning plays at once {notes['longer']} {notes['later']}", failures)
-    check(at('end') > 59 and 35 <= at('again') < 37.5 and repeat['ended'] == 'false', f"it repeats from the end of the film too {at('end'), at('again')}", failures)
+    check(near('longer', marks('silent')[0], 40) and near('later', 35, 40) and 35 <= at('later') < 36, f"both marks can be dragged, and a new beginning plays at once {notes['longer']} {notes['later']}", failures)
+    check(35 <= at('again') < 37.5 and report['ended'] == 'false', f"it repeats from the end of the film too {at('again')}", failures)
     check(near('short', 59.5, 60), f"the marks do not pass each other {marks('short')}", failures)
-    check(marks('off') == marks('same') == marks('other') == [-60, -60] and not any(map(looped, ('off', 'same', 'other'))) and marks('paused')[0] > 0,
-          f"the button, a press at the same place and another film end it {marks('off'), marks('same'), marks('other')}", failures)
-    check(near('backwards', 12, marks('paused')[0]) and looped('backwards') and repeat['playing'] == 'true', f"the end may be marked first {marks('backwards')}", failures)
+    check(all(marks(name) == [-60, -60] and not looped(name) for name in ('closed', 'off', 'other')), 'the cross, the key and another film end it', failures)
+    frames = {name: report[name].split(' ') for name in ('frames', 'next', 'back', 'held', 'played', 'ended-frames')}
+    time = lambda name: float(frames[name][2])
+    check(all(frames[name][:2] == ['true', 'yes'] for name in ('frames', 'next', 'back', 'held')) and .02 < time('next') - time('frames') < .06
+          and abs(time('back') - time('frames')) < .01 and time('held') - time('back') > .15, f'single frames go forward, back, and on while the button is held {frames}', failures)
+    check(frames['played'][:2] == ['false', 'no'] and frames['ended-frames'][:2] == ['false', 'yes'], 'playing or the cross takes their buttons away', failures)
 
 
 def check_dual(dual, failures):
@@ -354,7 +363,7 @@ def main():
         listed = pool.submit(playlist)
         long_list = pool.submit(play, 'list-long', many / '第 9 集　湖畔.mkv', mode='LONG')
         dual = pool.submit(play, 'dual', MEDIA / 'several/film.mkv', mode='DUAL')
-        repeat = pool.submit(play, 'repeat', MEDIA / 'several/film.mkv', mode='REPEAT')
+        repeat = pool.submit(play, 'repeat', MEDIA / 'lines/film.mkv', mode='REPEAT')
         view = pool.submit(and_again, 'view', MEDIA / 'halves.mkv', mode='VIEW')
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
         start = pool.submit(play, 'start', None, mode='START', films=films)

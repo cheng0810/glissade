@@ -171,6 +171,8 @@ export component SettingsPanel inherits DarkGlass {
     callback choose-pictures;
     callback forget-films;
     callback reset-keys;
+    in property <bool> offer-default-app;
+    callback open-default-apps;
     property <bool> advanced;
     property <bool> asked;
     property <[string]> languages: [@tr("不指定"), @tr("繁體中文"), @tr("簡體中文"), @tr("日文"), @tr("英文"), @tr("韓文")];
@@ -290,6 +292,7 @@ export component SettingsPanel inherits DarkGlass {
                 Row { height: 36px; label: @tr("恢復預設按鍵"); Middle { Chip { label: @tr("恢復預設按鍵"); text: @tr("恢復"); clicked => { root.capturing = -1; root.reset-keys(); } } } }
             }
             if root.tab == 5: VerticalLayout {
+                if root.offer-default-app: Row { label: @tr("預設播放器"); Middle { Chip { label: @tr("預設播放器"); text: @tr("開啟 Windows 設定"); ink: Look.action; clicked => { root.open-default-apps(); } } } }
                 SelectRow { label: @tr("介面語言"); options: [@tr("跟隨 Windows"), @tr("繁體中文"), "English"]; index: root.s.language; chosen(i) => { root.s.language = i; root.apply(); } }
                 SwitchRow { label: @tr("記住視窗大小和位置"); on: root.s.remember-window; toggled => { root.s.remember-window = !root.s.remember-window; root.apply(); } }
                 SwitchRow { label: @tr("新影片開在同一個視窗"); on: root.s.single-window; toggled => { root.s.single-window = !root.s.single-window; root.apply(); } }
