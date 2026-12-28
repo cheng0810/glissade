@@ -37,6 +37,7 @@ Glissade is an open-source video player for Windows, designed for a fast start a
 - **Fast start:** shows the first picture of the film while the player still loads.
 - **A clear picture:** in a window the controls have a bar of their own below the video. In full screen they rise on glass, leave after 1.2 idle seconds, and subtitles move up to make room.
 - **Format support:** MKV, MP4, WebM, MOV, AVI, WMV and more, with no codecs to install and with hardware decoding where mpv supports it.
+- **Built-in mpv:** a development build of 2026-12-10, after mpv 0.42.0 ([commit `afd386480c`](https://github.com/mpv-player/mpv/commit/afd386480c)), with FFmpeg inside. [More about the build](packaging/mpv-READ-ME.txt).
 - **Continue watching:** the start screen lists the last two unfinished films, and each film goes on where it stopped.
 - **Timeline and chapters:** a picture, the time and the chapter under the pointer, and a list of chapters with pictures.
 - **Subtitles:** found beside the video or in its `Subs` folder, dropped on the window or chosen in the menu. Size, delay, font and color can be changed, and two languages can show at once.
