@@ -271,6 +271,25 @@ def check_list(first, again, outside, kept, folder, still, failures):
     check(folder == {'rows': 'ep 1.mkv|ep 2.mkv|ep 10.mkv', 'own': 'false'} and not still, f'one press goes back to the folder {folder}', failures)
 
 
+def check_repeat(repeat, failures):
+    keep = ('playing', 'ended')
+    notes = {name: value.split(' ') for name, value in repeat.items() if name not in keep and len(value.split(' ')) == 5}
+    marks = lambda name: [round(float(value), 1) for value in notes[name][:2]]
+    at = lambda name: float(notes[name][4])
+    looped = lambda name: 'no' not in notes[name][2:4]
+    a, b = marks('both')
+    check(marks('start')[0] == a and marks('start')[1] == -60 and not looped('start') and 20 <= a < 21.5 and 1 < b - a < 2 and looped('both'),
+          f'one press marks the beginning, the next the end {a, b}', failures)
+    check(all(a - .1 <= at(name) <= b + .1 for name in ('both', 'once', 'twice', 'thrice')), f"that part repeats {[at(name) for name in ('both', 'once', 'twice', 'thrice')]}", failures)
+    near = lambda name, *wanted: all(abs(one - other) < .3 for one, other in zip(marks(name), wanted))
+    check(near('longer', a, 40) and near('later', 35, 40) and 35 <= at('later') < 36, f"both marks can be dragged, and a new beginning plays at once {notes['longer']} {notes['later']}", failures)
+    check(at('end') > 59 and 35 <= at('again') < 37.5 and repeat['ended'] == 'false', f"it repeats from the end of the film too {at('end'), at('again')}", failures)
+    check(near('short', 59.5, 60), f"the marks do not pass each other {marks('short')}", failures)
+    check(marks('off') == marks('same') == marks('other') == [-60, -60] and not any(map(looped, ('off', 'same', 'other'))) and marks('paused')[0] > 0,
+          f"the button, a press at the same place and another film end it {marks('off'), marks('same'), marks('other')}", failures)
+    check(near('backwards', 12, marks('paused')[0]) and looped('backwards') and repeat['playing'] == 'true', f"the end may be marked first {marks('backwards')}", failures)
+
+
 def check_dual(dual, failures):
     shown = {name: dual[f'{name}.shown'] for name in ('before', 'both', 'swapped', 'other', 'again', 'single', 'off')}
     check(dual['before.listed'] == '繁體中文 1|English +|English SDH+|Dansk +|Deutsch +' and dual['before.folded'].startswith('Español +|Français +'),
@@ -335,6 +354,7 @@ def main():
         listed = pool.submit(playlist)
         long_list = pool.submit(play, 'list-long', many / '第 9 集　湖畔.mkv', mode='LONG')
         dual = pool.submit(play, 'dual', MEDIA / 'several/film.mkv', mode='DUAL')
+        repeat = pool.submit(play, 'repeat', MEDIA / 'several/film.mkv', mode='REPEAT')
         view = pool.submit(and_again, 'view', MEDIA / 'halves.mkv', mode='VIEW')
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
         start = pool.submit(play, 'start', None, mode='START', films=films)
@@ -438,6 +458,7 @@ def main():
     apart = [max(abs(a - b) for a, b in zip(button[0], other)) for other in button[1:]]
     check(apart[0] > 20 and apart[1] < 4, f'the main button flows once under the pointer and ends as it began {button}', failures)
     check_dual(dual.result(), failures)
+    check_repeat(repeat.result(), failures)
     lone, choice, inside, formats = lone.result(), choice.result(), inside.result(), formats.result()
     check((lone['names'], lone['subtitled']) == ('2_English.srt', 'true'), f"the only subtitles of the only film show {lone['names']}", failures)
     check((choice['names'], choice['subtitled']) == ('2_English.srt, 3_Dansk.srt, 4_Suomi.srt, 5_Norsk.srt, 10_French.srt', 'false'), f"several are listed in order {choice['names']}", failures)

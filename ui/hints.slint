@@ -27,7 +27,7 @@ export component PlayHint inherits Rectangle {
 // Everything else, in the corner: a small card with the value first.
 export component CornerHint inherits DarkGlass {
     in property <bool> shown;
-    // -1 back, 1 forward, 2 volume, 0 only words.
+    // -1 back, 1 forward, 2 volume, 3 repeating, 0 only words.
     in property <int> symbol;
     in property <string> text;
     // Beside the text, such as the time that was reached.
@@ -52,6 +52,7 @@ export component CornerHint inherits DarkGlass {
                 fill: Look.text; stroke: Look.text; stroke-width: 1.5px; stroke-line-join: round;
             }
         }
+        if root.symbol == 3: Text { text: "\u{e8ee}"; font-family: "Segoe MDL2 Assets"; font-size: 16px; color: Look.action; vertical-alignment: center; }
         if root.symbol == 2: Text {
             text: root.silent ? "\u{e74f}" : "\u{e767}"; font-family: "Segoe MDL2 Assets"; font-size: 17px; color: Look.text; vertical-alignment: center;
         }

@@ -229,6 +229,85 @@ macro_rules! steps {
     }};
 }
 
+/// A part that repeats: marked with the key, changed with the pointer, ended with the button.
+fn repeat_steps() -> VecDeque<Step> {
+    fn note(t: &Test, name: &str) {
+        let read = |property: &str| t.player.mpv.read(property);
+        let marks = (t.ui.get_repeat_from() * 60., t.ui.get_repeat_to() * 60.);
+        let (a, b, at) = (read("ab-loop-a"), read("ab-loop-b"), t.ui.get_position());
+        t.note(name, format!("{} {} {a} {b} {at}", marks.0, marks.1));
+    }
+    fn drag(t: &Test, from: f32, to: f32) {
+        let (y, width) = (t.ui.get_panel_y(), t.ui.get_panel_width());
+        let at = |time: f32| LogicalPosition::new(time / 60. * width, y);
+        let button = PointerEventButton::Left;
+        for event in [
+            WindowEvent::PointerMoved { position: at(from) },
+            WindowEvent::PointerPressed {
+                position: at(from),
+                button,
+            },
+            WindowEvent::PointerMoved {
+                position: at((from + to) / 2.),
+            },
+            WindowEvent::PointerMoved { position: at(to) },
+            WindowEvent::PointerReleased {
+                position: at(to),
+                button,
+            },
+        ] {
+            t.ui.window().dispatch_event(event);
+        }
+    }
+    let seek = |t: &Test, to: f32| t.ui.invoke_seek_to(to / 60., true);
+    steps! {
+        0 => move |t| seek(t, 20.);
+        500 => |t| t.key("r");
+        200 => |t| { note(t, "start"); t.picture("start"); };
+        1000 => |t| t.key("r");
+        400 => |t| { note(t, "both"); t.picture("both"); };
+        700 => |t| note(t, "once");
+        700 => |t| note(t, "twice");
+        700 => |t| note(t, "thrice");
+        0 => |t| drag(t, t.ui.get_repeat_to() * 60., 40.);
+        300 => |t| { note(t, "longer"); drag(t, t.ui.get_repeat_from() * 60., 35.); };
+        500 => |t| { note(t, "later"); t.picture("later"); drag(t, 40., 60.); };
+        200 => move |t| seek(t, 59.);
+        400 => |t| note(t, "end");
+        1600 => |t| {
+            note(t, "again");
+            t.note("ended", t.ui.get_ended());
+            // The marks do not pass each other.
+            drag(t, 35., 70.);
+        };
+        300 => |t| { note(t, "short"); t.right_click(400., 150.); };
+        300 => |t| {
+            t.picture("menu");
+            t.ui.set_context_open(false);
+            // The button left of the chapters.
+            t.click(t.ui.get_panel_width() - 14. - 4. * 44. - 58. - 22., t.ui.get_panel_y() + 42.);
+        };
+        300 => |t| { note(t, "off"); t.picture("off"); t.player.mpv.set("pause", "yes"); };
+        300 => |t| t.key("r");
+        200 => |t| { note(t, "paused"); t.key("r"); };
+        200 => |t| { note(t, "same"); t.key("r"); t.ui.invoke_seek_to(0.2, true); };
+        400 => |t| t.key("r");
+        300 => |t| {
+            // Marked backwards. The film goes on, and the next one has no marks.
+            note(t, "backwards");
+            t.note("playing", t.ui.get_playing());
+            t.ui.invoke_toggle_mini();
+        };
+        600 => |t| {
+            t.picture("mini");
+            t.ui.invoke_toggle_mini();
+            let film = PathBuf::from(&*t.player.path.borrow());
+            t.player.open(&film.with_file_name("other.mkv"));
+        };
+        900 => |t| note(t, "other");
+    }
+}
+
 /// Two subtitles at once, chosen in a menu that folds most of them away.
 fn dual_steps() -> VecDeque<Step> {
     fn row(t: &Test, index: f32) -> f32 {
@@ -922,6 +1001,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
     for (name, steps) in [
         ("GLISSADE_TEST_VIEW", view_steps as fn() -> VecDeque<Step>),
         ("GLISSADE_TEST_MINI", mini_steps),
+        ("GLISSADE_TEST_REPEAT", repeat_steps),
         ("GLISSADE_TEST_LIST", || list_steps(false)),
         ("GLISSADE_TEST_LISTED", || list_steps(true)),
         ("GLISSADE_TEST_FOLDER", folder_steps),

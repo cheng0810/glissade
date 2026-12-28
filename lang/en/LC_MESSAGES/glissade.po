@@ -388,3 +388,12 @@ msgstr "Turn off the second subtitles"
 
 msgid "加為第二字幕"
 msgstr "Show as second subtitles"
+
+msgid "重複一段"
+msgstr "Repeat a part"
+
+msgid "標出終點"
+msgstr "Mark the end"
+
+msgid "結束重複"
+msgstr "Stop repeating"

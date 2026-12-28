@@ -4,7 +4,7 @@ use slint::platform::Key;
 
 /// The name in `settings.txt`, the texts and the usual key, in the order `run-action` in
 /// `ui/main.slint` knows them by.
-fn actions() -> [(&'static str, &'static str, char); 15] {
+fn actions() -> [(&'static str, &'static str, char); 16] {
     [
         ("key_play", tr("播放／暫停", "Play or pause"), ' '),
         ("key_back", tr("倒退", "Back"), Key::LeftArrow.into()),
@@ -29,6 +29,7 @@ fn actions() -> [(&'static str, &'static str, char); 15] {
         ("key_pin", tr("視窗置頂", "Keep on top"), 't'),
         ("key_mini", tr("迷你視窗", "Mini window"), 'p'),
         ("key_list", tr("播放清單", "Playlist"), 'l'),
+        ("key_repeat", tr("重複一段", "Repeat a part"), 'r'),
     ]
 }
 

@@ -14,6 +14,9 @@ export component MiniControls inherits Rectangle {
     in property <string> mini-key;
     callback toggle-play;
     callback seek-to(float, bool);
+    in property <float> from;
+    in property <float> to;
+    callback mark-moved(bool, float);
     callback leave;
     callback close;
     Rectangle {
@@ -44,6 +47,8 @@ export component MiniControls inherits Rectangle {
             value: self.pressed ? self.aim : root.value;
             moved(part) => { root.seek-to(part, false); }
             released(part) => { root.seek-to(part, true); }
+            from: root.from; to: root.to; lettered: false;
+            mark-moved(second, part) => { root.mark-moved(second, part); }
         }
     }
 }

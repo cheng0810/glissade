@@ -14,6 +14,7 @@ mod panel;
 mod pictures;
 mod playlist;
 mod preview;
+mod repeat;
 #[cfg(feature = "self-test")]
 mod self_test;
 mod settings;
@@ -160,6 +161,7 @@ pub struct Player {
     memory: RefCell<Memory>,
     delay: Cell<f64>,
     shown: subtitles::Shown,
+    repeat: Cell<repeat::Repeat>,
     saver: Timer,
     screenshot: RefCell<String>,
     /// What plays one after another.
@@ -254,6 +256,7 @@ impl Player {
             self.position.set(f64::NAN);
             self.path.replace(text.clone().into_owned());
             self.show_delay(delay);
+            self.set_repeat(repeat::Repeat::Off);
             let view = self.memory.borrow().view(&text);
             self.show_view(&view);
             self.file.set(self.file.get() + 1);
@@ -625,6 +628,7 @@ impl Player {
                 ui.set_duration(duration as f32);
                 ui.set_duration_text(clock(duration).into());
                 self.show_chapters(ui);
+                self.show_repeat(ui);
             }
             "pause" => {
                 ui.set_playing(!value.flag());
@@ -1082,6 +1086,9 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
     on!(on_choose_speed, |player, ui, speed| player
         .mpv
         .set("speed", &speed.to_string()));
+    on!(on_repeat_part, |player, ui| player.press_repeat(&ui));
+    on!(on_move_repeat, |player, ui, second, part| player
+        .move_repeat(second, part));
     on!(on_step_file, |player, ui, by| player.step_file(by));
     on!(on_open_unfinished, |player, ui, path| player
         .open(Path::new(path.as_str())));
@@ -1358,6 +1365,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         decoding,
         media_keys: RefCell::default(),
         chapters: RefCell::default(),
+        repeat: Cell::default(),
         idle: Timer::default(),
         pointer: Cell::new(None),
         path: RefCell::default(),

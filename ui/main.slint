@@ -56,6 +56,20 @@ export component AppWindow inherits Window {
     // The chapter that plays, or -1.
     in property <int> chapter-now: -1;
     callback go-to-chapter(int);
+    // The part that repeats, or -1. With only the first, its end is still to be marked.
+    in property <float> repeat-from: -1;
+    in property <float> repeat-to: -1;
+    property <string> repeat-label: root.repeat-from < 0 ? @tr("重複一段") : root.repeat-to < 0 ? @tr("標出終點") : @tr("結束重複");
+    // Marks A, marks B, ends.
+    callback repeat-part();
+    // The second mark or the first, and where to.
+    callback move-repeat(bool, float);
+    public function show-repeat(word: string, detail: string) {
+        root.show-hint(8, word);
+        root.hint-detail = detail;
+        // Longer to read than the others.
+        root.hint-ticks = 16;
+    }
     in property <float> volume: 100;
     in property <bool> muted;
     in property <float> speed: 1;
@@ -151,10 +165,11 @@ export component AppWindow inherits Window {
     in property <string> version;
     property <bool> hurrying;
     out property <bool> volume-open: sound.open;
-    // What an action did: 1 back, 2 forward, 3 volume, 4 play, 5 pause, 6 a text, 7 faster.
+    // What an action did: 1 back, 2 forward, 3 volume, 4 play, 5 pause, 6 a text, 7 faster, 8 repeating.
     property <int> hint-kind;
     property <int> hint-seconds;
     property <string> hint-word;
+    property <string> hint-detail;
     // Counts down while the hint shows.
     property <int> hint-ticks;
     out property <bool> hint-middle: root.hint-kind == 4 || root.hint-kind == 5;
@@ -279,6 +294,8 @@ export component AppWindow inherits Window {
         { x: tip.x, y: tip.y, width: tip.width, height: tip.height, radius: tip.border-radius, strength: tip.solid ? 0 : tip.opacity, kind: 0 },
     ];
 
+    // The room for A and B above the timeline.
+    property <length> letters: root.repeat-from >= 0 ? 14px : 0px;
     property <float> hovered-part: timeline.hovered && panel.visible ? timeline.aim : -1;
     // Everything but the video leaves it.
     changed mini => {
@@ -323,6 +340,7 @@ export component AppWindow inherits Window {
         if (!root.loaded) { return; }
         if (action == 13) { root.toggle-mini(); }
         if (action == 14) { root.show-list(!root.list-open); }
+        if (action == 15) { root.repeat-part(); }
         if (action == 0) { root.play-or-pause(); }
         if (action == 1) { root.show-hint(1, ""); root.seek-by(-root.settings.skip); }
         if (action == 2) { root.show-hint(2, ""); root.seek-by(root.settings.skip); }
@@ -486,6 +504,8 @@ export component AppWindow inherits Window {
                 value: self.pressed ? self.aim : root.duration > 0 ? root.position / root.duration : 0;
                 moved(part) => { root.seek-to(part, false); }
                 released(part) => { root.seek-to(part, true); }
+                from: root.repeat-from; to: root.repeat-to;
+                mark-moved(second, part) => { root.move-repeat(second, part); }
             }
             row := Rectangle {
                 x: panel.side; width: parent.width - 2 * panel.side;
@@ -525,6 +545,7 @@ export component AppWindow inherits Window {
                             Text { x: 144px; width: 46px; text: root.muted ? @tr("靜音") : round(root.volume) + "%"; color: root.muted ? Look.faint : Look.text; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
                         }
                     }
+                    if root.repeat-from >= 0: GlassButton { label: root.repeat-label; hint: root.key-rows[15].key; glyph: "\u{e8ee}"; selected: root.repeat-to >= 0; clicked => { root.repeat-part(); } }
                     if root.list-own: GlassButton { label: @tr("播放清單"); hint: root.key-rows[14].key; symbol: 3; selected: root.list-open; clicked => { root.show-list(!root.list-open); } ListIcon { } }
                     if root.chapter-rows.length > 0: GlassButton { label: @tr("章節"); glyph: "\u{e8fd}"; selected: root.menu == 4 && !root.context-open; clicked => { root.show-menu(root.menu == 4 ? 0 : 4); } }
                     speed-button := GlassButton { label: @tr("播放速度"); text: root.speed + "×"; selected: root.menu == 3 && !root.context-open; clicked => { root.show-menu(root.menu == 3 ? 0 : 3); } }
@@ -540,7 +561,7 @@ export component AppWindow inherits Window {
             width: max(self.shown-width, label.preferred-width + 20px);
             height: root.preview.height * 1phx;
             x: clamp(timeline.x + timeline.width * timeline.aim - self.width / 2, 8px, root.width - self.width - 8px);
-            y: panel.y + timeline.y - self.height - 4px;
+            y: panel.y + timeline.y - self.height - 4px - root.letters;
             border-radius: 10px; background: black; clip: true;
             Image { width: parent.shown-width; height: parent.height; source: root.preview; }
             Rectangle {
@@ -552,7 +573,7 @@ export component AppWindow inherits Window {
 
         if timeline.hovered && panel.visible && !root.previewed: Rectangle {
             x: clamp(timeline.x + timeline.width * timeline.aim - self.width / 2, 8px, root.width - self.width - 8px);
-            y: panel.y + timeline.y - self.height - 2px;
+            y: panel.y + timeline.y - self.height - 2px - root.letters;
             width: hint.preferred-width + 20px; height: 28px; border-radius: 14px; background: #0b1220e6;
             hint := Text { text: root.label-at(timeline.aim); color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
         }
@@ -567,8 +588,8 @@ export component AppWindow inherits Window {
         }
         corner := CornerHint {
             shown: root.hint-shown && !root.hint-middle && root.loaded;
-            symbol: root.hint-kind == 1 ? -1 : root.hint-kind == 2 || root.hint-kind == 7 ? 1 : root.hint-kind == 3 ? 2 : 0;
-            text: root.hint-text; detail: root.hint-kind == 1 || root.hint-kind == 2 ? root.position-text : "";
+            symbol: root.hint-kind == 1 ? -1 : root.hint-kind == 2 || root.hint-kind == 7 ? 1 : root.hint-kind == 3 ? 2 : root.hint-kind == 8 && root.hint-detail != "" ? 3 : 0;
+            text: root.hint-text; detail: root.hint-kind == 1 || root.hint-kind == 2 ? root.position-text : root.hint-kind == 8 ? root.hint-detail : "";
             level: root.muted ? 0 : root.volume / root.loudest; silent: root.muted || root.volume == 0;
             x: root.corner-right - self.width;
             y: root.corner-top + (toast.message != "" ? toast.height + 8px : 0px);
@@ -610,6 +631,8 @@ export component AppWindow inherits Window {
             play-key: root.key-rows[0].key; mini-key: root.key-rows[13].key;
             toggle-play => { root.toggle-play(); }
             seek-to(part, exact) => { root.seek-to(part, exact); }
+            from: root.repeat-from; to: root.repeat-to;
+            mark-moved(second, part) => { root.move-repeat(second, part); }
             leave => { root.toggle-mini(); }
             close => { root.close-window(); }
         }
@@ -723,6 +746,8 @@ export component AppWindow inherits Window {
             room: root.height - root.video-top - 16px;
             toggle-mini => { root.close-menus(); root.toggle-mini(); }
             open-list => { root.show-list(true); }
+            repeat-label: root.repeat-label;
+            repeat-part => { root.close-menus(); root.repeat-part(); }
             solid: !Look.glass || !root.loaded || root.list-open || root.settings-open || root.context-on-panel;
             // Opens to the other side of the pointer where there is no room, and with none above
             // either it moves up no more than it must. The controls count as
