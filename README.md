@@ -85,7 +85,7 @@ Requires Windows 10 x64. A release will have two packages:
 | **Installer** `setup.exe` | Run the installer. It needs no administrator and does not change your default video player, which you can set from the settings of Glissade, under General. |
 | **Portable** `portable.zip` | Extract the whole archive, then run `glissade.exe`. Keep the `mpv` folder beside it. |
 
-The installed edition can update itself, and the portable one opens the download page. The packages are not code-signed, so Windows may show a warning. This document describes version 0.3.1. Up to 0.2.9 the program was called Glide.
+The installed edition can update itself, and the portable one opens the download page. The packages are not code-signed, so Windows may show a warning. This document describes version 0.3.2. Up to 0.2.9 the program was called Glide.
 
 ## Keyboard shortcuts
 

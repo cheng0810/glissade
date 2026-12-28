@@ -27,12 +27,12 @@ If the compiler is not found:
 .\package.cmd -IsccPath "C:\Tools\Inno Setup 7\ISCC.exe"
 ```
 
-The version comes from `Cargo.toml`. For 0.3.1 the result is:
+The version comes from `Cargo.toml`. For 0.3.2 the result is:
 
 ```text
-dist/0.3.1/
-  Glissade-0.3.1-windows-x64-portable.zip
-  Glissade-0.3.1-windows-x64-setup.exe
+dist/0.3.2/
+  Glissade-0.3.2-windows-x64-portable.zip
+  Glissade-0.3.2-windows-x64-setup.exe
   SHA256SUMS.txt
 ```
 
@@ -45,7 +45,7 @@ Packaging fails when `packaging/THIRD-PARTY-NOTICES.txt` is out of date. `python
 The test compares `glissade.exe` with the one in `target/release`, so run it right after packaging:
 
 ```powershell
-python package_test.py dist\0.3.1 --iscc "C:\Tools\Inno Setup 7\ISCC.exe"
+python package_test.py dist\0.3.2 --iscc "C:\Tools\Inno Setup 7\ISCC.exe"
 ```
 
 It installs, opens, updates and removes the package on an isolated desktop, under a name and in folders of its own, so an installed Glissade stays as it is. It also checks the hashes, that no file names a folder of the computer that built it, that a film plays, and that no default app changes. Without `--iscc` it uses the compiler of a Glint checkout beside this one. `--static-only` checks the files without starting anything.
