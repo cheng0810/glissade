@@ -135,6 +135,15 @@ These times end when the test build has drawn. On the real screen, with the wind
 
 Only opening one film was compared, not a first launch after Windows starts, other formats or playing itself.
 
+## Memory
+
+About 255 MB with a 1080p film, and 177 MB on the start screen, on an NVIDIA card. Measured on 2026-12-28 as the working set on an isolated desktop, with 0.3.2 and mpv options changed one at a time:
+
+- **CUDA** takes about 97 MB of the start screen. mpv loads it as soon as it can draw, to hand decoded pictures to OpenGL on the graphics card. Without it (`gpu-hwdec-interop=no`) the start screen needs 80 MB.
+- **`d3d11va-copy` instead** saves 42 MB with a 1080p film but copies every picture through main memory. With 4K60 HEVC it used 65% of a processor core instead of 11%, and 527 MB instead of 445 MB. So CUDA stays.
+- **Loading CUDA with the first film** would only help the start screen, and that film would open about 0.2 seconds later.
+- **No real difference** (5 MB or less): the size of the demuxer cache, decoder threads, spare frames, subtitle fonts, sound, the `fast` profile and an 8-bit framebuffer.
+
 ## Dependency updates
 
 `vendor/` holds two changed packages. Repeat the changes when Slint is updated, as [the one for winit](../vendor/i-slint-backend-winit/GLINT-PATCH.md) and [the one for `icu_segmenter_data`](../vendor/icu_segmenter_data/GLINT-PATCH.md) describe. Then write the notices again with `python third_party_notices.py`.
