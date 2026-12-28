@@ -1,0 +1,117 @@
+# Development
+
+Glissade targets Windows x64 and is developed on Windows 10 with Rust 1.99.1 and the GNU toolchain. mpv plays the video, and Slint 1.18.1 with winit and FemtoVG/OpenGL draws the controls over it.
+
+## Set up a checkout
+
+Install [Rust](https://rust-lang.org/tools/install/) with the GNU toolchain, and a matching MinGW-w64 whose `windres` and `ar` are on PATH for the icon of the executable. The tests need Python 3.9 or newer, and FFmpeg on PATH to generate their videos.
+
+```powershell
+git clone https://github.com/cheng0810/glissade.git
+cd glissade
+.\fetch-mpv.ps1
+.\build.cmd
+.\target\release\glissade.exe "C:\Videos\film.mkv"
+```
+
+`fetch-mpv.ps1` downloads a pinned libmpv build into `.tools/mpv` and checks its hash. It needs 7-Zip or MSYS2's `bsdtar`. The build copies `libmpv-2.dll` into `target/release/mpv`, where Glissade loads it. To change the version, see [Windows packages](packaging.md#the-libmpv-build).
+
+The wrappers use the installed Rust toolchain. A portable one in `.tools/rust` is used instead when it exists. Git ignores that folder.
+
+## Commands
+
+Run them from the root of the repository.
+
+| Command | Result |
+| --- | --- |
+| `.\build.cmd` | Builds `target/release/glissade.exe` |
+| `.\build.cmd test` | Unit tests |
+| `.\build.cmd check` | Checks the types only |
+| `.\build.cmd fmt-check` | Checks the formatting of the Rust source |
+| `.\build.cmd gui-test` | Plays generated videos on an isolated desktop and checks the picture. Needs Python and FFmpeg |
+| `.\package.cmd` | An installer and a portable ZIP in `dist/`. Needs Inno Setup 7 and Python |
+| `python package_test.py dist\0.3.1` | Installs, opens, updates and removes the package on an isolated desktop, under a name of its own |
+| `python third_party_notices.py` | Writes the notices again after dependencies change |
+| `python update_test.py` | After `gui-test`: updates an installed test copy from a server on this computer |
+| `python media_keys_test.py` | After `gui-test`: presses the media keys through Windows. A window shows for some seconds |
+| `python launch_test.py` | After `gui-test`: how long the first frame and the first picture take |
+
+`gui-test` has a target folder of its own, `target/self-test`, so it never replaces the usual program. Its videos, pictures and reports are in `test-output`. `package_test.py` leaves its evidence in `target/package-test`.
+
+## How it fits together
+
+| File | Responsibility |
+| --- | --- |
+| `src/mpv.rs` | libmpv's client API, loaded from `mpv/` beside the executable |
+| `src/video.rs` | mpv's render API, drawing into Slint's OpenGL framebuffer, between the bars in a window |
+| `src/view.rs`, `ui/picture.slint` | How one film is shown: proportions, size and rotation |
+| `src/glass.rs`, `src/gl.rs` | The blurred video behind panels and in the bars |
+| `src/preview.rs` | Timeline pictures, from a second mpv on its own thread |
+| `src/still.rs` | The first picture of a film while the player still loads |
+| `src/main.rs` | Player state, commands and window events |
+| `src/settings.rs`, `src/keys.rs` | The choices and the keys: how they are saved, and what they mean |
+| `src/panel.rs`, `ui/settings-panel.slint` | The settings panel |
+| `src/lang.rs`, `lang/` | Chinese and English texts |
+| `src/single.rs`, `src/window_state.rs` | One window for all videos, and its place |
+| `src/folder.rs` | The videos beside the one that plays |
+| `src/playlist.rs`, `ui/film-list.slint` | The playlist |
+| `src/mini.rs`, `ui/mini.slint` | The mini window |
+| `src/memory.rs` | What is kept between launches |
+| `src/update.rs`, `src/web.rs` | Looking for a new version, downloading and installing it |
+| `src/awake.rs` | Keeping the screen on |
+| `src/media_keys.rs` | Media keys, and the title that Windows shows for them |
+| `src/pictures.rs` | The folder for screenshots, `Glissade` among the user's pictures |
+| `src/title_bar.rs`, `vendor/` | From Glint |
+| `src/self_test.rs`, `gui_test.py` | The integration test |
+| `ui/main.slint` | The window, the controls and how far subtitles move |
+| `ui/context-menu.slint` | The right-click menu |
+| `ui/chapters.slint` | The list of chapters |
+| `ui/start.slint` | The card on the start screen |
+| `ui/ribbon.slint` | The timeline, drawn as the light of the icon |
+| `ui/hints.slint` | What a key did, for a moment over the video |
+
+[Design](design.md) says how all of it looks, and why.
+
+### Drawing
+
+Slint clears the window, `BeforeRendering` lets mpv draw, and Slint then draws the controls on top. mpv can only draw from the bottom left corner, so in a window it draws into a buffer of its own that is copied above the bar. Glass starts from that buffer: `src/glass.rs` makes it small, blurs it and draws it where `panes` in `ui/main.slint` says, before Slint draws the panels. Commands to mpv never wait, because mpv may itself be waiting for the UI thread to draw.
+
+HDR video is shown in SDR, because the window has an ordinary OpenGL surface.
+
+### Subtitles
+
+`ui/main.slint` animates `lift`, and each step sets mpv's `sub-pos`. In ASS files, lines with a position of their own stay where they are. Subtitles that are part of the picture cannot move.
+
+### Timeline pictures
+
+They come from the nearest keyframe, so they can be a few seconds off. The second mpv starts with the first one and leaves after 30 unused seconds.
+
+### Saved files
+
+`%LOCALAPPDATA%\Glissade` holds these files. All are plain text, and deleting them forgets everything. `GLISSADE_DATA` names another folder.
+
+| File | Content |
+| --- | --- |
+| `settings.txt` | The settings, the keys, the volume, and the size and last languages of subtitles |
+| `films.txt` | The paths and positions of the last 300 films, whether they were seen to the end, and the two subtitles that showed together |
+| `playlist.txt` | The paths of a playlist that was arranged |
+| `window.txt`, `mini.txt` | The places of the window and the mini window |
+| `update/` | When Glissade last looked for a new version, and a downloaded installer |
+
+How updates work is in [Windows packages](packaging.md#updates).
+
+## Launch time
+
+`python launch_test.py` starts the test build 15 times on an isolated desktop, alone and with a 1080p60 H.264 video, and prints the medians. Give it several test builds to compare them.
+
+| 0.3.0, from starting the program | Median |
+| --- | ---: |
+| Start screen | 347 ms |
+| Window with the first picture of the video | 348 ms |
+| The video plays | 681 ms |
+
+Measured on 2026-12-28 with a Ryzen 5 5600X, a GeForce RTX 4070 and Windows 10, while other programs kept the processor busy. Other video players were not measured. The first picture is shown early only for SDR films that start from the beginning. HDR and turned films, changed picture settings and films that go on from the middle show it once they play.
+
+## Dependency updates
+
+`vendor/` holds two changed packages. Repeat the changes when Slint is updated, as [the one for winit](../vendor/i-slint-backend-winit/GLINT-PATCH.md) and [the one for `icu_segmenter_data`](../vendor/icu_segmenter_data/GLINT-PATCH.md) describe. Then write the notices again with `python third_party_notices.py`.
