@@ -349,6 +349,10 @@ impl Player {
 
     /// The next step: download, stop downloading, or install.
     fn go_on_with_update(&self) {
+        if just_ended(self.updates.ended.take()) {
+            self.cancel_late();
+            return;
+        }
         if self.updates.state.get() == State::Found
             && let Some(folder) = folder()
         {
@@ -365,7 +369,6 @@ impl Player {
                 self.show_update(State::Found);
                 self.hide_update();
             }
-            State::Ready if just_ended(self.updates.ended.get()) => {}
             State::Ready => {
                 self.updates.again.set(true);
                 if let Some(ui) = self.ui.upgrade() {
@@ -373,6 +376,21 @@ impl Player {
                 }
             }
         }
+    }
+
+    /// Cancel was pressed just as the download ended, well or badly.
+    fn cancel_late(&self) {
+        if let Some(folder) = folder() {
+            let _ = std::fs::remove_file(folder.join(setup_name(&self.updates.version.borrow())));
+        }
+        self.show_update(State::Found);
+        self.hide_update();
+    }
+
+    /// As if the download had ended only now.
+    #[cfg(feature = "self-test")]
+    pub fn end_download_now(&self) {
+        self.updates.ended.set(Some(Instant::now()));
     }
 
     fn download_update(&self) {
@@ -414,7 +432,7 @@ impl Player {
     }
 
     fn update_downloaded(&self, done: bool) {
-        self.updates.ended.set(done.then(Instant::now));
+        self.updates.ended.set(Some(Instant::now()));
         self.show_update(if done { State::Ready } else { State::Found });
         if done {
             let version = self.updates.version.borrow();
@@ -531,7 +549,7 @@ mod tests {
     }
 
     #[test]
-    fn a_late_cancel_does_not_restart() {
+    fn only_a_press_right_after_the_end_is_a_cancel() {
         assert!(just_ended(Some(Instant::now())));
         assert!(!just_ended(Instant::now().checked_sub(MEANT_CANCEL)));
         assert!(!just_ended(None));

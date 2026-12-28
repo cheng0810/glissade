@@ -113,6 +113,7 @@ def main():
         assert states == ['1', '1', '2', '1', '3'], states
         assert 0 < float(report['part']) < 1
         assert (report['ready.off'], report['ready.on']) == ('0', '3'), 'The switch did not take the update away and bring it back'
+        assert (report['late'], report['late.on'], report['again']) == ('1 |', '1', '3'), 'A cancel right after the end was not one'
         assert package.shortcut_state() == shortcuts, 'A real shortcut changed'
     finally:
         server.shutdown()

@@ -765,8 +765,16 @@ fn update_steps() -> VecDeque<Step> {
             t.note("ready.off", t.ui.get_update_state());
             switch(t, true);
             t.note("ready.on", t.ui.get_update_state());
-            t.right_click(400., 150.);
+            t.player.end_download_now();
+            t.ui.invoke_go_on_with_update();
+            say(t, "late");
+            // Not found again either.
+            switch(t, false);
+            switch(t, true);
+            t.note("late.on", t.ui.get_update_state());
+            t.ui.invoke_go_on_with_update();
         };
+        5000 => |t| { t.note("again", t.ui.get_update_state()); t.right_click(400., 150.); };
         300 => |t| { t.picture("ready-menu"); t.key("\u{1b}"); t.ui.set_settings_open(true); };
         // Installs it from the settings.
         300 => |t| {
