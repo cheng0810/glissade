@@ -30,7 +30,7 @@ Run them from the root of the repository.
 | `.\build.cmd fmt-check` | Checks the formatting of the Rust source |
 | `.\build.cmd gui-test` | Plays generated videos on an isolated desktop and checks the picture. Needs Python and FFmpeg |
 | `.\package.cmd` | An installer and a portable ZIP in `dist/`. Needs Inno Setup 7 and Python |
-| `python package_test.py dist\0.3.2` | Installs, opens, updates and removes the package on an isolated desktop, under a name of its own |
+| `python package_test.py dist\1.0.0` | Installs, opens, updates and removes the package on an isolated desktop, under a name of its own |
 | `python third_party_notices.py` | Writes the notices again after dependencies change |
 | `python update_test.py` | After `gui-test`: updates an installed test copy from a server on this computer |
 | `python media_keys_test.py` | After `gui-test`: presses the media keys through Windows. A window shows for some seconds |

@@ -73,7 +73,7 @@ Time from starting the program until the film is on the screen, and until it mov
 - **Memory and size:** MPC-HC needs the least of both.
 - **Test film:** 1080p60 H.264 with sound, already in Windows' cache.
 - **Test system:** Ryzen 5 5600X, 32 GB of memory, GeForce RTX 4070, NVMe SSD, Windows 10 22H2, 2560 × 1440 screen at 125% scaling.
-- **Test date:** 2026-12-28.
+- **Test date:** 2026-12-28, with 0.3.2, the last test version before 1.0.0.
 
 See [Launch time](docs/development.md#launch-time) for the test method.
 
@@ -110,7 +110,7 @@ Requires Windows 10 x64. Download one of these packages from [Releases](https://
 | **Installer** `setup.exe` | Run the installer. It needs no administrator and does not change your default video player, which you can set from the settings of Glissade, under General. |
 | **Portable** `portable.zip` | Extract the whole archive, then run `glissade.exe`. Keep the `mpv` folder beside it. |
 
-The installed edition can update itself, and the portable one opens the download page. The packages are not code-signed, so Windows may show a warning. This document describes version 0.3.2. Up to 0.2.9 the program was called Glide.
+The installed edition can update itself, and the portable one opens the download page. The packages are not code-signed, so Windows may show a warning. This document describes version 1.0.0.
 
 ## Keyboard shortcuts
 
