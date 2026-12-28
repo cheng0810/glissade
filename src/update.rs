@@ -105,13 +105,13 @@ fn folder() -> Option<PathBuf> {
     Some(memory::folder()?.join("update"))
 }
 
-/// Downloads the installer, and keeps it only when its hash is the one in the list.
-fn fetch(source: &str, version: &str, mut step: impl FnMut(f32) -> bool) -> Option<()> {
+/// Downloads the installer, and leaves it as `setup.part` only when its hash is the one in the list.
+fn fetch(source: &str, version: &str, step: impl FnMut(f32) -> bool) -> Option<PathBuf> {
     let from = format!("{source}/download/v{version}");
     let list = web::download(&format!("{from}/SHA256SUMS.txt"), LONGEST_LIST, |_| true)?;
     let name = setup_name(version);
     let wanted = listed(std::str::from_utf8(&list).ok()?, &name)?;
-    let setup = web::download(&format!("{from}/{name}"), LONGEST_SETUP, &mut step)?;
+    let setup = web::download(&format!("{from}/{name}"), LONGEST_SETUP, step)?;
     if web::sha256(&setup)? != wanted {
         return None;
     }
@@ -119,12 +119,16 @@ fn fetch(source: &str, version: &str, mut step: impl FnMut(f32) -> bool) -> Opti
     std::fs::create_dir_all(&folder).ok()?;
     let part = folder.join("setup.part");
     std::fs::write(&part, setup).ok()?;
-    // Stopped after its last byte had come.
-    if !step(1.) {
+    Some(part)
+}
+
+/// Makes the download an installer to run, or removes it when it was stopped after its last byte.
+fn keep(part: &Path, version: &str, stopped: bool) -> bool {
+    if stopped {
         let _ = std::fs::remove_file(part);
-        return None;
+        return false;
     }
-    std::fs::rename(part, folder.join(name)).ok()
+    std::fs::rename(part, part.with_file_name(setup_name(version))).is_ok()
 }
 
 /// Whether the installer put Glissade here. The portable edition is replaced by hand.
@@ -389,12 +393,13 @@ impl Player {
                 !stop.load(Ordering::Relaxed)
             });
             let _ = slint::invoke_from_event_loop(move || {
-                with_player(|player| {
-                    // Stopped meanwhile, and perhaps begun again.
-                    if !stop.load(Ordering::Relaxed) {
-                        player.update_downloaded(done.is_some());
-                    }
-                });
+                // Stopped meanwhile, and perhaps begun again. Only this thread stops a download, so
+                // none can be stopped between the question and the answer.
+                let stopped = stop.load(Ordering::Relaxed);
+                let done = done.is_some_and(|part| keep(&part, &version, stopped));
+                if !stopped {
+                    with_player(|player| player.update_downloaded(done));
+                }
             });
         });
     }
@@ -498,6 +503,21 @@ mod tests {
         let kept = folder.join(setup_name("1.1.0")).exists() && folder.join("seen.txt").exists();
         std::fs::remove_dir_all(&folder).unwrap();
         assert!(kept && left == 2);
+    }
+
+    #[test]
+    fn a_stopped_download_leaves_no_installer() {
+        let folder = std::env::temp_dir().join(format!("glissade-stop-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (part, setup) = (folder.join("setup.part"), folder.join(setup_name("1.5.0")));
+        std::fs::write(&part, "new").unwrap();
+        let stopped = keep(&part, "1.5.0", true);
+        let left = part.exists() || setup.exists();
+        std::fs::write(&part, "new").unwrap();
+        let kept = keep(&part, "1.5.0", false);
+        let ready = !part.exists() && setup.exists();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(!stopped && !left && kept && ready);
     }
 
     #[test]
