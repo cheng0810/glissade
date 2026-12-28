@@ -56,6 +56,17 @@ After `gui-test`, `python update_test.py` updates an installed test copy from a 
 
 `fetch-mpv.ps1` names the libmpv build and its hash, and `packaging/mpv-READ-ME.txt` tells users which one it is. Change them together.
 
+mpv is only updated with Glissade: the installer carries it, so one update brings both. Look for a newer build before every release, and make a release for it alone when mpv or FFmpeg repairs a security problem. Films come from anywhere, so that matters more here than new functions. After a change run every test, since a new mpv can change how films look or start.
+
+The builds stay on their page for about two months. So the archive is also kept in the release `mpv-<date>` of this repository, where `fetch-mpv.ps1` looks when the first address fails. The hash is the same for both. The release also holds the source code of mpv, FFmpeg and the build scripts at the commits of the build, as the GPL asks of whoever passes the library on.
+
+## Releasing
+
+1. Look for a newer libmpv build, as above.
+2. Raise the version, then run `python security_check.py`, the tests, `package.cmd` and `package_test.py`.
+3. Push the commit, tag it `v<version>` and push the tag. Never move a tag or replace a published file.
+4. Create the release from the tag with the three files of `dist/<version>`, and say that the packages are unsigned. For a new libmpv build, create `mpv-<date>` first, with `--latest=false`, so that Glissade does not take it for a new version of itself.
+
 ## Updates
 
 Once a day, ten seconds after the start, Glissade asks `github.com` for the latest release. It sends nothing about the user or the films, and **Look for updates** in the settings turns it off.

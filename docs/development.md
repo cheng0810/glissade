@@ -114,7 +114,26 @@ How updates work is in [Windows packages](packaging.md#updates).
 | Window with the first picture of the video | 348 ms |
 | The video plays | 681 ms |
 
-Measured on 2026-12-28 with a Ryzen 5 5600X, a GeForce RTX 4070 and Windows 10, while other programs kept the processor busy. Other video players were not measured. The first picture is shown early only for SDR films that start from the beginning. HDR and turned films, changed picture settings and films that go on from the middle show it once they play.
+Measured on 2026-12-28 with a Ryzen 5 5600X, a GeForce RTX 4070 and Windows 10, while other programs kept the processor busy. The first picture is shown early only for SDR films that start from the beginning. HDR and turned films, changed picture settings and films that go on from the middle show it once they play.
+
+These times end when the test build has drawn. On the real screen, with the window that Windows opens around it, the same takes longer, and that is what the comparison in the README shows:
+
+- **Film:** 1080p60 H.264 with silent sound. Four plain colors fill its first 0.1 seconds, and four others the rest.
+- **Timing:** a script starts the player and reads the real screen about every 15 ms (25 ms for Windows Media Player) until it finds the first colors and then the others. The film plays from the moment of the second ones, less their 0.1 seconds. Players that never showed the first colors were already playing when their picture came.
+- **Launches:** nine per player, in random order. The first is left out, and the README shows the median of the rest. None failed.
+- **Settings:** each player keeps its defaults, with folders of its own. The question about updates was turned off in MPC-HC, and the one about privacy in VLC. VLC, MPC-HC and mpv.net are the portable ZIPs, and Glissade is the installed edition.
+- **Windows Media Player** is opened through its app interface, and its window is raised so that nothing covers it.
+- **Memory** is the working set of all the processes of the player one second after the film plays, in millions of bytes like the sizes of the ZIP files.
+
+| 2026-12-28, fastest to slowest | First picture | Playing |
+| --- | ---: | ---: |
+| Glissade 0.3.2 | 516–550 ms | 600–656 ms |
+| VLC 3.0.24 | 665–697 ms | 665–697 ms |
+| Windows Media Player 11.2610.16.0 | 673–701 ms | 673–701 ms |
+| mpv.net 7.1.2.0 | 750–900 ms | 750–900 ms |
+| MPC-HC 2.8.7 | 897–963 ms | 943–998 ms |
+
+Only opening one film was compared, not a first launch after Windows starts, other formats or playing itself.
 
 ## Dependency updates
 

@@ -1,10 +1,11 @@
 # README screenshots
 
-These pictures show the running application, version 0.3.0, in English (`*.en.webp`) and Traditional Chinese (`*.zh.webp`):
+These pictures show the running application, versions 0.3.0 and 0.3.2, in English (`*.en.webp`) and Traditional Chinese (`*.zh.webp`):
 
 - `player` shows a video in a window, with the pointer on the timeline.
 - `controls` shows full screen while the controls rise and the subtitle moves up. It is put together from several runs with the clock standing still, and slower than in the program.
 - `chapters` shows the list of chapters.
+- `repeat` shows a part that repeats, from version 0.3.2.
 - `playlist` shows the videos of a folder. The first was seen to its end, and the second in part.
 - `start` shows the start screen with two unfinished films.
 

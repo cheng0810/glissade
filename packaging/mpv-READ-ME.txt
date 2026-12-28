@@ -3,8 +3,9 @@ libmpv-2.dll plays the video. It is mpv, with FFmpeg and other libraries built i
 Build:    mpv-dev-x86_64-20261210-git-afd386480c, unchanged
 From:     https://github.com/shinchiro/mpv-winbuild-cmake (release 20261210)
 Sources:  https://github.com/mpv-player/mpv (commit afd386480c)
-          https://github.com/FFmpeg/FFmpeg
+          https://github.com/FFmpeg/FFmpeg (commit a08586ab6)
           The build scripts above name the other libraries and their sources.
+          Copies: https://github.com/cheng0810/glissade/releases/tag/mpv-20261210
 
 mpv is Copyright (C) the mpv developers and MPlayer authors. This build is used under the GNU
 General Public License, version 3; see LICENSE.txt beside glissade.exe.

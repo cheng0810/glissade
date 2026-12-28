@@ -19,16 +19,12 @@
 </p>
 
 <p align="center">
-    <strong>In internal testing. There is no release to download yet.</strong>
-</p>
-
-<p align="center">
     <img src="assets/readme/player.en.webp" alt="Glissade playing a film of a mountain lake at sunset, with a picture of a later chapter above the timeline">
 </p>
 
 <table align="center">
     <tr>
-        <td align="center" width="33%"><h3>0.35 s</h3>to the first picture<br><sub><a href="docs/development.md#launch-time">1080p video, from starting the program</a></sub></td>
+        <td align="center" width="33%"><h3>0.53 s</h3>to the first picture of a film<br><sub><a href="#performance-comparison">Windows Media Player: 0.68 s</a></sub></td>
         <td align="center" width="33%"><h3>Glass</h3>controls that make room<br><sub>and subtitles that move out of the way</sub></td>
         <td align="center" width="33%"><h3>0</h3>ads, accounts or tracking<br><sub>free and open source</sub></td>
     </tr>
@@ -53,6 +49,27 @@ Glissade is an open-source video player for Windows, designed for a fast start a
 - **Privacy:** no ads, accounts or tracking. Glissade goes online only to look for a new version, which can be turned off.
 - **Languages:** English and Traditional Chinese.
 
+## Performance comparison
+
+Time from starting the program until the film is on the screen, and until it moves, as the median of eight launches. Lower is better.
+
+| Player and version | First picture | Playing | Memory | ZIP |
+| --- | ---: | ---: | ---: | ---: |
+| **Glissade 0.3.2** | **527 ms** | **614 ms** | 246 MB | 53.2 MB |
+| [VLC](https://www.videolan.org/vlc/) 3.0.24 | 683 ms | 683 ms | 185 MB | 82.8 MB |
+| Windows Media Player 11.2610.16.0 | 683 ms | 683 ms | 189 MB | Built in |
+| [mpv.net](https://github.com/mpvnet-player/mpv.net) 7.1.2.0 | 783 ms | 783 ms | 289 MB | 114.2 MB |
+| [MPC-HC](https://github.com/clsid2/mpc-hc) 2.8.7 | 924 ms | 964 ms | **115 MB** | **29.8 MB** |
+
+- **First picture:** Glissade shows the first picture while the player still loads, so the film moves a little later. It does this for SDR films that start from the beginning.
+- **Playing:** mpv.net uses mpv as well, so it shows best what Glissade itself adds or saves.
+- **Memory and size:** MPC-HC needs the least of both.
+- **Test film:** 1080p60 H.264 with sound, already in Windows' cache.
+- **Test system:** Ryzen 5 5600X, 32 GB of memory, GeForce RTX 4070, NVMe SSD, Windows 10 22H2, 2560 × 1440 screen at 125% scaling.
+- **Test date:** 2026-12-28.
+
+See [Launch time](docs/development.md#launch-time) for the test method.
+
 ## Screenshots
 
 **Controls and subtitles in full screen**
@@ -69,16 +86,17 @@ The glass is the video itself, blurred. The **Low power** picture quality does w
 
 ![A lavender field, with a glass panel that lists five videos and how far each was watched](assets/readme/playlist.en.webp)
 
+**Repeating a part**
+
+![A waterfall among autumn trees, with the marks A and B on the timeline and their times in the bar](assets/readme/repeat.en.webp)
+
 **Start screen**
 
 ![A dusk sky, with a glass card to open a video or go on with one of two unfinished films](assets/readme/start.en.webp)
 
 ## Installation
 
-> [!NOTE]
-> No version has been released yet. Until then, [build Glissade from source](#building-from-source).
-
-Requires Windows 10 x64. A release will have two packages:
+Requires Windows 10 x64. Download one of these packages from [Releases](https://github.com/cheng0810/glissade/releases/latest):
 
 | Package | Usage |
 | --- | --- |

@@ -2,13 +2,19 @@
 $ErrorActionPreference = 'Stop'
 $name = 'mpv-dev-x86_64-20261210-git-afd386480c.7z'
 $hash = '9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5'
-$url = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/$name"
+$urls = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/$name",
+    # The builds above are removed after some weeks.
+    "https://github.com/cheng0810/glissade/releases/download/mpv-20261210/$name"
 $archive = Join-Path $PSScriptRoot ".tools\mpv-dl\$name"
 $target = Join-Path $PSScriptRoot '.tools\mpv'
 New-Item -ItemType Directory -Force (Split-Path $archive), $target | Out-Null
 if (-not (Test-Path $archive)) {
     [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
-    Invoke-WebRequest $url -OutFile $archive -UseBasicParsing
+    foreach ($url in $urls) {
+        try { Invoke-WebRequest $url -OutFile $archive -UseBasicParsing; break }
+        catch { Write-Warning "$url could not be downloaded: $_" }
+    }
+    if (-not (Test-Path $archive)) { throw "Unable to download $name." }
 }
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $hash) { throw "Unexpected checksum: $archive" }
 # The tar in Windows 10 cannot read this archive.
