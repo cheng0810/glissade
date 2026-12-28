@@ -47,6 +47,7 @@ Run them from the root of the repository.
 | `src/view.rs`, `ui/picture.slint` | How one film is shown: proportions, size and rotation |
 | `src/glass.rs`, `src/gl.rs` | The blurred video behind panels and in the bars |
 | `src/preview.rs` | Timeline pictures, from a second mpv on its own thread |
+| `src/subtitles.rs` | What subtitles are called, their order in the menu, and the place of a second one |
 | `src/still.rs` | The first picture of a film while the player still loads |
 | `src/main.rs` | Player state, commands and window events |
 | `src/settings.rs`, `src/keys.rs` | The choices and the keys: how they are saved, and what they mean |
