@@ -292,8 +292,8 @@ export component SettingsPanel inherits DarkGlass {
                 Row { height: 36px; label: @tr("恢復預設按鍵"); Middle { Chip { label: @tr("恢復預設按鍵"); text: @tr("恢復"); clicked => { root.capturing = -1; root.reset-keys(); } } } }
             }
             if root.tab == 5: VerticalLayout {
+                SegmentRow { label: @tr("語言"); options: [@tr("自動"), "\u{4e2d}\u{6587}", "English"]; index: root.s.language; chosen(i) => { root.s.language = i; root.apply(); } }
                 if root.offer-default-app: Row { label: @tr("預設播放器"); Middle { Chip { label: @tr("預設播放器"); text: @tr("開啟 Windows 設定"); ink: Look.action; clicked => { root.open-default-apps(); } } } }
-                SelectRow { label: @tr("介面語言"); options: [@tr("跟隨 Windows"), @tr("繁體中文"), "English"]; index: root.s.language; chosen(i) => { root.s.language = i; root.apply(); } }
                 SwitchRow { label: @tr("記住視窗大小和位置"); on: root.s.remember-window; toggled => { root.s.remember-window = !root.s.remember-window; root.apply(); } }
                 SwitchRow { label: @tr("新影片開在同一個視窗"); on: root.s.single-window; toggled => { root.s.single-window = !root.s.single-window; root.apply(); } }
                 StepperRow { label: @tr("全螢幕控制列收起"); text: tenths(root.s.idle); stepped(by) => { root.s.idle = clamp(round(root.s.idle * 10 + by * 2) / 10, 0.4, 10); root.apply(); } reset => { root.s.idle = 1.2; root.apply(); } }

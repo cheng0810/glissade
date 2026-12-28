@@ -257,11 +257,8 @@ msgstr "Usual keys"
 msgid "恢復"
 msgstr "Restore"
 
-msgid "介面語言"
+msgid "語言"
 msgstr "Language"
-
-msgid "跟隨 Windows"
-msgstr "Follow Windows"
 
 msgid "記住視窗大小和位置"
 msgstr "Remember the window"
