@@ -667,6 +667,14 @@ fn keyboard_steps() -> VecDeque<Step> {
     }
 }
 
+/// Looking for updates, in the settings.
+fn switch(t: &Test, on: bool) {
+    let mut settings = t.ui.get_settings();
+    settings.updates = on;
+    t.ui.set_settings(settings);
+    t.ui.invoke_apply_settings();
+}
+
 /// Where a new version shows, and when its message does. `gui_test.py` is the server.
 fn news_steps() -> VecDeque<Step> {
     fn note(t: &Test, name: &str) {
@@ -680,18 +688,13 @@ fn news_steps() -> VecDeque<Step> {
         t.note(name, format!("{} [{}] [{message}]", state.0, state.1));
         t.picture(name);
     }
-    fn switch(t: &Test, on: bool) {
-        let mut settings = t.ui.get_settings();
-        settings.updates = on;
-        t.ui.set_settings(settings);
-        t.ui.invoke_apply_settings();
-    }
     steps! {
         1500 => |t| { note(t, "off"); t.ui.invoke_toggle_fullscreen(); };
         900 => |t| switch(t, true);
         2500 => |t| t.player.wake();
         300 => |t| {
             note(t, "full");
+            t.note("full.told", crate::memory::folder().unwrap().join("update/announced.txt").exists());
             t.note_point("full.dot", t.ui.get_panel_width() - 88. + 10.5, t.ui.get_panel_y() + 70. - 10.5);
             rest(&t.ui);
         };
@@ -718,9 +721,10 @@ fn news_steps() -> VecDeque<Step> {
             note(t, "settings");
             t.click(t.ui.get_settings_x() + 100., t.ui.get_settings_y() + 48. + 18.);
         };
-        500 => |t| { note(t, "stopped"); t.ui.set_settings_tab(5); switch(t, false); };
+        500 => |t| { note(t, "stopped"); t.ui.set_settings_tab(5); t.ui.invoke_go_on_with_update(); };
+        900 => |t| { t.note("part", t.ui.get_update_part()); switch(t, false); };
         300 => |t| { note(t, "switched-off"); switch(t, true); };
-        1500 => |t| note(t, "on-again");
+        1500 => |t| { note(t, "on-again"); t.note("part.after", t.ui.get_update_part()); };
     }
 }
 
@@ -755,7 +759,14 @@ fn update_steps() -> VecDeque<Step> {
         };
         500 => move |t| { say(t, "stopped"); t.right_click(400., 150.); };
         300 => |t| { t.picture("menu"); t.key("\u{1b}"); t.ui.invoke_go_on_with_update(); };
-        5000 => move |t| { say(t, "ready"); t.right_click(400., 150.); };
+        5000 => move |t| {
+            say(t, "ready");
+            switch(t, false);
+            t.note("ready.off", t.ui.get_update_state());
+            switch(t, true);
+            t.note("ready.on", t.ui.get_update_state());
+            t.right_click(400., 150.);
+        };
         300 => |t| { t.picture("ready-menu"); t.key("\u{1b}"); t.ui.set_settings_open(true); };
         // Installs it from the settings.
         300 => |t| {

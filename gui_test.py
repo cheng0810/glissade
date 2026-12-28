@@ -186,9 +186,9 @@ def releases(version, asked):
                 self.end_headers()
                 return
             name = f'Glissade-{version}-windows-x64-setup.exe'
-            body = f'{"0" * 64}  {name}\r\n'.encode() if self.path.endswith('.txt') else bytes(1000)
+            body = f'{"0" * 64}  {name}\r\n'.encode() if self.path.endswith('.txt') else bytes(100000)
             self.send_response(200)
-            self.send_header('Content-Length', str(len(body) if self.path.endswith('.txt') else 100000))
+            self.send_header('Content-Length', str(len(body) if self.path.endswith('.txt') else 10000000))
             self.end_headers()
             try:
                 self.wfile.write(body)
@@ -256,7 +256,7 @@ def check_news(reports, failures):
     gold = lambda name, key='dot': near(pixel(OUTPUT / f'news/{name}.ppm', *point(key)))
     offer = '[有新版 99.0.0|更新]'
     check(first['off'] == '0 [] []' and not gold('off'), f"turned off, nothing is said of a new version {first['off']}", failures)
-    check(first['full'] == '1 [更新到 99.0.0…] []' and gold('full', 'full.dot') and not gold('rested', 'full.dot'),
+    check(first['full'] == '1 [更新到 99.0.0…] []' and first['full.told'] == 'false' and gold('full', 'full.dot') and not gold('rested', 'full.dot'),
           f"in full screen only the dot shows, and leaves with the bar {first['full']}", failures)
     check(first['message'].endswith(offer) and reports['told'] == '99.0.0', f"the message follows in the window {first['message']}", failures)
     x, y = point('message.at')
@@ -268,6 +268,7 @@ def check_news(reports, failures):
     check(first['settings'].startswith('2 ') and first['stopped'] == '1 [更新到 99.0.0…] []', f"the first row of the settings goes on with that {first['stopped']}", failures)
     check(first['switched-off'] == '0 [] []' and not gold('switched-off') and first['on-again'] == '1 [更新到 99.0.0…] []',
           f"the switch takes all of it away and brings it back in silence {first['switched-off'], first['on-again']}", failures)
+    check(float(first['part']) > 0 == float(first['part.after']), f"and stops a download {first['part'], first['part.after']}", failures)
     known, day, later, untold = (reports[f'news-{name}'] for name in ('known', 'day', 'later', 'untold'))
     check((known['news'], known['asked']) == ('1 [下載 99.0.0…] [|]', 0) and (day['news'], day['asked']) == ('1 [下載 99.0.0…] [|]', 1),
           f"the same version is announced once, also after a day {known['news'], day['news'], day['asked']}", failures)

@@ -106,12 +106,12 @@ fn folder() -> Option<PathBuf> {
 }
 
 /// Downloads the installer, and keeps it only when its hash is the one in the list.
-fn fetch(source: &str, version: &str, step: impl FnMut(f32) -> bool) -> Option<()> {
+fn fetch(source: &str, version: &str, mut step: impl FnMut(f32) -> bool) -> Option<()> {
     let from = format!("{source}/download/v{version}");
     let list = web::download(&format!("{from}/SHA256SUMS.txt"), LONGEST_LIST, |_| true)?;
     let name = setup_name(version);
     let wanted = listed(std::str::from_utf8(&list).ok()?, &name)?;
-    let setup = web::download(&format!("{from}/{name}"), LONGEST_SETUP, step)?;
+    let setup = web::download(&format!("{from}/{name}"), LONGEST_SETUP, &mut step)?;
     if web::sha256(&setup)? != wanted {
         return None;
     }
@@ -119,6 +119,11 @@ fn fetch(source: &str, version: &str, step: impl FnMut(f32) -> bool) -> Option<(
     std::fs::create_dir_all(&folder).ok()?;
     let part = folder.join("setup.part");
     std::fs::write(&part, setup).ok()?;
+    // Stopped after its last byte had come.
+    if !step(1.) {
+        let _ = std::fs::remove_file(part);
+        return None;
+    }
     std::fs::rename(part, folder.join(name)).ok()
 }
 
