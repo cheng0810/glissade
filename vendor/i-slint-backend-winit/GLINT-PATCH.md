@@ -19,6 +19,8 @@ Modified files:
 - winitwindowadapter.rs: turn off the window's DWM transitions before it is first
   shown, on 2026-12-25. Windows would fade it in for about 0.1 seconds. Glint turns
   them back on after the launch, so minimizing and maximizing are animated.
+- winitwindowadapter.rs, in Glissade only: keep the window cloaked until its first
+  frame is drawn, on 2026-12-28. Windows showed it white for about 0.19 seconds.
 
 This changes the timing of unsupported-driver failure. It is appropriate for
 this single-renderer application; review the patch before adding other renderer

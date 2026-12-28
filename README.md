@@ -51,7 +51,13 @@ Glissade is an open-source video player for Windows, designed for a fast start a
 
 ## Performance comparison
 
-Time from starting the program until the film is on the screen, and until it moves, as the median of eight launches. Lower is better.
+<p align="center">
+    <img src="assets/readme/opening.en.webp" alt="The same film opening in Glissade after 0.47 seconds and in Windows Media Player after 0.65 seconds, side by side">
+    <br>
+    <sub>One recorded launch of each program with the same film, at real speed.</sub>
+</p>
+
+Time from starting the program until the film is on the screen, and until it moves, as the median of eight launches measured separately from the recording. Lower is better.
 
 | Player and version | First picture | Playing | Memory | ZIP |
 | --- | ---: | ---: | ---: | ---: |
@@ -143,7 +149,7 @@ Glissade is written in Rust with Slint. After [setting up the development enviro
 .\target\release\glissade.exe "C:\Videos\film.mkv"
 ```
 
-See also [Design](docs/design.md) and [Packaging](docs/packaging.md).
+See also [Design](docs/design.md), [Packaging](docs/packaging.md) and [Security](SECURITY.md).
 
 ## License
 

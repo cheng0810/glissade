@@ -414,6 +414,9 @@ pub struct WinitWindowAdapter {
 
     /// Whether the current winit window has presented a frame.
     first_frame_presented: Cell<bool>,
+    /// Glissade: the window is open but not seen, until its first frame is drawn.
+    #[cfg(target_os = "windows")]
+    cloaked: Cell<bool>,
 
     #[cfg(target_arch = "wasm32")]
     virtual_keyboard_helper: RefCell<Option<super::wasm_input_helper::WasmInputHelper>>,
@@ -494,6 +497,8 @@ impl WinitWindowAdapter {
             has_explicit_size: Default::default(),
             pending_resize_event_after_show: Default::default(),
             first_frame_presented: Default::default(),
+            #[cfg(target_os = "windows")]
+            cloaked: Default::default(),
             renderer,
             #[cfg(target_arch = "wasm32")]
             virtual_keyboard_helper: Default::default(),
@@ -862,6 +867,13 @@ impl WinitWindowAdapter {
         #[cfg(target_os = "macos")]
         if !matches!(outcome, Ok(DrawOutcome::Occluded | DrawOutcome::Skipped)) {
             self.reveal_on_first_frame.take();
+        }
+        // An error ends the wait too, so that the window can't stay invisible.
+        #[cfg(target_os = "windows")]
+        if self.cloaked.take()
+            && let Some(window) = self.winit_window()
+        {
+            set_attribute(&window, DWMWA_CLOAK, false);
         }
         if matches!(outcome?, DrawOutcome::Success) {
             self.first_frame_presented.set(true);
@@ -1685,7 +1697,10 @@ impl WinitWindowAdapter {
             // animations back on.
             #[cfg(target_os = "windows")]
             if matches!(visibility, WindowVisibility::ShownFirstTime) {
-                disable_transitions(&winit_window);
+                set_attribute(&winit_window, DWMWA_TRANSITIONS_FORCEDISABLED, true);
+                // Glissade: Windows would show it white until the first frame is drawn.
+                self.cloaked.set(true);
+                set_attribute(&winit_window, DWMWA_CLOAK, true);
             }
             winit_window.set_visible(true);
 
@@ -2425,20 +2440,21 @@ fn canvas_has_explicit_size_set(canvas: &web_sys::HtmlCanvasElement) -> bool {
 }
 
 #[cfg(target_os = "windows")]
-fn disable_transitions(window: &winit::window::Window) {
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_CLOAK, DWMWA_TRANSITIONS_FORCEDISABLED, DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
+};
+
+#[cfg(target_os = "windows")]
+fn set_attribute(window: &winit::window::Window, attribute: DWMWINDOWATTRIBUTE, on: bool) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use windows::Win32::{
-        Foundation::HWND,
-        Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute},
-    };
     if let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) {
-        let disabled: i32 = 1;
+        let value = i32::from(on);
         // SAFETY: the window is alive and the value is a BOOL.
         let _ = unsafe {
             DwmSetWindowAttribute(
-                HWND(handle.hwnd.get() as _),
-                DWMWA_TRANSITIONS_FORCEDISABLED,
-                (&raw const disabled).cast(),
+                windows::Win32::Foundation::HWND(handle.hwnd.get() as _),
+                attribute,
+                (&raw const value).cast(),
                 size_of::<i32>() as u32,
             )
         };

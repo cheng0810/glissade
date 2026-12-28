@@ -51,7 +51,13 @@ Glissade 是一款開源的 Windows 影片播放器，以啟動速度和沉靜�
 
 ## 效能比較
 
-從啟動程式到影片出現在螢幕上，以及到影片開始動的時間，取八次啟動的中位數，數字越小越快。
+<p align="center">
+    <img src="assets/readme/opening.zh.webp" alt="同一部影片並排開啟：Glissade 0.47 秒，Windows 媒體播放器 0.65 秒">
+    <br>
+    <sub>兩個程式各錄一次開啟同一部影片，以實際速度播放。</sub>
+</p>
+
+從啟動程式到影片出現在螢幕上，以及到影片開始動的時間，取八次啟動的中位數（與錄影分開量測），數字越小越快。
 
 | 播放器與版本 | 看到第一格 | 開始播放 | 記憶體 | ZIP |
 | --- | ---: | ---: | ---: | ---: |
@@ -143,7 +149,7 @@ Glissade 使用 Rust 與 Slint 開發。完成[開發環境設定](docs/developm
 .\target\release\glissade.exe "C:\Videos\film.mkv"
 ```
 
-另請參閱[設計](docs/design.md)與[打包](docs/packaging.md)。
+另請參閱[設計](docs/design.md)、[打包](docs/packaging.md)與[安全性](SECURITY.md)（英文）。
 
 ## 授權
 

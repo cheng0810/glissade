@@ -84,7 +84,7 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 
 ### Sizes
 
-Buttons in the control bar are 44 px high. Menu rows are 38 px high.
+Buttons in the control bar are 44 px high. Menu rows are 36 px high, and lower where the window has no room.
 
 ### Only in Glissade
 
