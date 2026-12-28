@@ -19,6 +19,14 @@
 </p>
 
 <p align="center">
+    <a href="https://github.com/cheng0810/glissade/releases/latest"><img src="assets/readme/download.zh.svg" height="48" alt="下載 Windows 版"></a>
+</p>
+
+<p align="center">
+    <a href="https://github.com/cheng0810/glissade/releases">更新內容</a>
+</p>
+
+<p align="center">
     <img src="assets/readme/player.zh.webp" alt="Glissade 正在播放夕陽下的山間湖泊，時間軸上方顯示後面章節的預覽圖">
 </p>
 

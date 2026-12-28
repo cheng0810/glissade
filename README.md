@@ -19,6 +19,14 @@
 </p>
 
 <p align="center">
+    <a href="https://github.com/cheng0810/glissade/releases/latest"><img src="assets/readme/download.en.svg" height="48" alt="Download for Windows"></a>
+</p>
+
+<p align="center">
+    <a href="https://github.com/cheng0810/glissade/releases">What's new</a>
+</p>
+
+<p align="center">
     <img src="assets/readme/player.en.webp" alt="Glissade playing a film of a mountain lake at sunset, with a picture of a later chapter above the timeline">
 </p>
 
