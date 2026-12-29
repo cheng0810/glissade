@@ -393,7 +393,7 @@ def check_list(first, again, outside, kept, folder, still, failures):
     check(state(first, 'chosen')[1:5] == ['0', 'true', 'false', 'true'], f"a press plays another {first['chosen.state']}", failures)
     check(state(first, 'from-menu')[0] == 'true' and first['escaped'] == 'true', 'the right-click menu opens it and Escape closes it', failures)
     check(names(again['again']) == names(first['removed']) and state(again, 'again')[1:3] == ['2', 'true'], f"it is found again the next time [{again['again']}]", failures)
-    check(state(again, 'before')[:3] == ['false', '2', 'true'], f"and has its button before it opens {again['before.state']}", failures)
+    check(state(again, 'before')[:3] == ['false', '2', 'true'], f"and known as arranged before it opens {again['before.state']}", failures)
     check(state(outside, 'again')[2] == 'false' and 'plain.mkv' in outside['again'] and kept, f"a film that is not on it shows its folder, and the list stays {outside['again.state']}", failures)
     check(folder == {'rows': 'ep 1.mkv|ep 2.mkv|ep 10.mkv', 'own': 'false'} and not still, f'one press goes back to the folder {folder}', failures)
 
@@ -420,7 +420,7 @@ def check_button(report, failures):
     check(is_there('held', 'held-one') == ['true', 'false'] and room('held') == room('over') and room('held-one') == room('over-one') and [shown[name][2] for name in ('held', 'held-one')] == ['1', '3'],
           'which neither comes nor goes under the pointer', failures)
     check(is_there('added', 'removed') == ['true', 'false'], 'and follows what is added and taken off', failures)
-    check(all(shown[name][0] == 'true' and room(name) >= 228 for name in ('narrow', 'narrow-en', 'frames')), f"the narrowest window has room for everything {[shown[name] for name in ('narrow', 'narrow-en', 'frames')]}", failures)
+    check(all(shown[name][0] == 'true' and room(name) >= 228 for name in ('narrow', 'narrow-play', 'narrow-en', 'frames')), f"the narrowest window has room for everything, also with the pointer on the play button {[shown[name] for name in ('narrow', 'narrow-play', 'narrow-en', 'frames')]}", failures)
 
 
 def check_jump(report, failures):
@@ -635,7 +635,7 @@ def main():
     apart = [max(abs(a - b) for a, b in zip(button[0], other)) for other in button[1:]]
     check(apart[0] > 20 and apart[1] < 4, f'the main button flows once under the pointer and ends as it began {button}', failures)
     high, noticed, alone = (float(start[key]) for key in ('height', 'height.notice', 'height.alone'))
-    check(alone < 160 < high < noticed, f"the card is as high as what it shows {alone, high, noticed}", failures)
+    check(alone < 160 < high < noticed - 60, f"the card is as high as what it shows {alone, high, noticed}", failures)
     check_dual(dual.result(), failures)
     check_repeat(repeat.result(), failures)
     check_button(offered.result(), failures)

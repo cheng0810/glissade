@@ -1410,7 +1410,8 @@ fn large_checks() -> VecDeque<Step> {
             t.note("asked", t.player.previews.borrow().as_ref().map_or(0, |previews| previews.waiting()));
             t.note("reopened.name", t.ui.get_list_rows().row_data(1).unwrap().name == t.player.files.borrow()[1].file_name().unwrap().to_string_lossy().as_ref());
         };
-        300 => |t| {
+        // Not before the folder was read again, which asks for pictures too.
+        2500 => |t| {
             t.picture("reopened");
             // Higher than the rows that are made ready in any window.
             t.ui.window().set_size(slint::LogicalSize::new(900., 2160.));
@@ -1468,8 +1469,9 @@ fn button_steps() -> VecDeque<Step> {
         600 => |t| { note(t, "several"); t.hover(volume(t) - 20., t.ui.get_panel_y() + 42.); };
         400 => |t| { note(t, "over"); open(t, "lone/film.mkv"); };
         900 => |t| { note(t, "held"); leave(t); };
-        400 => |t| { note(t, "one"); t.hover(volume(t) - 20., t.ui.get_panel_y() + 42.); };
+        400 => |t| { note(t, "one"); t.hover(t.ui.get_panel_width() - 80., t.ui.get_panel_y() + 42.); };
         400 => |t| { note(t, "over-one"); open(t, "series/ep 1.mkv"); };
+        // On the gear, where nothing unfolds.
         900 => |t| { note(t, "held-one"); leave(t); };
         400 => |t| { note(t, "again"); open(t, "lone/film.mkv"); };
         900 => |t| {
@@ -1482,8 +1484,10 @@ fn button_steps() -> VecDeque<Step> {
         // The narrowest window, with everything that can be in the bar.
         900 => |t| t.ui.window().set_size(slint::LogicalSize::new(840., 480.));
         600 => |t| { t.ui.invoke_repeat_part(); t.player.mpv.set("pause", "yes"); };
-        400 => |t| { long(t); note(t, "narrow"); };
-        0 => |t| {
+        400 => |t| { long(t); note(t, "narrow"); t.hover(36., t.ui.get_panel_y() + 42.); };
+        400 => |t| {
+            note(t, "narrow-play");
+            leave(t);
             let mut settings = t.ui.get_settings();
             (settings.language, settings.time_left) = (2, true);
             t.ui.set_settings(settings);

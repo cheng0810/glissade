@@ -142,7 +142,7 @@ export component AppWindow inherits Window {
     in property <string> list-text;
     // The film that plays, or -1.
     in property <int> list-now: -1;
-    // Whether the user has arranged it. Then it has a button.
+    // Whether the user has arranged it.
     in property <bool> list-own;
     // It has more than one film, so there is a choice to make.
     in property <bool> list-many;
@@ -558,6 +558,10 @@ export component AppWindow inherits Window {
                 // The room for the sign of the time left is part of the distance.
                 property <length> free: times.x + times.width + 14px - total.sign;
                 property <length> room: tools.x - self.free - 10px;
+                // With no room beside the marks that repeat, those for the videos before and after
+                // unfold over the time instead, so that the marks stay.
+                property <bool> crowded: !root.framing && root.repeat-from >= 0 && tools.x - 56px - times.width - 14px + total.sign - 10px < 228px + 96px;
+                property <bool> covered: self.crowded && transport.width > 45px;
                 // Playing keeps its place, and the videos before and after unfold beside it.
                 transport := TouchArea {
                     x: 0; width: self.has-hover || play-button.focused || previous-button.focused || next-button.focused ? 140px : 44px;
@@ -574,7 +578,8 @@ export component AppWindow inherits Window {
                     }
                 }
                 times := HorizontalLayout {
-                    x: transport.width + 12px; width: self.preferred-width; spacing: 5px;
+                    x: (row.crowded ? 44px : transport.width) + 12px; width: self.preferred-width; spacing: 5px;
+                    visible: !row.covered;
                     Text { text: root.position-text; color: white; font-size: 14px; font-weight: 600; vertical-alignment: center; }
                     Text { text: "/"; color: #ffffff80; font-size: 13px; vertical-alignment: center; }
                     // Keeps its width, so that nothing beside it moves.
@@ -586,6 +591,7 @@ export component AppWindow inherits Window {
                     property <string> label: root.settings.time-left ? @tr("總時間") : @tr("剩餘時間");
                     function switch() { Tip.hide(self.label); root.settings.time-left = !root.settings.time-left; root.apply-settings(); }
                     x: times.x + times.width - total.long - 6px; width: total.long + 12px; height: 28px; border-radius: 14px;
+                    visible: !row.covered;
                     background: Look.back(false, total-touch.has-hover, total-touch.pressed);
                     animate background { duration: 120ms; }
                     accessible-role: button; accessible-label: self.label; accessible-action-default => { self.switch(); }
