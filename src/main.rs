@@ -278,6 +278,10 @@ impl Player {
             self.kept_previews.borrow_mut().clear();
             self.chapter_pictures.borrow_mut().clear();
             self.want_chapter_pictures(false);
+            // That took those of the list off too.
+            if let Some(ui) = self.ui.upgrade() {
+                self.want_list_pictures(&ui);
+            }
             // Starting there is faster than going there afterwards.
             self.expect_subtitles(self.memory.borrow().subtitles(&text));
             let mut options = format!(

@@ -143,7 +143,7 @@ Only opening one film was compared, not a first launch after Windows starts, oth
 
 ## Playlist with many films
 
-`python list_test.py` opens a folder of 1,000 films three times on an isolated desktop. Give it several test builds to compare them, which take turns.
+`python list_test.py` opens a folder of 1,000 films three times on an isolated desktop. Give it several test builds to compare them, which take turns. For 1.0.0 the test code of the next version was added to it.
 
 | Until it shows, median (95th percentile) | 1.0.0 | Now |
 | --- | ---: | ---: |

@@ -1054,7 +1054,7 @@ fn list_steps(again: bool) -> VecDeque<Step> {
     };
     if again {
         return steps! {
-            600 => move |t| { t.key("l"); say(t, "again"); t.key("l"); };
+            600 => move |t| { say(t, "before"); t.key("l"); say(t, "again"); t.key("l"); };
         };
     }
     steps! {
@@ -1383,8 +1383,17 @@ fn large_checks() -> VecDeque<Step> {
             t.ui.invoke_show_list(false);
             deliver(t, 5, 47, 60.);
             t.ui.invoke_move_film(5, 1);
+            let now = t.ui.get_list_now();
+            t.ui.invoke_move_film(0, 999);
+            t.note("closed.now", now - t.ui.get_list_now());
+            t.ui.invoke_move_film(999, 0);
             t.ui.invoke_show_list(true);
             t.note("reopened", with_width(t, 47));
+            // mpv tells the length of the film that plays, after its row was made.
+            let now = t.ui.get_list_now() as usize;
+            t.player.changed(&t.ui, "duration", &crate::mpv::Value::Number(3661.));
+            let row = t.ui.get_list_rows().row_data(now).unwrap();
+            t.note("lengthened", format!("{} {}", row.length, t.ui.get_list_text()));
             t.note("reopened.name", t.ui.get_list_rows().row_data(1).unwrap().name == t.player.files.borrow()[1].file_name().unwrap().to_string_lossy().as_ref());
         };
         300 => |t| t.picture("reopened");

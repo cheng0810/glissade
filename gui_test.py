@@ -393,6 +393,7 @@ def check_list(first, again, outside, kept, folder, still, failures):
     check(state(first, 'chosen')[1:5] == ['0', 'true', 'false', 'true'], f"a press plays another {first['chosen.state']}", failures)
     check(state(first, 'from-menu')[0] == 'true' and first['escaped'] == 'true', 'the right-click menu opens it and Escape closes it', failures)
     check(names(again['again']) == names(first['removed']) and state(again, 'again')[1:3] == ['2', 'true'], f"it is found again the next time [{again['again']}]", failures)
+    check(state(again, 'before')[:3] == ['false', '2', 'true'], f"and has its button before it opens {again['before.state']}", failures)
     check(state(outside, 'again')[2] == 'false' and 'plain.mkv' in outside['again'] and kept, f"a film that is not on it shows its folder, and the list stays {outside['again.state']}", failures)
     check(folder == {'rows': 'ep 1.mkv|ep 2.mkv|ep 10.mkv', 'own': 'false'} and not still, f'one press goes back to the folder {folder}', failures)
 
@@ -404,7 +405,8 @@ def check_large(report, failures):
     check(kept == 8 and pictures == 300 and latest == 41, f"the pictures in view stay when others have to leave {report['kept']}", failures)
     # 999 of a minute, and the one that plays.
     check(report['total'].startswith('1000 ') and '16' in report['total'] and '39' in report['total'], f"the total is there once every length is {report['total']}", failures)
-    check((report['reopened'], report['reopened.name']) == ('1', 'true'), f"opened again, the list shows what changed meanwhile {report['reopened']}", failures)
+    check((report['reopened'], report['reopened.name'], report['closed.now']) == ('1', 'true', '1'), f"opened again, the list shows what changed meanwhile {report['reopened'], report['closed.now']}", failures)
+    check(report['lengthened'].startswith('1:01:01 ') and '40' in report['lengthened'], f"the length of the film that plays reaches its row and the total {report['lengthened']}", failures)
 
 
 def check_jump(report, failures):

@@ -15,7 +15,9 @@ use std::{
 
 /// The room for a picture, as in `ui/film-list.slint`.
 const ROOM: (f64, f64) = (84., 47.);
-/// More rows than any screen shows below the first one.
+/// The height of a row with the space below it, as there.
+const ROW: f32 = 63.;
+/// More rows than most screens show below the first one, so that some are ready for scrolling.
 const IN_VIEW: usize = 24;
 const KEPT_PICTURES: usize = 300;
 
@@ -228,7 +230,8 @@ impl Player {
         let mut found = self.list_pictures.borrow_mut();
         let files = self.files.borrow();
         let top = ui.get_list_top().max(0) as usize;
-        let films = files.iter().skip(top).take(IN_VIEW);
+        let rows = (ui.get_list_height() / ROW) as usize + 1;
+        let films = files.iter().skip(top).take(rows.max(IN_VIEW));
         films.filter(|path| !found.uses(path)).cloned().collect()
     }
 
