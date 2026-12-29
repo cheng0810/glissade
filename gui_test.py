@@ -407,6 +407,9 @@ def check_large(report, failures):
     check(report['total'].startswith('1000 ') and '16' in report['total'] and '39' in report['total'], f"the total is there once every length is {report['total']}", failures)
     check((report['reopened'], report['reopened.name'], report['closed.now']) == ('1', 'true', '1'), f"opened again, the list shows what changed meanwhile {report['reopened'], report['closed.now']}", failures)
     check(report['lengthened'].startswith('1:01:01 ') and '40' in report['lengthened'], f"the length of the film that plays reaches its row and the total {report['lengthened']}", failures)
+    check(int(report['asked']) >= 5, f"pictures go on loading after another film was chosen, {report['asked']} wait", failures)
+    height, rows, without = report['tall'].split()
+    check(int(rows) > 24 and without == '0', f"a very tall window has pictures down to its last row {report['tall']}", failures)
 
 
 def check_button(report, failures):

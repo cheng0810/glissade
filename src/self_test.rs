@@ -1403,9 +1403,27 @@ fn large_checks() -> VecDeque<Step> {
             t.player.changed(&t.ui, "duration", &crate::mpv::Value::Number(3661.));
             let row = t.ui.get_list_rows().row_data(now).unwrap();
             t.note("lengthened", format!("{} {}", row.length, t.ui.get_list_text()));
+            // Another film takes the pictures that wait off the list, and they come back at once.
+            let top = t.ui.get_list_top() as usize;
+            t.player.list_pictures.replace(Default::default());
+            t.ui.invoke_play_film(top as i32 + 2);
+            t.note("asked", t.player.previews.borrow().as_ref().map_or(0, |previews| previews.waiting()));
             t.note("reopened.name", t.ui.get_list_rows().row_data(1).unwrap().name == t.player.files.borrow()[1].file_name().unwrap().to_string_lossy().as_ref());
         };
-        300 => |t| t.picture("reopened");
+        300 => |t| {
+            t.picture("reopened");
+            // Higher than the rows that are made ready in any window.
+            t.ui.window().set_size(slint::LogicalSize::new(900., 2160.));
+        };
+        5000 => |t| {
+            let top = t.ui.get_list_top() as usize;
+            let height = t.ui.get_list_height();
+            let last = top + ((height - 120.) / 63.) as usize;
+            let rows = t.ui.get_list_rows();
+            let without = (top..=last).filter(|row| rows.row_data(*row).is_none_or(|row| row.picture.size().width < 2)).count();
+            t.note("tall", format!("{height} {} {without}", last - top + 1));
+            t.picture("tall");
+        };
     }
 }
 

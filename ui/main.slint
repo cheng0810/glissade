@@ -154,6 +154,8 @@ export component AppWindow inherits Window {
     // The first row in view.
     in-out property <int> list-top;
     changed list-top => { root.want-list-pictures(); }
+    // A higher window shows more rows.
+    changed list-height => { root.want-list-pictures(); }
     callback look-at-list();
     callback want-list-pictures();
     callback play-film(int);

@@ -157,6 +157,12 @@ impl Previews {
         }
     }
 
+    /// How many wait for a moment without requests.
+    #[cfg(feature = "self-test")]
+    pub fn waiting(&self) -> usize {
+        self.shared.lock().later.len()
+    }
+
     fn start(&mut self) {
         if self.thread.is_none() {
             let (shared, library, deliver) =
