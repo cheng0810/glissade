@@ -5,7 +5,7 @@
 use crate::{
     SUBTITLES, has_extension,
     memory::Memory,
-    mpv::Event,
+    mpv::{Event, Value},
     preview::{Engine, Picture, Shared, UPDATE_FRAME, fit},
     view,
 };
@@ -18,6 +18,8 @@ use std::{
 
 /// Later than this the film plays anyway.
 const LIMIT: Duration = Duration::from_secs(1);
+/// A long seek must not compete with playback for the whole launch.
+const RESUME_LIMIT: Duration = Duration::from_millis(180);
 /// Larger pictures would take longer to copy than they are seen.
 const ROOM: (f64, f64) = (1920., 1200.);
 const OPTIONS: &[(&str, &str)] = &[
@@ -32,8 +34,6 @@ const OPTIONS: &[(&str, &str)] = &[
     ("osd-level", "0"),
     ("keepaspect", "no"),
     ("profile", "sw-fast"),
-    // More threads hold up the window, and the first picture gains little from them.
-    ("vd-lavc-threads", "1"),
     ("demuxer-readahead-secs", "0"),
     ("demuxer-max-bytes", "8MiB"),
     ("demuxer-max-back-bytes", "0"),
@@ -47,17 +47,32 @@ pub struct Still {
     pub size: (f64, f64),
 }
 
+pub struct Film {
+    path: String,
+    position: f64,
+}
+
 /// The film, if its first picture is worth decoding.
-pub fn wanted(file: &Path, memory: &Memory) -> Option<String> {
+pub fn wanted(file: &Path, memory: &Memory) -> Option<Film> {
     let settings = &memory.settings;
     let film = std::path::absolute(file).ok()?;
     let film = film.to_string_lossy().into_owned();
-    // Anywhere else hundreds of pictures may have to be decoded first, which holds up the film.
-    let from_start = !settings.resume || memory.film(&film).0 == 0.;
+    let position = if settings.resume {
+        memory.film(&film).0
+    } else {
+        0.
+    };
+    // Avoid a second open and seek on a network share.
+    if position < 0. || (position > 0. && film.starts_with(r"\\")) {
+        return None;
+    }
     // The player alone applies these.
     let plain = [settings.brightness, settings.contrast, settings.saturation] == [0; 3];
     let usual = memory.view(&film) == view::usual();
-    (from_start && plain && usual && !has_extension(file, &SUBTITLES)).then_some(film)
+    (plain && usual && !has_extension(file, &SUBTITLES)).then_some(Film {
+        path: film,
+        position,
+    })
 }
 
 /// Decodes on a thread of its own.
@@ -69,15 +84,30 @@ pub struct Decoding {
 
 impl Decoding {
     /// `ready` is called on that thread.
-    pub fn start(library: PathBuf, film: String, ready: impl FnOnce() + Send + 'static) -> Self {
+    pub fn start(library: PathBuf, film: Film, ready: impl FnOnce() + Send + 'static) -> Self {
         let done = Arc::<Mutex<Option<Still>>>::default();
         let shared = Arc::<Shared>::default();
         let (slot, theirs) = (done.clone(), shared.clone());
         let work = move || {
-            let Ok(engine) = Engine::new(&library, &theirs, OPTIONS) else {
+            let mut options = OPTIONS.to_vec();
+            let start = format!("{:.1}", film.position);
+            let limit = if film.position > 0. {
+                // Match the main player's position. A nearby keyframe alone can be seconds off.
+                options.extend([
+                    ("start", start.as_str()),
+                    ("hr-seek", "yes"),
+                    ("vd-lavc-threads", "4"),
+                ]);
+                RESUME_LIMIT
+            } else {
+                options.push(("vd-lavc-threads", "1"));
+                LIMIT
+            };
+            let until = Instant::now() + limit;
+            let Ok(engine) = Engine::new(&library, &theirs, &options) else {
                 return;
             };
-            if let Some(still) = decode(&engine, &film, &theirs) {
+            if let Some(still) = decode(&engine, &film, &theirs, until) {
                 *slot.lock().expect("no panics while locked") = Some(still);
                 ready();
             }
@@ -112,13 +142,33 @@ impl Drop for Decoding {
     }
 }
 
-fn decode(engine: &Engine, film: &str, shared: &Shared) -> Option<Still> {
-    engine.mpv.command(&["loadfile", film]);
-    let until = Instant::now() + LIMIT;
-    loop {
+/// Stop an expensive resume seek as soon as the demuxer knows the dimensions.
+/// Unknown dimensions are still covered by the deadline.
+fn large_video(tracks: &Value) -> bool {
+    tracks.list().iter().any(|track| {
+        track.get("type").text() == Some("video")
+            && track.get("demux-w").number().unwrap_or(0.)
+                * track.get("demux-h").number().unwrap_or(0.)
+                > ROOM.0 * ROOM.1
+    })
+}
+
+fn decode(engine: &Engine, film: &Film, shared: &Shared, until: Instant) -> Option<Still> {
+    if shared.closed() || Instant::now() >= until {
+        return None;
+    }
+    if film.position > 0. {
+        engine.mpv.observe("track-list");
+    }
+    engine.mpv.command(&["loadfile", &film.path]);
+    while !shared.closed() && Instant::now() < until {
         while let Some(event) = engine.mpv.next_event() {
-            if let Event::Failed(_) = event {
-                return None;
+            match event {
+                Event::Failed(_) => return None,
+                Event::Changed(name, tracks) if name == "track-list" && large_video(&tracks) => {
+                    return None;
+                }
+                _ => {}
             }
         }
         if engine.update() & UPDATE_FRAME != 0 {
@@ -130,15 +180,50 @@ fn decode(engine: &Engine, film: &str, shared: &Shared) -> Option<Still> {
             if ["pq", "hlg"].contains(&gamma.as_str()) || number("video-params/rotate") != 0. {
                 return None;
             }
+            if film.position > 0. {
+                let at = number("time-pos");
+                if !at.is_finite() || (at - film.position).abs() > 0.15 {
+                    return None;
+                }
+            }
             let size = (number("dwidth"), number("dheight"));
             let room = (ROOM.0.min(size.0), ROOM.1.min(size.1));
             if let Some((width, height)) = fit(size, room) {
                 let picture = engine.draw(width, height)?;
-                return Some(Still { picture, size });
+                return (Instant::now() < until).then_some(Still { picture, size });
             }
         }
         if !shared.wait_for_mpv(until) {
             return None;
         }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_resume_seeks_leave_the_picture_to_the_player() {
+        let track = |kind: &str, width, height| {
+            Value::Map(
+                [
+                    ("type".into(), Value::Text(kind.into())),
+                    ("demux-w".into(), Value::Number(width)),
+                    ("demux-h".into(), Value::Number(height)),
+                ]
+                .into(),
+            )
+        };
+        assert!(!large_video(&Value::None));
+        assert!(!large_video(&Value::List(vec![
+            track("audio", 3840., 2160.),
+            track("video", 1080., 1920.),
+        ])));
+        assert!(large_video(&Value::List(vec![
+            track("audio", 0., 0.),
+            track("video", 3840., 2160.),
+        ])));
     }
 }

@@ -1363,6 +1363,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // Tests stay silent.
         options.push(("ao", "null"));
     }
+    // Software decoding needs no GPU decoder to share textures with OpenGL.
+    if !memory.settings.hardware {
+        options.push(("gpu-hwdec-interop", "no"));
+    }
     let mpv = match Mpv::new(
         &library,
         &options,

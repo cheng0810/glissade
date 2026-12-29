@@ -21,6 +21,10 @@ Modified files:
   them back on after the launch, so minimizing and maximizing are animated.
 - winitwindowadapter.rs, in Glissade only: keep the window cloaked until its first
   frame is drawn, on 2026-12-28. Windows showed it white for about 0.19 seconds.
+- winitwindowadapter.rs: on Windows skip the pre-map draw intended for X11.
+  Windows discards it, but Glissade would count it as the first frame and
+  initialize mpv's GPU renderer before revealing the actual first frame.
+  Keep the cloak until the first draw after mapping the window.
 
 This changes the timing of unsupported-driver failure. It is appropriate for
 this single-renderer application; review the patch before adding other renderer

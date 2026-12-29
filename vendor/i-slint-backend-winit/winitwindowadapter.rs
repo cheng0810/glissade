@@ -1684,6 +1684,9 @@ impl WinitWindowAdapter {
             // Pre-render the first frame before mapping the window to avoid a flash of
             // uninitialized VRAM on X11 (no background_pixmap). Skipped on Wayland, where
             // rendering before the initial configure makes the compositor mis-size the window.
+            // Glissade cloaks the Windows window until the first mapped draw. A hidden
+            // draw would start mpv's GPU setup before that frame can be presented.
+            #[cfg(not(target_os = "windows"))]
             if !self.first_frame_presented.get() && !self.shared_backend_data.is_wayland {
                 let _ = self.draw();
                 #[cfg(target_os = "macos")]

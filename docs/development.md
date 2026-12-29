@@ -35,6 +35,7 @@ Run them from the root of the repository.
 | `python update_test.py` | After `gui-test`: updates an installed test copy from a server on this computer |
 | `python media_keys_test.py` | After `gui-test`: presses the media keys through Windows. A window shows for some seconds |
 | `python launch_test.py` | After `gui-test`: how long the first frame and the first picture take |
+| `python release_launch_test.py baseline.exe target/release/glissade.exe` | Measures two release builds on the visible Windows desktop. Needs Python and FFmpeg |
 | `python list_test.py` | After `gui-test`: how long the playlist takes with 1,000 films |
 
 `gui-test` has a target folder of its own, `target/self-test`, so it never replaces the usual program. Its videos, pictures and reports are in `test-output`. `package_test.py` leaves its evidence in `target/package-test`.
@@ -140,6 +141,20 @@ These times end when the test build has drawn. On the real screen, with the wind
 | MPC-HC 2.8.7 | 897–963 ms | 943–998 ms |
 
 Only opening one film was compared, not a first launch after Windows starts, other formats or playing itself.
+
+### What the first frame contains
+
+Glissade keeps the Windows window cloaked until the first draw after it is mapped. The next draw connects mpv to OpenGL. A draw before mapping would delay the visible picture by starting that connection too early.
+
+On a normal SDR launch a second mpv can show a still while the main player starts. A resume preview seeks to the saved position with four decoder threads. It has a 180 ms budget and rejects a picture more than 150 ms from that position. The worker skips UNC resume paths and gives up the seek when the demuxer reports more than 1920 × 1200 pixels. HDR, rotation and customised picture settings keep their existing exclusions. The player still opens when there is no preview.
+
+Starting with hardware decoding disabled skips GPU decoder interop for that renderer. After enabling hardware decoding during playback, reopen the app to restore the default interop path.
+
+### Comparing release builds on screen
+
+Run `python release_launch_test.py path/to/baseline.exe target/release/glissade.exe` on Windows. Keep the desktop unlocked and the player unobstructed. The test raises a window repeatedly, with a new data folder for each launch. It generates a 1080p60 H.264 video with a silent audio track and uses normal audio output. Add `--uhd` for 4K30 HEVC or `--software` to disable hardware decoding in both builds.
+
+The centre of the picture changes colour after 200 ms. Resuming at 10.8 seconds has its own pair of colours to catch a preview taken from the beginning by mistake. Times start just before process creation. The CSV in `test-output/release-launch/` records when each colour reached the screen. Subtracting 200 ms from the second time estimates the start of motion, bounded by the first visible picture. It does not measure audio latency or sustained playback. Round zero warms the caches and is excluded from the medians. The default is eight measured rounds.
 
 ## Playlist with many films
 
