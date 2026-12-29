@@ -579,7 +579,7 @@ export component AppWindow inherits Window {
                 }
                 times := HorizontalLayout {
                     x: (row.crowded ? 44px : transport.width) + 12px; width: self.preferred-width; spacing: 5px;
-                    visible: !row.covered;
+                    opacity: row.covered ? 0 : 1;
                     Text { text: root.position-text; color: white; font-size: 14px; font-weight: 600; vertical-alignment: center; }
                     Text { text: "/"; color: #ffffff80; font-size: 13px; vertical-alignment: center; }
                     // Keeps its width, so that nothing beside it moves.
@@ -591,7 +591,7 @@ export component AppWindow inherits Window {
                     property <string> label: root.settings.time-left ? @tr("總時間") : @tr("剩餘時間");
                     function switch() { Tip.hide(self.label); root.settings.time-left = !root.settings.time-left; root.apply-settings(); }
                     x: times.x + times.width - total.long - 6px; width: total.long + 12px; height: 28px; border-radius: 14px;
-                    visible: !row.covered;
+                    opacity: row.covered ? 0 : 1;
                     background: Look.back(false, total-touch.has-hover, total-touch.pressed);
                     animate background { duration: 120ms; }
                     accessible-role: button; accessible-label: self.label; accessible-action-default => { self.switch(); }
@@ -599,7 +599,8 @@ export component AppWindow inherits Window {
                     minus := Text { visible: false; text: "−"; font-size: 13px; }
                     Reach { pressed => { total.switch(); } }
                     total-touch := TouchArea {
-                        mouse-cursor: pointer;
+                        // Tab still reaches it, and then it shows again.
+                        enabled: !row.covered; mouse-cursor: pointer;
                         changed has-hover => { if (self.has-hover) { Tip.show(total.label, "", total.absolute-position, total.width, total.height); } else { Tip.hide(total.label); } }
                         clicked => { total.switch(); }
                     }

@@ -1487,7 +1487,23 @@ fn button_steps() -> VecDeque<Step> {
         400 => |t| { long(t); note(t, "narrow"); t.hover(36., t.ui.get_panel_y() + 42.); };
         400 => |t| {
             note(t, "narrow-play");
+            // The end of the time, beside the button for the next video.
+            let y = t.ui.get_panel_y() + 42.;
+            t.click(t.ui.get_total_x() + 41., y);
+            t.note("covered", t.ui.get_settings().time_left);
             leave(t);
+            // The folder, the three buttons of the window, and playing.
+            for _ in 0..5 { t.key("\t"); }
+        };
+        // The videos before and after, and the time, which was under them.
+        300 => |t| t.key("\t");
+        300 => |t| t.key("\t");
+        300 => |t| t.key("\t");
+        400 => |t| {
+            let keyboard = t.ui.global::<crate::Keyboard>();
+            t.note("tabbed", format!("{} {:.0}", keyboard.get_on(), keyboard.get_at().x - t.ui.get_total_x()));
+            t.picture("tabbed");
+            t.ui.invoke_release_focus();
             let mut settings = t.ui.get_settings();
             (settings.language, settings.time_left) = (2, true);
             t.ui.set_settings(settings);

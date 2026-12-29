@@ -422,6 +422,8 @@ def check_button(report, failures):
     check(is_there('added', 'removed') == ['true', 'false'], 'and follows what is added and taken off', failures)
     check(all(shown[name][0] == 'true' and room(name) >= 228 for name in ('narrow', 'narrow-play', 'narrow-en', 'frames')), f"the narrowest window has room for everything, also with the pointer on the play button {[shown[name] for name in ('narrow', 'narrow-play', 'narrow-en', 'frames')]}", failures)
 
+    check((report['covered'], report['tabbed']) == ('false', 'true 0'), f"what is under the buttons there takes no press, and Tab still reaches it {report['covered'], report['tabbed']}", failures)
+
 
 def check_jump(report, failures):
     at = {key: float(report[key].split(' ')[0]) for key in report if key[0].isalpha() and report[key].split(' ')[0].replace('.', '', 1).isdigit()}
