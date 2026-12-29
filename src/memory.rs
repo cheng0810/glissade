@@ -243,23 +243,28 @@ impl Memory {
         }
     }
 
-    /// Writes what changed. Each file is replaced at once, never left half written.
+    /// Writes what changed. Each file is replaced at once, never left half written. One that could
+    /// not be written is tried again the next time.
     pub fn save(&mut self) {
         let Some(folder) = &self.folder else { return };
         let texts = self.texts();
-        for (name, new, old) in [
-            ("settings.txt", &texts.0, &self.saved.0),
-            ("films.txt", &texts.1, &self.saved.1),
+        for (name, new, saved) in [
+            ("settings.txt", texts.0, &mut self.saved.0),
+            ("films.txt", texts.1, &mut self.saved.1),
         ] {
-            if new != old {
-                let part = folder.join(format!("{name}.new"));
-                let _ = std::fs::create_dir_all(folder);
-                if std::fs::write(&part, new).is_ok() {
-                    let _ = std::fs::rename(part, folder.join(name));
-                }
+            if new == *saved {
+                continue;
+            }
+            let part = folder.join(format!("{name}.new"));
+            let _ = std::fs::create_dir_all(folder);
+            let written = std::fs::write(&part, &new);
+            if written
+                .and_then(|()| std::fs::rename(part, folder.join(name)))
+                .is_ok()
+            {
+                *saved = new;
             }
         }
-        self.saved = texts;
     }
 }
 
@@ -335,6 +340,29 @@ mod tests {
             read.keep_film(name, 40., 0., 90., view, "", false);
             assert_eq!(read.progress(name), (40., 90., false));
         }
+    }
+
+    #[test]
+    fn a_file_that_could_not_be_written_is_tried_again() {
+        let folder = std::env::temp_dir().join(format!("glissade-memory-{}", std::process::id()));
+        for (stuck, other) in [("films.txt", "settings.txt"), ("settings.txt", "films.txt")] {
+            let _ = std::fs::remove_dir_all(&folder);
+            // A folder with its name cannot be replaced by a file.
+            std::fs::create_dir_all(folder.join(stuck)).unwrap();
+            let mut memory = Memory::parse(Some(folder.clone()), Default::default());
+            memory.volume = 70.;
+            memory.keep_film("C:\\a.mkv", 60., 0., 200., view::usual(), "", false);
+            memory.save();
+            assert!(folder.join(stuck).is_dir() && folder.join(other).is_file());
+            std::fs::remove_dir(folder.join(stuck)).unwrap();
+            // What was written is not written again, and the rest is, though nothing changed.
+            std::fs::remove_file(folder.join(other)).unwrap();
+            memory.save();
+            assert!(folder.join(stuck).is_file() && !folder.join(other).exists());
+            let text = std::fs::read_to_string(folder.join(stuck)).unwrap();
+            assert!(text.contains("volume=70") || text.contains("C:\\a.mkv"));
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
