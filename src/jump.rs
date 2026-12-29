@@ -36,7 +36,7 @@ impl Jumps {
         self.dragging.set(false);
     }
 
-    /// The pointer was pressed. The end of what it dragged before may never have come.
+    /// The left button was pressed. The end of what it dragged before may never have come.
     pub fn press(&self) {
         self.dragging.set(false);
     }
@@ -48,8 +48,7 @@ impl Player {
         self.jumps.drag(self.position.get(), last);
         let time = f64::from(part) * self.duration.get();
         if last {
-            self.go_to(time);
-            self.position.set(time);
+            self.go_there(time);
         } else {
             let time = format!("{time:.3}");
             self.mpv.command(&["seek", &time, "absolute+keyframes"]);
@@ -60,10 +59,16 @@ impl Player {
     /// Goes to a time, and notes the place for the way back.
     pub fn jump_to(&self, time: f64) {
         self.jumps.leave(self.position.get());
-        self.go_to(time);
-        // The next jump may come before mpv tells it.
-        self.position.set(time);
+        self.go_there(time);
         self.wake();
+    }
+
+    /// The next jump may come before mpv tells the new place. A film that still opens has none.
+    fn go_there(&self, time: f64) {
+        self.go_to(time);
+        if self.ready.get() {
+            self.position.set(time);
+        }
     }
 
     /// Goes to a tenth of the film, once its length is known.

@@ -43,7 +43,7 @@ use slint::{
     winit_030::{
         EventResult, WinitWindowAccessor,
         winit::{
-            event::{ElementState, WindowEvent},
+            event::{ElementState, MouseButton, WindowEvent},
             window::WindowLevel,
         },
     },
@@ -1222,9 +1222,13 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
             }
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
+                button,
                 ..
             } => {
-                handler.jumps.press();
+                // Another one does not end a drag.
+                if *button == MouseButton::Left {
+                    handler.jumps.press();
+                }
                 if let Some(ui) = handler.ui.upgrade() {
                     ui.invoke_release_focus();
                 }

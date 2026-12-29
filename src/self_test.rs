@@ -426,9 +426,17 @@ fn jump_steps() -> VecDeque<Step> {
             note(t, "start");
             bar(t, "total");
             t.click(t.ui.get_total_x() + 20., t.ui.get_panel_y() + 42.);
+            // Without the light under the pointer, so that only the text can differ.
+            t.ui.window().dispatch_event(WindowEvent::PointerExited);
         };
         300 => |t| {
             bar(t, "left");
+            t.click(t.ui.get_total_x() + 20., t.ui.get_panel_y() + 42.);
+            t.ui.window().dispatch_event(WindowEvent::PointerExited);
+        };
+        300 => |t| {
+            bar(t, "length");
+            t.click(t.ui.get_total_x() + 20., t.ui.get_panel_y() + 42.);
             // The keys, and there the one for muting.
             t.ui.set_settings_open(true);
             t.ui.set_settings_tab(4);

@@ -421,8 +421,9 @@ def check_jump(report, failures):
     check(near('given', 0) and near('own-key', 0) and report['muted'] == 'yes' and near('other-key', 54), f"a digit that was given to an action does only that {report['given'], report['own-key'], report['other-key']}", failures)
     check(at['new-film'] < 3 and said('new-film', '還沒有跳轉', 'No jump to undo'), f"another film begins without a jump {report['new-film']}", failures)
     (x, room, left), (after, room_after, left_after) = (report[key].split(' ') for key in ('total', 'left'))
-    texts = [(OUTPUT / f'jump/{name}.ppm').read_bytes() for name in ('total', 'left')]
-    check((x, room) == (after, room_after) and left == left_after == '−1:00' and report['left-later'] == '−0:20' and texts[0] != texts[1], f"the time left takes the place of the length, and nothing moves {report['total'], report['left']}", failures)
+    # The bar alone, as the hint at the top may still be leaving.
+    texts = [(OUTPUT / f'jump/{name}.ppm').read_bytes()[-1440 * 3 * 100:] for name in ('total', 'left', 'length')]
+    check((x, room) == (after, room_after) and left == left_after == '−1:00' and report['left-later'] == '−0:20' and texts[0] == texts[2] != texts[1], f"the time left takes the place of the length, and nothing moves {report['total'], report['left']}", failures)
     check('time_left=yes\n' in (OUTPUT / 'jump/data/settings.txt').read_text(encoding='utf-8'), 'and stays chosen', failures)
 
 
