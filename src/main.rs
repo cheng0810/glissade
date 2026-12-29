@@ -172,8 +172,12 @@ pub struct Player {
     files: RefCell<Vec<PathBuf>>,
     /// The user has arranged them. Otherwise they are the folder as it is.
     own_list: Cell<bool>,
-    /// What the list shows of them, with their lengths.
-    list_pictures: RefCell<HashMap<PathBuf, (Image, f64)>>,
+    /// What the list shows of them.
+    list_pictures: RefCell<playlist::Pictures>,
+    /// Their lengths, as far as they were found with the pictures.
+    found_lengths: RefCell<HashMap<PathBuf, f64>>,
+    /// Those of the rows that the list shows, or 0.
+    list_lengths: RefCell<Vec<f64>>,
     /// The names and labels of the sound devices, once the settings were opened.
     devices: RefCell<Vec<(String, String)>>,
     devices_asked: Cell<bool>,
@@ -638,6 +642,7 @@ impl Player {
                 ui.set_duration_text(clock(duration).into());
                 self.show_chapters(ui);
                 self.show_repeat(ui);
+                self.list_length_known(ui);
             }
             "pause" => {
                 ui.set_playing(!value.flag());
@@ -1384,6 +1389,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         files: RefCell::default(),
         own_list: Cell::default(),
         list_pictures: RefCell::default(),
+        found_lengths: RefCell::default(),
+        list_lengths: RefCell::default(),
         devices: RefCell::default(),
         devices_asked: Cell::default(),
         usual_speed: Cell::new(1.),

@@ -35,6 +35,7 @@ Run them from the root of the repository.
 | `python update_test.py` | After `gui-test`: updates an installed test copy from a server on this computer |
 | `python media_keys_test.py` | After `gui-test`: presses the media keys through Windows. A window shows for some seconds |
 | `python launch_test.py` | After `gui-test`: how long the first frame and the first picture take |
+| `python list_test.py` | After `gui-test`: how long the playlist takes with 1,000 films |
 
 `gui-test` has a target folder of its own, `target/self-test`, so it never replaces the usual program. Its videos, pictures and reports are in `test-output`. `package_test.py` leaves its evidence in `target/package-test`.
 
@@ -90,6 +91,10 @@ HDR video is shown in SDR, because the window has an ordinary OpenGL surface.
 
 They come from the nearest keyframe, so they can be a few seconds off. The second mpv starts with the first one and leaves after 30 unused seconds.
 
+### Playlist
+
+A row is made for every film, but only while the list is open. A picture that arrives changes the row of its own film, found by its path, because the order may have changed meanwhile. The last 300 pictures are kept, and those in view never leave. Lengths stay, so that the total can be shown once all are known.
+
 ### Saved files
 
 `%LOCALAPPDATA%\Glissade` holds these files. All are plain text, and deleting them forgets everything. `GLISSADE_DATA` names another folder.
@@ -134,6 +139,19 @@ These times end when the test build has drawn. On the real screen, with the wind
 | MPC-HC 2.8.7 | 897–963 ms | 943–998 ms |
 
 Only opening one film was compared, not a first launch after Windows starts, other formats or playing itself.
+
+## Playlist with many films
+
+`python list_test.py` opens a folder of 1,000 films three times on an isolated desktop. Give it several test builds to compare them, which take turns.
+
+| Until it shows, median (95th percentile) | 1.0.0 | Now |
+| --- | ---: | ---: |
+| Opening the list | 56 ms (74 ms) | 55 ms (85 ms) |
+| One picture arrives | 37 ms (42 ms) | 11 ms (17 ms) |
+| Scrolling three rows, while pictures arrive | 52 ms (61 ms) | 26 ms (36 ms) |
+| Rows written for 40 pictures | 40,000 | 40 |
+
+Measured on 2026-12-29 with a Ryzen 5 5600X and a GeForce RTX 4070, on four threads at low priority.
 
 ## Memory
 

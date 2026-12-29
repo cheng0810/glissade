@@ -1083,6 +1083,227 @@ fn long_list_steps() -> VecDeque<Step> {
     }
 }
 
+/// Stands in front of the rows of the list and counts how many are written.
+struct Counted {
+    rows: slint::ModelRc<crate::FilmRow>,
+    written: Rc<std::cell::Cell<usize>>,
+}
+impl slint::Model for Counted {
+    type Data = crate::FilmRow;
+    fn row_count(&self) -> usize {
+        self.rows.row_count()
+    }
+    fn row_data(&self, row: usize) -> Option<crate::FilmRow> {
+        self.rows.row_data(row)
+    }
+    fn set_row_data(&self, row: usize, data: crate::FilmRow) {
+        self.written.set(self.written.get() + 1);
+        self.rows.set_row_data(row, data);
+    }
+    fn model_tracker(&self) -> &dyn slint::ModelTracker {
+        self.rows.model_tracker()
+    }
+}
+
+/// How long an action took, and how long it was until it could be seen, in milliseconds.
+type Took = (f64, f64);
+
+/// Does one thing after another, each once the one before is on the screen.
+fn time_each(
+    test: Rc<Test>,
+    mut actions: VecDeque<Box<dyn FnOnce(&Test)>>,
+    mut times: Vec<Took>,
+    then: Box<dyn FnOnce(Rc<Test>, Vec<Took>)>,
+) {
+    let Some(action) = actions.pop_front() else {
+        then(test, times);
+        return;
+    };
+    let ms = |start: Instant| start.elapsed().as_secs_f64() * 1000.;
+    let (frames, start) = (FRAMES.load(Ordering::Relaxed), Instant::now());
+    action(&test);
+    let took = ms(start);
+    let mut rest = Some((test, actions, then));
+    let timer = Rc::new(Timer::default());
+    let own = timer.clone();
+    timer.start(TimerMode::Repeated, Duration::from_millis(1), move || {
+        if FRAMES.load(Ordering::Relaxed) == frames && ms(start) < 1000. {
+            return;
+        }
+        own.stop();
+        times.push((took, ms(start)));
+        if let Some((test, actions, then)) = rest.take() {
+            let times = std::mem::take(&mut times);
+            Timer::single_shot(Duration::from_millis(25), move || {
+                time_each(test, actions, times, then);
+            });
+        }
+    });
+}
+
+/// A picture for a film of the list, of a width that no real one has.
+fn deliver(t: &Test, row: usize, width: u32, length: f64) {
+    let path = t.player.files.borrow()[row].clone();
+    let picture = slint::Image::from_rgba8(slint::SharedPixelBuffer::new(width, 5));
+    t.player.list_picture_ready(path, picture, length);
+}
+
+/// A folder with 1,000 films: how long the list takes, and what each picture changes.
+fn large_steps(test: Rc<Test>) {
+    use slint::Model;
+    fn note(t: &Test, name: &str, times: &[Took]) {
+        let list = |times: Vec<f64>| {
+            let times: Vec<_> = times.iter().map(|time| format!("{time:.2}")).collect();
+            times.join(",")
+        };
+        t.note(
+            &format!("{name}.call"),
+            list(times.iter().map(|time| time.0).collect()),
+        );
+        t.note(
+            &format!("{name}.seen"),
+            list(times.iter().map(|time| time.1).collect()),
+        );
+    }
+    let key = || Box::new(|t: &Test| t.key("l")) as Box<dyn FnOnce(&Test)>;
+    let shut = || Box::new(|t: &Test| t.ui.set_list_open(false)) as Box<dyn FnOnce(&Test)>;
+    let keys = (0..5)
+        .flat_map(|_| [key(), shut()])
+        .chain([key()])
+        .collect();
+    let written = Rc::new(std::cell::Cell::new(0));
+    test.note("closed.rows", test.ui.get_list_rows().row_count());
+    time_each(
+        test,
+        keys,
+        Vec::new(),
+        Box::new(move |test, times| {
+            let opened: Vec<_> = times.into_iter().step_by(2).collect();
+            note(&test, "open", &opened);
+            test.ui.set_list_rows(slint::ModelRc::new(Counted {
+                rows: test.ui.get_list_rows(),
+                written: written.clone(),
+            }));
+            let count = written.clone();
+            // Until every row that can be seen has its picture.
+            let start = Instant::now();
+            let mut steps: VecDeque<Step> = VecDeque::new();
+            steps.push_back((
+                5000,
+                Box::new(move |t| {
+                    let top = t.ui.get_list_top() as usize;
+                    let rows = t.ui.get_list_rows();
+                    let ready = |row: usize| {
+                        rows.row_data(row)
+                            .is_some_and(|row| row.picture.size().width > 1)
+                    };
+                    t.note("view.ready", (top..top + 8).all(ready));
+                    t.note("view.written", count.get());
+                    t.note("view.after", start.elapsed().as_millis());
+                    t.picture("opened");
+                    count.set(0);
+                }),
+            ));
+            let own = test.clone();
+            steps.push_back((
+                0,
+                Box::new(move |_| {
+                    let top = own.ui.get_list_top() as usize;
+                    let arrivals = (0..40).map(|index| {
+                        Box::new(move |t: &Test| {
+                            deliver(t, top + index % 8, 90 + index as u32 / 8, 8.)
+                        }) as Box<dyn FnOnce(&Test)>
+                    });
+                    let own = own.clone();
+                    time_each(
+                        own,
+                        arrivals.collect(),
+                        Vec::new(),
+                        Box::new(move |test, times| {
+                            note(&test, "arrive", &times);
+                            test.note("arrive.written", written.replace(0));
+                            let wheel = |t: &Test| {
+                                let position = LogicalPosition::new(
+                                    t.ui.get_list_x() + 200.,
+                                    t.ui.get_list_y() + 200.,
+                                );
+                                t.ui.window().dispatch_event(WindowEvent::PointerScrolled {
+                                    position,
+                                    delta_x: 0.,
+                                    delta_y: -189.,
+                                });
+                            };
+                            let wheels = (0..60).map(|_| Box::new(wheel) as Box<dyn FnOnce(&Test)>);
+                            time_each(
+                                test,
+                                wheels.collect(),
+                                Vec::new(),
+                                Box::new(move |test, times| {
+                                    note(&test, "scroll", &times);
+                                    test.note("scroll.written", written.replace(0));
+                                    advance(test, large_checks());
+                                }),
+                            );
+                        }),
+                    );
+                }),
+            ));
+            // The report is written by `large_checks` alone, so this must not come to its end.
+            steps.push_back((600_000, Box::new(|_| ())));
+            advance(test, steps);
+        }),
+    );
+}
+
+/// Whether pictures and lengths find their films in a long list.
+fn large_checks() -> VecDeque<Step> {
+    use slint::Model;
+    /// The places of the pictures of a width.
+    fn with_width(t: &Test, width: u32) -> String {
+        let rows = t.ui.get_list_rows();
+        let rows = rows.iter().enumerate();
+        let rows = rows.filter(|(_, row)| row.picture.size().width == width);
+        let places: Vec<_> = rows.map(|(index, _)| index.to_string()).collect();
+        places.join(",")
+    }
+    fn pictures(t: &Test) -> usize {
+        let rows = t.ui.get_list_rows();
+        rows.iter()
+            .filter(|row| row.picture.size().width > 1)
+            .count()
+    }
+    steps! {
+        3000 => move |t| {
+            // Many more than are kept, none of them in view.
+            for row in 500..900 { deliver(t, row, 41, 60.); }
+            let top = t.ui.get_list_top() as usize;
+            let rows = t.ui.get_list_rows();
+            let kept = (top..top + 8).filter(|row| rows.row_data(*row).unwrap().picture.size().width > 1).count();
+            t.note("kept", format!("{kept} {} {}", pictures(t), rows.row_data(899).unwrap().picture.size().width));
+            for row in 0..1000 { deliver(t, row, 41, 60.); }
+            t.note("total", t.ui.get_list_text());
+            // The rows change their order while a picture is on its way.
+            let moved = t.player.files.borrow()[700].clone();
+            t.ui.invoke_move_film(700, 3);
+            let picture = slint::Image::from_rgba8(slint::SharedPixelBuffer::new(43, 5));
+            t.player.list_picture_ready(moved.clone(), picture.clone(), 60.);
+            t.note("moved", with_width(t, 43));
+            // One of another folder.
+            let gone = moved.with_file_name("gone.mkv");
+            t.player.list_picture_ready(gone, picture, 60.);
+            t.note("gone", with_width(t, 43));
+            // While the list is closed, a picture comes and the order changes.
+            t.ui.invoke_show_list(false);
+            deliver(t, 5, 47, 60.);
+            t.ui.invoke_move_film(5, 1);
+            t.ui.invoke_show_list(true);
+            t.note("reopened", with_width(t, 47));
+            t.note("reopened.name", t.ui.get_list_rows().row_data(1).unwrap().name == t.player.files.borrow()[1].file_name().unwrap().to_string_lossy().as_ref());
+        };
+        300 => |t| t.picture("reopened");
+    }
+}
+
 /// Back to the folder, after the list was found again.
 fn folder_steps() -> VecDeque<Step> {
     steps! {
@@ -1151,6 +1372,17 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             wait_until_loaded(test, steps());
             return;
         }
+    }
+    if std::env::var_os("GLISSADE_TEST_LARGE").is_some() {
+        let own = test.clone();
+        let steps = steps! {
+            1500 => |t| t.player.mpv.set("pause", "yes");
+            1500 => move |_| large_steps(own);
+            // The steps after that write the report.
+            600_000 => |_| ();
+        };
+        wait_until_loaded(test, steps);
+        return;
     }
     if std::env::var_os("GLISSADE_TEST_PHONE").is_some() {
         let steps = steps! {

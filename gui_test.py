@@ -145,6 +145,17 @@ def make_media():
             (MEDIA / name / 'subs' / f'{file}.srt').write_text(srt, encoding='utf-8')
 
 
+def make_thousand():
+    """A folder with 1,000 films, which are one file with many names. Returns one from the middle."""
+    folder = MEDIA / 'thousand'
+    folder.mkdir(exist_ok=True)
+    for number in range(1, 1001):
+        film = folder / f'film {number}.mkv'
+        if not film.exists():
+            os.link(MEDIA / 'series/ep 1.mkv', film)
+    return folder / 'film 300.mkv'
+
+
 def play(name, video, speed_only=False, resume=None, mode=None, window=None, films=None, data=None, releases=None, executable=None):
     folder = OUTPUT / name
     shutil.rmtree(folder, ignore_errors=True)
@@ -166,7 +177,7 @@ def play(name, video, speed_only=False, resume=None, mode=None, window=None, fil
     if releases:
         env['GLISSADE_TEST_RELEASES'] = releases
     executable = executable or ROOT / 'target/self-test/release/glissade.exe'
-    background_run.run([executable, *([video] if video else [])], cwd=ROOT, env=env, timeout=40)
+    background_run.run([executable, *([video] if video else [])], cwd=ROOT, env=env, timeout=90 if mode == 'LARGE' else 40)
     lines = (folder / 'report.txt').read_text(encoding='utf-8').splitlines()
     return dict(line.split('=', 1) for line in lines)
 
@@ -386,6 +397,16 @@ def check_list(first, again, outside, kept, folder, still, failures):
     check(folder == {'rows': 'ep 1.mkv|ep 2.mkv|ep 10.mkv', 'own': 'false'} and not still, f'one press goes back to the folder {folder}', failures)
 
 
+def check_large(report, failures):
+    check(report['closed.rows'] == '0' and report['view.ready'] == 'true', f"a closed list makes no rows, and an open one of 1,000 films finds its pictures {report['closed.rows'], report['view.ready']}", failures)
+    check((report['arrive.written'], report['moved'], report['gone']) == ('40', '3', '3'), f"a picture changes the row of its own film alone, also after sorting {report['arrive.written'], report['moved'], report['gone']}", failures)
+    kept, pictures, latest = map(int, report['kept'].split())
+    check(kept == 8 and pictures == 300 and latest == 41, f"the pictures in view stay when others have to leave {report['kept']}", failures)
+    # 999 of a minute, and the one that plays.
+    check(report['total'].startswith('1000 ') and '16' in report['total'] and '39' in report['total'], f"the total is there once every length is {report['total']}", failures)
+    check((report['reopened'], report['reopened.name']) == ('1', 'true'), f"opened again, the list shows what changed meanwhile {report['reopened']}", failures)
+
+
 def check_repeat(report, failures):
     notes = {name: value.split(' ') for name, value in report.items() if len(value.split(' ')) == 5}
     marks = lambda name: [round(float(value), 1) for value in notes[name][:2]]
@@ -471,6 +492,7 @@ def main():
         mini = pool.submit(play, 'mini', MEDIA / 'halves.mkv', mode='MINI', window='60 50 1100 700 0\n')
         listed = pool.submit(playlist)
         long_list = pool.submit(play, 'list-long', many / '第 9 集　湖畔.mkv', mode='LONG')
+        large = pool.submit(play, 'list-large', make_thousand(), mode='LARGE')
         dual = pool.submit(play, 'dual', MEDIA / 'several/film.mkv', mode='DUAL')
         repeat = pool.submit(play, 'repeat', MEDIA / 'lines/film.mkv', mode='REPEAT')
         view = pool.submit(and_again, 'view', MEDIA / 'halves.mkv', mode='VIEW')
@@ -615,6 +637,7 @@ def main():
     opened, scrolled, dropped = ([int(n) for n in long_list[key].split()] for key in ('opened', 'scrolled', 'dropped'))
     check(opened[0] > 0 and scrolled[0] == 0 and dropped[0] > 0 and opened[1] >= 5 and scrolled[1] == 14, f'a long list opens at the film, scrolls and finds its pictures {opened} {scrolled} {dropped}', failures)
     check(long_list['last'] == '第 1 集　湖畔.mkv', f"a film held at the edge goes on to the end [{long_list['last']}]", failures)
+    check_large(large.result(), failures)
     phone = phone.result()['preview'].split()
     ends = [str(color[0] > color[1]).lower() for color in (pixel(OUTPUT / 'phone/film.ppm', .5, y) for y in (.08, .85))]
     width, height = map(int, phone[0].split('x'))
