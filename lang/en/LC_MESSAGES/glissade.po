@@ -38,9 +38,6 @@ msgstr "Full screen"
 msgid "設定…"
 msgstr "Settings…"
 
-msgid "把影片拖進來"
-msgstr "Drop a video here"
-
 msgid "開啟檔案"
 msgstr "Open file"
 
@@ -320,8 +317,11 @@ msgstr "Previous frame"
 msgid "下一格"
 msgstr "Next frame"
 
-msgid "或按 Ctrl+O 選一部"
-msgstr "or press Ctrl+O to choose one"
+msgid "開啟影片"
+msgstr "Open video"
+
+msgid "拖曳影片至此 · Ctrl+O"
+msgstr "Drop a video here · Ctrl+O"
 
 msgid "繼續看"
 msgstr "Continue watching"

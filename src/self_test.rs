@@ -1525,12 +1525,30 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 t.note_point("card", t.ui.get_start_x() + 20., t.ui.get_start_y() + 60.);
                 t.picture("start");
                 let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
-                let y = t.ui.get_start_y() + 118.;
+                let y = t.ui.get_start_y() + 32. + 22.;
                 t.note_point("button", size.width / 2., y - 15.);
                 t.hover(size.width / 2., y);
             };
             900 => |t| t.picture("flowing");
-            2200 => |t| { t.picture("flowed"); t.right_click(100., 100.); };
+            2200 => |t| {
+                t.picture("flowed");
+                t.ui.window().dispatch_event(WindowEvent::PointerExited);
+                t.note("height", t.ui.get_start_height());
+                // Too much for one line, as a name can be.
+                t.ui.set_notice("無法播放這個檔案：湖面起霧了，我們再等一下.mkv".into());
+            };
+            300 => |t| {
+                t.note("height.notice", t.ui.get_start_height());
+                t.picture("notice");
+                t.ui.set_notice("".into());
+                t.ui.set_unfinished(Default::default());
+            };
+            300 => |t| {
+                t.note("height.alone", t.ui.get_start_height());
+                t.picture("alone");
+                t.player.show_unfinished(&t.ui);
+            };
+            300 => |t| t.right_click(100., 100.);
             300 => |t| { t.picture("start-menu"); t.key("\u{1b}"); t.ui.set_settings_open(true); };
             300 => |t| {
                 t.picture("start-settings");

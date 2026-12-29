@@ -619,6 +619,8 @@ def main():
     button = [pixel(OUTPUT / f'start/{name}.ppm', *point(start, 'button')) for name in ('start', 'flowing', 'flowed')]
     apart = [max(abs(a - b) for a, b in zip(button[0], other)) for other in button[1:]]
     check(apart[0] > 20 and apart[1] < 4, f'the main button flows once under the pointer and ends as it began {button}', failures)
+    high, noticed, alone = (float(start[key]) for key in ('height', 'height.notice', 'height.alone'))
+    check(alone < 160 < high < noticed, f"the card is as high as what it shows {alone, high, noticed}", failures)
     check_dual(dual.result(), failures)
     check_repeat(repeat.result(), failures)
     check_jump(jump.result(), failures)

@@ -90,6 +90,7 @@ Buttons in the control bar are 44 px high. Menu rows are 36 px high, and lower w
 ### Only in Glissade
 
 - **Timeline:** keeps its own light, from purple over coral to gold, and its glow. It is not a normal slider.
+- **Start screen:** a card with the main button and one line about the other ways to open a video. What could not be opened is said above the button.
 - **Continue watching:** the thin bar below each unfinished film keeps its gradient, `90deg, #ff8a70 0%, #ffe59a 100%`. Like the timeline, it shows how far the film was seen. It is the one exception to the shared rule on gradients.
 - **Total time:** a press shows the time left in its place, with a minus sign. Its width stays, so nothing beside it moves. Under the pointer it is a capsule of 28 px, lower than the buttons.
 - **Play and pause:** the large symbol stays in the middle of the video. The shared rules for messages do not apply to it.
