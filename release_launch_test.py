@@ -15,6 +15,7 @@ from pathlib import Path
 import random
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -118,9 +119,7 @@ def measure(exe, film, data, resume, hardware):
                 if colour == (2 if resume else 0) and first is None:
                     first = elapsed
                 if colour == (3 if resume else 1):
-                    if first is None:
-                        raise RuntimeError('Missed the initial marker. Keep the window visible.')
-                    return round(first, 1), round(elapsed, 1)
+                    return (round(first, 1) if first is not None else None), round(elapsed, 1)
             time.sleep(.004)
         raise TimeoutError(f'No colour change for {exe}. Check the window position and occlusion.')
     finally:
@@ -133,6 +132,22 @@ def measure(exe, film, data, resume, hardware):
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
+
+
+def record_launch(writer, run, exe, film, resume, hardware):
+    """Retry a missed marker once. Keep every attempt in the report."""
+    position = RESUME if resume else 0
+    for attempt in (1, 2):
+        with tempfile.TemporaryDirectory(dir=OUTPUT) as data:
+            first, changed = measure(exe, film, Path(data), resume, hardware)
+        motion = round(max(first, changed - CHANGE), 1) if first is not None else None
+        status = 'ok' if first is not None else 'missed_initial_marker'
+        writer.writerow([run, exe, position, first, changed, motion, attempt, status])
+        if first is not None:
+            return first, motion
+        action = 'retrying' if attempt == 1 else 'skipping this sample'
+        print(f'{exe} at {position}s, round {run}: missed the initial marker, {action}.', file=sys.stderr)
+    return None
 
 
 def main():
@@ -158,7 +173,8 @@ def main():
     rng = random.Random(12)
     with report.open('w', newline='', encoding='utf-8-sig') as output:
         writer = csv.writer(output)
-        writer.writerow(['round', 'executable', 'position_s', 'first_ms', 'change_ms', 'estimated_motion_ms'])
+        writer.writerow(['round', 'executable', 'position_s', 'first_ms', 'change_ms', 'estimated_motion_ms',
+                         'attempt', 'status'])
         for run in range(args.rounds + 1):
             # Reverse every second measured round to balance the order within pairs.
             if run == 0 or run % 2:
@@ -166,19 +182,21 @@ def main():
             else:
                 cases.reverse()
             for exe, resume in cases:
-                with tempfile.TemporaryDirectory(dir=OUTPUT) as data:
-                    first, changed = measure(exe, film, Path(data), resume, not args.software)
-                motion = round(max(first, changed - CHANGE), 1)
-                writer.writerow([run, exe, RESUME if resume else 0, first, changed, motion])
+                result = record_launch(writer, run, exe, film, resume, not args.software)
                 output.flush()
-                if run:  # Keep the warm-up row in the CSV only.
-                    timings[exe, resume].append((first, motion))
+                if run and result is not None:
+                    timings[exe, resume].append(result)
                 time.sleep(.15)
     for (exe, resume), results in timings.items():
-        first, motion = map(statistics.median, zip(*results))
-        print(f'{exe} ({"resume" if resume else "start"}) '
-              f'first {first:.1f} ms, estimated motion {motion:.1f} ms')
+        label = f'{exe} ({"resume" if resume else "start"}, {len(results)}/{args.rounds} valid)'
+        if results:
+            first, motion = map(statistics.median, zip(*results))
+            print(f'{label} first {first:.1f} ms, estimated motion {motion:.1f} ms')
+        else:
+            print(f'{label} no usable measurements')
     print(report)
+    if not all(timings.values()):
+        sys.exit('Some cases had no usable measurements. Keep the player unobstructed.')
 
 
 if __name__ == '__main__':

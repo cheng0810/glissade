@@ -121,7 +121,7 @@ How updates work is in [Windows packages](packaging.md#updates).
 | Window with the first picture of the video | 348 ms |
 | The video plays | 681 ms |
 
-Measured on 2026-12-28 with a Ryzen 5 5600X, a GeForce RTX 4070 and Windows 10, while other programs kept the processor busy. The first picture is shown early only for SDR films that start from the beginning. HDR and turned films, changed picture settings and films that go on from the middle show it once they play.
+Measured on 2026-12-28 with a Ryzen 5 5600X, a GeForce RTX 4070 and Windows 10, while other programs kept the processor busy. Version 0.3.0 only previewed SDR films opened from the beginning. The current player can also [preview a saved position](#what-the-first-frame-contains).
 
 These times end when the test build has drawn. On the real screen, with the window that Windows opens around it, the same takes longer, and that is what the comparison in the README shows:
 
@@ -155,6 +155,8 @@ Starting with hardware decoding disabled skips GPU decoder interop for that rend
 Run `python release_launch_test.py path/to/baseline.exe target/release/glissade.exe` on Windows. Keep the desktop unlocked and the player unobstructed. The test raises a window repeatedly, with a new data folder for each launch. It generates a 1080p60 H.264 video with a silent audio track and uses normal audio output. Add `--uhd` for 4K30 HEVC or `--software` to disable hardware decoding in both builds.
 
 The centre of the picture changes colour after 200 ms. Resuming at 10.8 seconds has its own pair of colours to catch a preview taken from the beginning by mistake. Times start just before process creation. The CSV in `test-output/release-launch/` records when each colour reached the screen. Subtracting 200 ms from the second time estimates the start of motion, bounded by the first visible picture. It does not measure audio latency or sustained playback. Round zero warms the caches and is excluded from the medians. The default is eight measured rounds.
+
+If the test sees the second colour but misses the first, it retries that launch once. The CSV retains both attempts and labels a miss `missed_initial_marker`, leaving the first-picture and motion times blank. Only successful samples count towards the medians. The summary shows how many rounds were usable. If a case has no usable samples, the script reports that after all rounds and exits with an error.
 
 ## Playlist with many films
 

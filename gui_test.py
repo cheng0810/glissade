@@ -314,6 +314,14 @@ def first_picture(name, film, films=''):
     return canvas('still'), canvas('film')
 
 
+def picture_difference(first, second):
+    """Mean channel difference on a sample of the two canvases."""
+    if not first or not second or first[0] != second[0] or len(first[2]) != len(second[2]):
+        return 255
+    a, b = first[2][::7], second[2][::7]
+    return sum(abs(x - y) for x, y in zip(a, b)) / len(a) if a else 255
+
+
 def white_rows(path, top, bottom):
     """The first and last row between two parts of the height that hold white text."""
     with open(path, 'rb') as file:
@@ -547,8 +555,8 @@ def main():
         phone = pool.submit(play, 'phone', MEDIA / 'phone.mp4', mode='PHONE')
         told = pool.submit(news)
         lone, choice, inside = (pool.submit(play, name, MEDIA / name / 'film.mkv', mode='LONE') for name in ('lone', 'choice', 'inside'))
-        stills = [pool.submit(first_picture, *given) for given in (
-            ('slow', slow), ('hdr', MEDIA / 'hdr.mkv'), ('resumed', slow, f'10.0\t0.0\t{slow}\t20.0\n'.replace('/', '\\')))]
+        beginning = pool.submit(first_picture, 'slow', slow)
+        hdr_picture = pool.submit(first_picture, 'hdr', MEDIA / 'hdr.mkv')
     first, again = srt.result()
     reports = {'srt': first, 'ass': ass.result()}
     report = halves.result()
@@ -618,11 +626,20 @@ def main():
         shots = list((folder / 'data/pictures').glob('film *.png'))
         size = len(shots) == 1 and shots[0].read_bytes()[16:24]
         expect(size == (1280).to_bytes(4, 'big') + (720).to_bytes(4, 'big'), f'a screenshot has the size of the video {[s.name for s in shots]}')
-    (still, film), *others = [still.result() for still in stills]
-    same = still and still[0] == film[0]
-    apart = sum(abs(a - b) for a, b in zip(still[2][::7], film[2][::7])) / len(film[2][::7]) if same else 255
+    still, film = beginning.result()
+    hdr_still, hdr = hdr_picture.result()
+    apart = picture_difference(still, film)
     check(apart < 3, f'the first picture shows early, just as the player shows it, {apart:.2f} of 255 apart', failures)
-    check(all(still is None and film for still, film in others), 'but not in HDR or from the middle', failures)
+    check(hdr_still is None and hdr is not None, 'HDR waits for the player to draw the picture', failures)
+    # Run alone so other test players don't use up the 180 ms resume budget.
+    resume_still, resumed = first_picture('resumed', slow, f'10.0\t0.0\t{slow}\t20.0\n'.replace('/', '\\'))
+    if resume_still is None:
+        check(False, 'no early picture at the saved position', failures)
+    else:
+        at_resume = picture_difference(resume_still, resumed)
+        at_start = picture_difference(resume_still, film)
+        check(at_resume < 3 and at_resume < at_start,
+              f'the early picture matches the saved position ({at_resume:.2f} apart) better than the beginning ({at_start:.2f})', failures)
     parts = parts.result()
     check(parts['colors'] == 'r' * 6 + 'g' * 6 and parts['second'] in ('第 2 章', 'Chapter 2'), f"every chapter has its own picture {parts['colors']}", failures)
     dialog = dialog.result()
