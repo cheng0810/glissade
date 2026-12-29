@@ -63,10 +63,10 @@ Screenshots have the size of the video and include subtitles. They go to the fol
 
 ## Playlist
 
-The list begins with the videos of the folder, in the order of File Explorer. The next one follows by itself.
+The list begins with the videos of the folder, in the order of File Explorer. The next one follows by itself. With more than one, the control bar has a button for the list.
 
 - Drag to change the order. **Add videos…**, or dropping videos on the open list, adds others.
-- A list that was changed stays for the next time, and gets a button in the control bar.
+- A list that was changed stays for the next time.
 - **Reset list** returns to the videos of the folder. Taking a video off the list does not delete its file.
 
 ## Mini window

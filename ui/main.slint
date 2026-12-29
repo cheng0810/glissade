@@ -144,6 +144,13 @@ export component AppWindow inherits Window {
     in property <int> list-now: -1;
     // Whether the user has arranged it. Then it has a button.
     in property <bool> list-own;
+    // It has more than one film, so there is a choice to make.
+    in property <bool> list-many;
+    // Whether its button is in the bar. It neither comes nor goes under the pointer, as the buttons
+    // beside it would move.
+    out property <bool> list-offered;
+    function offer-list() { if ((!row.has-hover && !sound.open) || !panel.visible) { root.list-offered = root.list-many; } }
+    changed list-many => { root.offer-list(); }
     // The first row in view.
     in-out property <int> list-top;
     changed list-top => { root.want-list-pictures(); }
@@ -526,6 +533,7 @@ export component AppWindow inherits Window {
             y: root.height - self.height;
             background: root.docked ? (Look.glass ? transparent : #141c2b) : Look.glass ? transparent : @linear-gradient(180deg, #0b122000 0%, #0b1220d9 60%);
             visible: (root.fade > 0 || root.visible-controls) && root.loaded && !root.mini;
+            changed visible => { root.offer-list(); }
             opacity: root.fade;
             property <length> side: root.docked ? 14px : 22px;
             TouchArea { }
@@ -540,7 +548,8 @@ export component AppWindow inherits Window {
                 from: root.repeat-from; to: root.repeat-to;
                 mark-moved(second, part) => { root.move-repeat(second, part); }
             }
-            row := Rectangle {
+            row := TouchArea {
+                changed has-hover => { root.offer-list(); }
                 x: panel.side; width: parent.width - 2 * panel.side;
                 y: root.docked ? 20px : 48px; height: 44px;
                 // Between the time and the buttons on the right.
@@ -605,6 +614,7 @@ export component AppWindow inherits Window {
                     // The volume is one button until the pointer reaches it.
                     sound := TouchArea {
                         property <bool> open: self.has-hover || level.pressed || mute-button.focused || level.focused;
+                        changed open => { root.offer-list(); }
                         width: self.open ? 198px : 44px;
                         animate width { duration: 140ms; easing: ease-out; }
                         Rectangle {
@@ -614,7 +624,7 @@ export component AppWindow inherits Window {
                             Text { x: 144px; width: 46px; text: root.muted ? @tr("靜音") : round(root.volume) + "%"; color: root.muted ? Look.faint : Look.text; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
                         }
                     }
-                    if root.list-own: GlassButton { label: @tr("播放清單"); hint: root.key-rows[14].key; symbol: 3; selected: root.list-open; clicked => { root.show-list(!root.list-open); } ListIcon { } }
+                    if root.list-offered: GlassButton { label: @tr("播放清單"); hint: root.key-rows[14].key; symbol: 3; selected: root.list-open; clicked => { root.show-list(!root.list-open); } ListIcon { } }
                     if root.chapter-rows.length > 0: GlassButton { label: @tr("章節"); glyph: "\u{e8fd}"; selected: root.menu == 4 && !root.context-open; clicked => { root.show-menu(root.menu == 4 ? 0 : 4); } }
                     speed-button := GlassButton { label: @tr("播放速度"); text: root.speed + "×"; selected: root.menu == 3 && !root.context-open; clicked => { root.show-menu(root.menu == 3 ? 0 : 3); } }
                     subtitle-button := GlassButton { label: @tr("字幕"); glyph: "\u{e7f0}"; selected: root.menu == 1 && !root.context-open; clicked => { root.show-menu(root.menu == 1 ? 0 : 1); } }

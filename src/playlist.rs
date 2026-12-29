@@ -139,6 +139,7 @@ impl Player {
         let current = folder::place(&self.files.borrow(), &self.path.borrow());
         ui.set_list_now(current.map_or(-1, |place| place as i32));
         ui.set_list_own(self.own_list.get());
+        ui.set_list_many(self.files.borrow().len() > 1);
         current
     }
 

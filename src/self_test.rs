@@ -700,7 +700,8 @@ fn keyboard_steps() -> VecDeque<Step> {
         200 => |t| {
             t.note("slid", t.player.mpv.read("volume"));
             t.picture("ring-volume");
-            // Past the chapters.
+            // Past the playlist and the chapters.
+            t.key(TAB);
             t.key(TAB);
             t.key(TAB);
         };
@@ -1421,18 +1422,72 @@ fn folder_steps() -> VecDeque<Step> {
     }
 }
 
+/// When the bar has a button for the playlist, and that no other button moves under the pointer.
+fn button_steps() -> VecDeque<Step> {
+    /// The button, the room beside the time, and the films there are.
+    fn note(t: &Test, name: &str) {
+        let ui = &t.ui;
+        let films = t.player.files.borrow().len();
+        t.note(
+            name,
+            format!("{} {} {films}", ui.get_list_offered(), ui.get_tools_room()),
+        );
+        t.picture(name);
+    }
+    fn open(t: &Test, name: &str) {
+        let series = PathBuf::from(&*t.player.path.borrow());
+        let media = series.parent().unwrap().parent().unwrap().to_owned();
+        t.player.open(&media.join(name));
+    }
+    fn leave(t: &Test) {
+        t.ui.window().dispatch_event(WindowEvent::PointerExited);
+    }
+    fn long(t: &Test) {
+        t.ui.set_position_text("1:36:05".into());
+        t.ui.set_duration_text("2:01:33".into());
+    }
+    steps! {
+        600 => |t| { note(t, "several"); t.hover(volume(t) - 20., t.ui.get_panel_y() + 42.); };
+        400 => |t| { note(t, "over"); open(t, "lone/film.mkv"); };
+        900 => |t| { note(t, "held"); leave(t); };
+        400 => |t| { note(t, "one"); t.hover(volume(t) - 20., t.ui.get_panel_y() + 42.); };
+        400 => |t| { note(t, "over-one"); open(t, "series/ep 1.mkv"); };
+        900 => |t| { note(t, "held-one"); leave(t); };
+        400 => |t| { note(t, "again"); open(t, "lone/film.mkv"); };
+        900 => |t| {
+            note(t, "single");
+            let other = PathBuf::from(&*t.player.path.borrow()).with_file_name("../phone.mp4");
+            t.player.add_films(&[other]);
+        };
+        200 => |t| { note(t, "added"); t.ui.invoke_remove_film(1); };
+        200 => |t| { note(t, "removed"); t.ui.invoke_use_folder(); open(t, "keys/../parts.mkv"); };
+        // The narrowest window, with everything that can be in the bar.
+        900 => |t| t.ui.window().set_size(slint::LogicalSize::new(840., 480.));
+        600 => |t| { t.ui.invoke_repeat_part(); t.player.mpv.set("pause", "yes"); };
+        400 => |t| { long(t); note(t, "narrow"); };
+        0 => |t| {
+            let mut settings = t.ui.get_settings();
+            (settings.language, settings.time_left) = (2, true);
+            t.ui.set_settings(settings);
+            t.ui.invoke_apply_settings();
+        };
+        400 => |t| { long(t); t.ui.set_left_text("\u{2212}0:25:28".into()); note(t, "narrow-en"); t.ui.invoke_repeat_part(); t.ui.set_framing(true); };
+        400 => |t| { long(t); note(t, "frames"); };
+    }
+}
+
 /// The right edge of the volume button while it is closed.
 fn volume(t: &Test) -> f32 {
     use slint::Model;
     let window = t.ui.window();
     let size = window.size().to_logical(window.scale_factor());
-    // The button for chapters is there only with some.
-    let buttons = if t.ui.get_chapter_rows().row_count() > 0 {
-        4.
-    } else {
-        3.
-    };
-    size.width - 14. - buttons * 44. - 58.
+    // Those for chapters and the playlist are there only with some.
+    let more = [
+        t.ui.get_chapter_rows().row_count() > 0,
+        t.ui.get_list_offered(),
+    ];
+    let buttons = 3 + more.iter().filter(|there| **there).count();
+    size.width - 14. - buttons as f32 * 44. - 58.
 }
 
 pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Video>>>) {
@@ -1468,6 +1523,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         ("GLISSADE_TEST_MINI", mini_steps),
         ("GLISSADE_TEST_REPEAT", repeat_steps),
         ("GLISSADE_TEST_JUMP", jump_steps),
+        ("GLISSADE_TEST_BUTTON", button_steps),
         ("GLISSADE_TEST_LIST", || list_steps(false)),
         ("GLISSADE_TEST_LISTED", || list_steps(true)),
         ("GLISSADE_TEST_FOLDER", folder_steps),

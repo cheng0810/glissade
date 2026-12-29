@@ -409,6 +409,17 @@ def check_large(report, failures):
     check(report['lengthened'].startswith('1:01:01 ') and '40' in report['lengthened'], f"the length of the film that plays reaches its row and the total {report['lengthened']}", failures)
 
 
+def check_button(report, failures):
+    shown = {name: report[name].split(' ') for name in report if len(report[name].split(' ')) == 3}
+    is_there = lambda *names: [shown[name][0] for name in names]
+    room = lambda name: float(shown[name][1])
+    check(is_there('several', 'one', 'again', 'single') == ['true', 'false', 'true', 'false'], f"the bar has a button for the list of a folder with several films {shown}", failures)
+    check(is_there('held', 'held-one') == ['true', 'false'] and room('held') == room('over') and room('held-one') == room('over-one') and [shown[name][2] for name in ('held', 'held-one')] == ['1', '3'],
+          'which neither comes nor goes under the pointer', failures)
+    check(is_there('added', 'removed') == ['true', 'false'], 'and follows what is added and taken off', failures)
+    check(all(shown[name][0] == 'true' and room(name) >= 228 for name in ('narrow', 'narrow-en', 'frames')), f"the narrowest window has room for everything {[shown[name] for name in ('narrow', 'narrow-en', 'frames')]}", failures)
+
+
 def check_jump(report, failures):
     at = {key: float(report[key].split(' ')[0]) for key in report if key[0].isalpha() and report[key].split(' ')[0].replace('.', '', 1).isdigit()}
     near = lambda key, time: abs(at[key] - time) < .6
@@ -515,6 +526,7 @@ def main():
         large = pool.submit(play, 'list-large', make_thousand(), mode='LARGE')
         dual = pool.submit(play, 'dual', MEDIA / 'several/film.mkv', mode='DUAL')
         repeat = pool.submit(play, 'repeat', MEDIA / 'lines/film.mkv', mode='REPEAT')
+        offered = pool.submit(play, 'button', MEDIA / 'series/ep 1.mkv', mode='BUTTON')
         jump = pool.submit(play, 'jump', MEDIA / 'srt/film.mkv', mode='JUMP')
         view = pool.submit(and_again, 'view', MEDIA / 'halves.mkv', mode='VIEW')
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
@@ -623,6 +635,7 @@ def main():
     check(alone < 160 < high < noticed, f"the card is as high as what it shows {alone, high, noticed}", failures)
     check_dual(dual.result(), failures)
     check_repeat(repeat.result(), failures)
+    check_button(offered.result(), failures)
     check_jump(jump.result(), failures)
     lone, choice, inside, formats = lone.result(), choice.result(), inside.result(), formats.result()
     check((lone['names'], lone['subtitled']) == ('2_English.srt', 'true'), f"the only subtitles of the only film show {lone['names']}", failures)
