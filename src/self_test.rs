@@ -2179,6 +2179,18 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
     wait_until_loaded(test, steps);
 }
 
+/// Keeps what covers the place of the window until it opens.
+pub fn keep_curtain((width, height): (i32, i32), pixels: &[u32]) {
+    let Some(folder) = std::env::var_os("GLISSADE_TEST_CANVAS") else {
+        return;
+    };
+    let mut image = format!("P6\n{width} {height}\n255\n").into_bytes();
+    for pixel in pixels {
+        image.extend([16, 8, 0].map(|shift| (pixel >> shift) as u8));
+    }
+    std::fs::write(PathBuf::from(folder).join("curtain.ppm"), image).expect("Unable to save it");
+}
+
 /// Keeps the first picture of each kind next to the result of `note_launch`.
 pub fn keep_canvas(still: bool, (width, height): (i32, i32), pixels: &[u8]) {
     let Some(folder) = std::env::var_os("GLISSADE_TEST_CANVAS") else {

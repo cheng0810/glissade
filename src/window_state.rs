@@ -11,6 +11,7 @@ use std::{cell::Cell, path::PathBuf};
 
 const PER_MONITOR_AWARE_V2: isize = -4;
 const MONITOR_DEFAULTTONULL: u32 = 0;
+const MONITOR_DEFAULTTONEAREST: u32 = 2;
 /// How far below the top edge the title bar can be grabbed.
 const TITLE_BAR: i32 = 16;
 
@@ -62,6 +63,16 @@ impl Placement {
             "{} {} {} {} {maximized}\n",
             self.x, self.y, self.width, self.height
         )
+    }
+
+    /// The one with the middle of the window.
+    pub(crate) fn monitor(self) -> *mut std::ffi::c_void {
+        let middle = Point {
+            x: self.x.saturating_add((self.width / 2) as i32),
+            y: self.y.saturating_add((self.height / 2) as i32),
+        };
+        // SAFETY: plain values.
+        unsafe { MonitorFromPoint(middle, MONITOR_DEFAULTTONEAREST) as _ }
     }
 
     /// A monitor may have been unplugged since. The title bar must stay within reach.

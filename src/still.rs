@@ -3,7 +3,9 @@
 //! Loading what decodes on the graphics card takes longer than one picture takes the processor. So
 //! a second mpv decodes that one while the window opens, and leaves at once.
 use crate::{
-    SUBTITLES, decoder, has_extension,
+    SUBTITLES,
+    curtain::{Curtain, Opened, Place},
+    decoder, has_extension,
     memory::Memory,
     mpv::{Event, Value},
     preview::{Engine, Picture, Shared, UPDATE_FRAME, fit},
@@ -79,17 +81,25 @@ pub fn wanted(file: &Path, memory: &Memory) -> Option<Film> {
 pub struct Decoding {
     done: Arc<Mutex<Option<Still>>>,
     light: Arc<OnceLock<bool>>,
+    opened: Arc<Opened>,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Decoding {
-    /// `ready` is called on that thread.
-    pub fn start(library: PathBuf, film: Film, ready: impl FnOnce() + Send + 'static) -> Self {
+    /// `ready` is called on that thread. The picture also shows at `place` until the window opens.
+    pub fn start(
+        library: PathBuf,
+        film: Film,
+        place: Option<Place>,
+        ready: impl FnOnce() + Send + 'static,
+    ) -> Self {
         let done = Arc::<Mutex<Option<Still>>>::default();
         let shared = Arc::<Shared>::default();
         let light = Arc::<OnceLock<bool>>::default();
+        let opened = Arc::<Opened>::default();
         let (slot, theirs, weight) = (done.clone(), shared.clone(), light.clone());
+        let window = opened.clone();
         let work = move || {
             let mut options = OPTIONS.to_vec();
             let start = format!("{:.1}", film.position);
@@ -110,15 +120,21 @@ impl Decoding {
                 return;
             };
             if let Some(still) = decode(&engine, &film, &theirs, &weight, until) {
+                let curtain = place.and_then(|place| Curtain::show(&still, &place, &window));
                 *slot.lock().expect("no panics while locked") = Some(still);
                 ready();
+                // That takes a while, so the picture goes first.
+                drop(engine);
+                if let Some(curtain) = curtain {
+                    curtain.wait(&window);
+                }
             }
-            // The engine ends here. That takes a while, so the picture goes first.
         };
         let thread = std::thread::Builder::new().name("still".into());
         Self {
             done,
             light,
+            opened,
             shared,
             thread: thread.spawn(work).ok(),
         }
@@ -135,8 +151,14 @@ impl Decoding {
         self.light.get().is_some_and(|light| *light)
     }
 
+    /// The window is on the screen.
+    pub fn opened(&self) {
+        self.opened.tell();
+    }
+
     /// Does not wait for the thread, which `drop` does.
     pub fn stop(&self) {
+        self.opened.tell();
         self.shared.close();
     }
 }

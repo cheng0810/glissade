@@ -99,6 +99,17 @@ impl OpenGLContext {
                 )
             })?;
 
+        // Glissade: moving the new window to a screen with another scale resizes it. Without this
+        // the first frames had the wrong size. A maximized window has its own.
+        #[cfg(target_os = "windows")]
+        if let (Some(window), Some(size @ winit::dpi::Size::Physical(wanted))) =
+            (&window, window_attributes.inner_size)
+            && !window_attributes.maximized
+            && window.inner_size() != wanted
+        {
+            let _ = window.request_inner_size(size);
+        }
+
         let gl_display = gl_config.display();
 
         let raw_window_handle = window

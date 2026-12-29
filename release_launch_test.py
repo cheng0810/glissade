@@ -26,6 +26,7 @@ OUTPUT = ROOT / 'test-output' / 'release-launch'
 COLOURS = ('c45728', '307ec8', 'b03b95', '289b60')
 RESUME = 10.8
 CHANGE = 200
+SIZE = (1080, 650)
 user = C.WinDLL('user32')
 gdi = C.WinDLL('gdi32')
 user.GetDC.restype = W.HDC
@@ -37,9 +38,32 @@ user.ReleaseDC.argtypes = [W.HWND, W.HDC]
 user.WindowFromPoint.argtypes = [W.POINT]
 user.WindowFromPoint.restype = W.HWND
 user.GetWindowThreadProcessId.argtypes = [W.HWND, C.POINTER(W.DWORD)]
+user.GetClassNameW.argtypes = [W.HWND, W.LPWSTR, C.c_int]
 user.PostMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
 gdi.GetPixel.argtypes = [W.HDC, C.c_int, C.c_int]
 gdi.GetPixel.restype = W.DWORD
+
+
+class MONITORINFO(C.Structure):
+    _fields_ = [('size', W.DWORD), ('screen', W.RECT), ('work', W.RECT), ('flags', W.DWORD)]
+
+
+def corner(second):
+    """Where the window goes: at the upper right of the main screen, or of another one."""
+    areas = {}
+
+    @C.WINFUNCTYPE(W.BOOL, W.HMONITOR, W.HDC, C.POINTER(W.RECT), W.LPARAM)
+    def look(monitor, *_):
+        info = MONITORINFO(size=C.sizeof(MONITORINFO))
+        user.GetMonitorInfoW(W.HMONITOR(monitor), C.byref(info))
+        areas.setdefault(not info.flags & 1, info.work)
+        return True
+
+    user.EnumDisplayMonitors(None, None, look, 0)
+    if second not in areas:
+        sys.exit('There is no second screen.')
+    area = areas[second]
+    return max(area.left, area.right - SIZE[0] - 20), area.top + 24
 
 
 def make_film(path, uhd):
@@ -71,12 +95,11 @@ def colour_at(dc, point):
     return None
 
 
-def measure(exe, film, data, resume, hardware):
+def measure(exe, film, data, resume, hardware, place):
     (data / 'settings.txt').write_text(f'hardware={"yes" if hardware else "no"}\nupdates=no\nsingle_window=no\n')
     if resume:
         (data / 'films.txt').write_text(f'{RESUME}\t0.0\t{film}\t12.0\n', encoding='utf-8')
-    x, y = max(0, user.GetSystemMetrics(0) - 1100), 24
-    (data / 'window.txt').write_text(f'{x} {y} 1080 650 0\n')
+    (data / 'window.txt').write_text('{} {} {} {} 0\n'.format(*place, *SIZE))
     point = W.POINT()
     startup = subprocess.STARTUPINFO()
     startup.dwFlags = subprocess.STARTF_USESHOWWINDOW
@@ -85,7 +108,9 @@ def measure(exe, film, data, resume, hardware):
     process = None
     dc = user.GetDC(None)
     window = first = None
+    raised = set()
     owner = W.DWORD()
+    name = C.create_unicode_buffer(32)
     try:
         start = time.perf_counter()
         process = subprocess.Popen([exe, film], cwd=exe.parent, env=env, startupinfo=startup)
@@ -97,21 +122,28 @@ def measure(exe, film, data, resume, hardware):
             if owner.value == process.pid and user.IsWindowVisible(handle):
                 rect = W.RECT()
                 user.GetWindowRect(handle, C.byref(rect))
-                if rect.right - rect.left > 500:
-                    window = handle
+                if rect.right - rect.left > 500 and handle not in raised:
+                    raised.add(handle)
                     point.x = (rect.left + rect.right) // 2
                     point.y = (rect.top + rect.bottom) // 2
-                    return False
+                    user.SetWindowPos(handle, -1, 0, 0, 0, 0, 0x4013)  # Topmost, without activating or waiting.
+                    # Another one shows the first picture until this one opens.
+                    user.GetClassNameW(handle, name, 32)
+                    if name.value != 'GlissadeCurtain':
+                        window = handle
+                        return False
             return True
+
+        def on_top():
+            user.GetWindowThreadProcessId(user.WindowFromPoint(point), C.byref(owner))
+            return owner.value == process.pid
 
         while time.perf_counter() - start < 6:
             if not window:
                 user.EnumWindows(find, 0)
-                if window:
-                    user.SetWindowPos(window, -1, 0, 0, 0, 0, 0x13)  # Topmost without activating.
             if process.poll() is not None:
                 raise RuntimeError(f'{exe} exited early ({process.returncode})')
-            if window and user.WindowFromPoint(point) == window:
+            if raised and on_top():
                 colour = colour_at(dc, point)
                 elapsed = (time.perf_counter() - start) * 1000
                 if resume and colour == 0:
@@ -134,12 +166,12 @@ def measure(exe, film, data, resume, hardware):
                 process.wait()
 
 
-def record_launch(writer, run, exe, film, resume, hardware):
+def record_launch(writer, run, exe, film, resume, hardware, place):
     """Retry a missed marker once. Keep every attempt in the report."""
     position = RESUME if resume else 0
     for attempt in (1, 2):
         with tempfile.TemporaryDirectory(dir=OUTPUT) as data:
-            first, changed = measure(exe, film, Path(data), resume, hardware)
+            first, changed = measure(exe, film, Path(data), resume, hardware, place)
         motion = round(max(first, changed - CHANGE), 1) if first is not None else None
         status = 'ok' if first is not None else 'missed_initial_marker'
         writer.writerow([run, exe, position, first, changed, motion, attempt, status])
@@ -156,11 +188,13 @@ def main():
     parser.add_argument('--rounds', type=int, default=8)
     parser.add_argument('--software', action='store_true', help='Disable hardware decoding in both builds.')
     parser.add_argument('--uhd', action='store_true', help='Use 4K30 HEVC instead of 1080p60 H.264.')
+    parser.add_argument('--second-screen', action='store_true', help='Open the player on another screen than the main one.')
     args = parser.parse_args()
     builds = [exe.resolve(strict=True) for exe in args.builds]
     if len(set(builds)) != len(builds) or args.rounds < 1:
         parser.error('Choose distinct executables and at least one round.')
     user.SetProcessDpiAwarenessContext(C.c_void_p(-4))  # Match the player’s physical pixels.
+    place = corner(args.second_screen)
     OUTPUT.mkdir(parents=True, exist_ok=True)
     mode = 'software' if args.software else 'default'
     name = 'uhd' if args.uhd else 'fhd'
@@ -182,7 +216,7 @@ def main():
             else:
                 cases.reverse()
             for exe, resume in cases:
-                result = record_launch(writer, run, exe, film, resume, not args.software)
+                result = record_launch(writer, run, exe, film, resume, not args.software, place)
                 output.flush()
                 if run and result is not None:
                     timings[exe, resume].append(result)

@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 //! Glissade, a video player. mpv plays, Slint draws the controls over its picture.
 mod awake;
+mod curtain;
 mod decoder;
 mod default_app;
 mod folder;
@@ -1364,22 +1365,26 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Ok(());
     }
-    // Meanwhile the window opens.
-    let decoding = file
-        .as_ref()
-        .and_then(|file| still::wanted(Path::new(file), &memory))
-        .map(|film| {
-            Decoding::start(library.clone(), film, || {
-                let _ = slint::invoke_from_event_loop(|| {
-                    with_player(|player| player.show_still());
-                });
-            })
-        });
     let placement = memory
         .settings
         .remember_window
         .then(window_state::saved)
         .flatten();
+    let place = placement.map(|placement| curtain::Place {
+        placement,
+        glass: memory.settings.quality != 0,
+    });
+    // Meanwhile the window opens.
+    let decoding = file
+        .as_ref()
+        .and_then(|file| still::wanted(Path::new(file), &memory))
+        .map(|film| {
+            Decoding::start(library.clone(), film, place, || {
+                let _ = slint::invoke_from_event_loop(|| {
+                    with_player(|player| player.show_still());
+                });
+            })
+        });
 
     slint::BackendSelector::new()
         .with_winit_window_attributes_hook(|attributes| {
@@ -1575,6 +1580,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 if !shown.replace(true) {
                     let weak = weak.clone();
                     let _ = slint::invoke_from_event_loop(move || {
+                        // By now it is not cloaked any more.
+                        with_player(|player| {
+                            if let Some(decoding) = &player.decoding {
+                                decoding.opened();
+                            }
+                        });
                         if let Some(ui) = weak.upgrade() {
                             ui.window().request_redraw();
                         }

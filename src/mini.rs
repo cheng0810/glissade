@@ -34,11 +34,11 @@ const WM_SIZING: u32 = 0x0214;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Rect {
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
+pub(crate) struct Rect {
+    pub(crate) left: i32,
+    pub(crate) top: i32,
+    pub(crate) right: i32,
+    pub(crate) bottom: i32,
 }
 #[repr(C)]
 struct Monitor {
@@ -130,7 +130,8 @@ fn watch_edges(window: *mut c_void) {
     }
 }
 
-fn work_area(monitor: *mut c_void) -> Option<Rect> {
+/// What the taskbar leaves of a monitor.
+pub(crate) fn work_area(monitor: *mut c_void) -> Option<Rect> {
     let mut info = Monitor {
         size: size_of::<Monitor>() as u32,
         whole: Rect::default(),

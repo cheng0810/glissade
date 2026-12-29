@@ -55,6 +55,7 @@ Run them from the root of the repository.
 | `src/jump.rs` | Jumps by digit and on the timeline, and the way back from them |
 | `src/repeat.rs` | The part of a film that repeats, and its marks |
 | `src/still.rs` | The first picture of a film while the player still loads |
+| `src/curtain.rs` | The window that shows it before OpenGL is ready |
 | `src/decoder.rs` | Which films the processor decodes so that they start sooner |
 | `src/main.rs` | Player state, commands and window events |
 | `src/settings.rs`, `src/keys.rs` | The choices and the keys: how they are saved, and what they mean |
@@ -149,6 +150,12 @@ Glissade keeps the Windows window cloaked until the first draw after it is mappe
 
 On a normal SDR launch a second mpv can show a still while the main player starts. A resume preview seeks to the saved position with four decoder threads. It has a 180 ms budget and rejects a picture more than 150 ms from that position. The worker skips UNC resume paths and gives up the seek when the demuxer reports more than 1920 × 1200 pixels. HDR, rotation and customised picture settings keep their existing exclusions. The player still opens when there is no preview.
 
+### Before OpenGL is ready
+
+Loading OpenGL takes about 250 ms, and the still is decoded long before that. `src/curtain.rs` shows it meanwhile in a plain layered window at the saved place of the real one. It draws the picture and the bars on the processor the way `video.rs` and `glass.rs` do, without the title and the buttons. The real window opens above it, and one drawn desktop later it goes.
+
+It never takes the focus and is not in the taskbar. There is none without a still, without a saved place, or when the real window is already open. It answers messages while it waits, so that other programs do not hang on it.
+
 ### Which decoder starts a film
 
 On NVIDIA cards mpv draws hardware-decoded pictures through CUDA. Loading it stops the window's thread twice right after the first picture, for about 135 ms and 80 ms on an RTX 4070. So the processor decodes the film that a launch opens when all of this holds:
@@ -163,7 +170,7 @@ Starting with hardware decoding disabled skips GPU decoder interop for that rend
 
 ### Comparing release builds on screen
 
-Run `python release_launch_test.py path/to/baseline.exe target/release/glissade.exe` on Windows. Keep the desktop unlocked and the player unobstructed. The test raises a window repeatedly, with a new data folder for each launch. It generates a 1080p60 H.264 video with a silent audio track and uses normal audio output. Add `--uhd` for 4K30 HEVC or `--software` to disable hardware decoding in both builds.
+Run `python release_launch_test.py path/to/baseline.exe target/release/glissade.exe` on Windows. Keep the desktop unlocked and the player unobstructed. The test raises a window repeatedly, with a new data folder for each launch. It generates a 1080p60 H.264 video with a silent audio track and uses normal audio output. Add `--second-screen` to leave the main screen free. Add `--uhd` for 4K30 HEVC or `--software` to disable hardware decoding in both builds.
 
 The centre of the picture changes colour after 200 ms. Resuming at 10.8 seconds has its own pair of colours to catch a preview taken from the beginning by mistake. Times start just before process creation. The CSV in `test-output/release-launch/` records when each colour reached the screen. Subtracting 200 ms from the second time estimates the start of motion, bounded by the first visible picture. It does not measure audio latency or sustained playback. Round zero warms the caches and is excluded from the medians. The default is eight measured rounds.
 

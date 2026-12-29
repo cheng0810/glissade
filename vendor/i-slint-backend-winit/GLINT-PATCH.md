@@ -21,6 +21,9 @@ Modified files:
   them back on after the launch, so minimizing and maximizing are animated.
 - winitwindowadapter.rs, in Glissade only: keep the window cloaked until its first
   frame is drawn, on 2026-12-28. Windows showed it white for about 0.19 seconds.
+- renderer/femtovg/glcontext.rs, in Glissade only: give a new window its physical size again
+  after it was moved to a screen with another scale, on 2026-12-30. It opened at the scaled
+  size and grew about 0.05 seconds later.
 - winitwindowadapter.rs: on Windows skip the pre-map draw intended for X11.
   Windows discards it, but Glissade would count it as the first frame and
   initialize mpv's GPU renderer before revealing the actual first frame.

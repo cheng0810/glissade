@@ -18,6 +18,7 @@ MEDIA = OUTPUT / 'media'
 AT_ONCE = max(1, min(3, (os.cpu_count() or 4) // 4))
 # As in ui/main.slint.
 HEIGHT, TITLE, BAR = 756, 32, 76
+PLACE = '60 50 1100 700 0\n'
 
 ASS = '''[Script Info]
 ScriptType: v4.00+
@@ -323,16 +324,18 @@ def hand_over():
         return first.result(), seconds
 
 
-def first_picture(name, film, films=''):
+def first_picture(name, film, films='', window=''):
     """What the window shows of a film before the player is ready, and what the player shows first."""
     folder = OUTPUT / 'first' / name
     shutil.rmtree(folder, ignore_errors=True)
     (folder / 'data').mkdir(parents=True)
     (folder / 'data/films.txt').write_text(films, encoding='utf-8')
+    if window:
+        (folder / 'data/window.txt').write_text(window)
     env = dict(os.environ, GLISSADE_TEST_LAUNCH=str(folder / 'times.txt'), GLISSADE_TEST_CANVAS=str(folder), GLISSADE_DATA=str(folder / 'data'))
     background_run.run([ROOT / 'target/self-test/release/glissade.exe', film], cwd=ROOT, env=env, timeout=40)
     canvas = lambda kind: (folder / f'{kind}.ppm').read_bytes().split(b'\n', 3)[1:] if (folder / f'{kind}.ppm').exists() else None
-    return canvas('still'), canvas('film')
+    return canvas('still'), canvas('film'), canvas('curtain')
 
 
 def picture_difference(first, second):
@@ -580,7 +583,7 @@ def main():
         told = pool.submit(news)
         lone, choice, inside = (pool.submit(play, name, MEDIA / name / 'film.mkv', mode='LONE') for name in ('lone', 'choice', 'inside'))
         beginning = pool.submit(first_picture, 'slow', slow)
-        hdr_picture = pool.submit(first_picture, 'hdr', MEDIA / 'hdr.mkv')
+        hdr_picture = pool.submit(first_picture, 'hdr', MEDIA / 'hdr.mkv', window=PLACE)
     first, again = srt.result()
     reports = {'srt': first, 'ass': ass.result()}
     report = halves.result()
@@ -650,13 +653,14 @@ def main():
         shots = list((folder / 'data/pictures').glob('film *.png'))
         size = len(shots) == 1 and shots[0].read_bytes()[16:24]
         expect(size == (1280).to_bytes(4, 'big') + (720).to_bytes(4, 'big'), f'a screenshot has the size of the video {[s.name for s in shots]}')
-    still, film = beginning.result()
-    hdr_still, hdr = hdr_picture.result()
+    still, film, none = beginning.result()
+    hdr_still, hdr, hdr_curtain = hdr_picture.result()
     apart = picture_difference(still, film)
     check(apart < 3, f'the first picture shows early, just as the player shows it, {apart:.2f} of 255 apart', failures)
+    check(none is None and hdr_curtain is None, 'nothing covers the place of the window when that or the picture is unknown', failures)
     check(hdr_still is None and hdr is not None, 'HDR waits for the player to draw the picture', failures)
     # Run alone so other test players don't use up the 180 ms resume budget.
-    resume_still, resumed = first_picture('resumed', slow, f'10.0\t0.0\t{slow}\t20.0\n'.replace('/', '\\'))
+    resume_still, resumed, curtain = first_picture('resumed', slow, f'10.0\t0.0\t{slow}\t20.0\n'.replace('/', '\\'), window=PLACE)
     if resume_still is None:
         check(False, 'no early picture at the saved position', failures)
     else:
@@ -664,6 +668,13 @@ def main():
         at_start = picture_difference(resume_still, film)
         check(at_resume < 3 and at_resume < at_start,
               f'the early picture matches the saved position ({at_resume:.2f} apart) better than the beginning ({at_start:.2f})', failures)
+        check(curtain is not None, 'it already shows while the window opens', failures)
+        if curtain:
+            (width, height), (_, room) = (map(int, canvas[0].split()) for canvas in (curtain, resume_still))
+            above = round((height - room) * TITLE / (TITLE + BAR))
+            middle = [resume_still[0], resume_still[1], curtain[2][above * width * 3:][:room * width * 3]]
+            apart = picture_difference(middle, resume_still)
+            check(apart < 1, f'just where the window draws it, {apart:.2f} apart', failures)
     parts = parts.result()
     check(parts['colors'] == 'r' * 6 + 'g' * 6 and parts['second'] in ('第 2 章', 'Chapter 2'), f"every chapter has its own picture {parts['colors']}", failures)
     dialog = dialog.result()
