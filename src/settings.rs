@@ -99,6 +99,8 @@ settings! {
     remember_window: true;
     single_window: true;
     updates: true;
+    // On the bar, in place of the length of the film.
+    time_left: false;
     idle: 1.2, (0.4..=10.);
     pictures: "".into();
 }

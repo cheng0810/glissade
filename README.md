@@ -126,6 +126,8 @@ Glissade announces a new version once. After that a small dot on the settings bu
 | --- | --- |
 | `Space` | Play or pause |
 | `←` `→` | 10 seconds back or forward; hold `→` to play at double speed |
+| `0`–`9` | Go to 0%–90% of the video |
+| `Backspace` | Back to the place before the last jump |
 | `↑` `↓`, mouse wheel | Volume |
 | `M` | Mute |
 | `,` `.` | One frame back or forward |

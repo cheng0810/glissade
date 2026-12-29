@@ -77,6 +77,12 @@ msgstr "Mute"
 msgid "音量"
 msgstr "Volume"
 
+msgid "總時間"
+msgstr "Total time"
+
+msgid "剩餘時間"
+msgstr "Time left"
+
 msgid "上一部"
 msgstr "Previous video"
 

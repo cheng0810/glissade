@@ -6,7 +6,7 @@ Everything that Glissade does. For a quick look, start with the [README](../READ
 
 ## Controls
 
-The keys for **playing**, **sound** and the **window** can be changed in the settings, under **Keys**, except `F11` and `Esc`.
+The keys for **playing**, **sound** and the **window** can be changed in the settings, under **Keys**, except `F11`, `Esc`, `0`–`9` and `Backspace`. A digit that was given to another action does that instead.
 
 | Action | Input |
 | --- | --- |
@@ -15,6 +15,8 @@ The keys for **playing**, **sound** and the **window** can be changed in the set
 | Play or pause | `Space`, or click the picture |
 | Back or forward | `←` / `→`, 10 seconds each |
 | Play faster | Hold `→`, and let go to return |
+| Go to 0%–90% of the video | `0`–`9` |
+| Back to the place before the last jump | `Backspace` |
 | Previous or next frame | `,` / `.` |
 | Previous or next video | `Page Up` / `Page Down` |
 | Repeat a part, or stop | `R` |
@@ -38,6 +40,8 @@ The media keys of a keyboard work too.
 
 - **Continue watching:** a film goes on where it stopped, and **Start over** in the message goes back to the beginning. After less than 10 seconds, or within the last 5%, it starts anew the next time. While no film is open, the last two unfinished ones are listed.
 - **Timeline:** click or drag to go somewhere. Under the pointer it shows the picture, the time and the chapter.
+- **Way back:** `Backspace` returns to the place before the last jump, and pressing it again undoes that. Jumps are those on the timeline, to a chapter, with a digit, and **Start over**. Dragging counts as one. Another video begins without any.
+- **Time left:** click the total time in the control bar to switch between the two. The choice is remembered.
 - **Chapters:** if a film has them, the control bar gets a button for a list with pictures.
 - **Playback speed:** from 0.5 to 2 times in the control bar or the right-click menu. **Usual speed** in the settings goes from 0.25 to 3.
 - **Repeat a part:** begins with the line that is spoken, or with 10 seconds without subtitles. The control bar shows the start A and the end B, which move by 0.5 seconds, or by dragging their marks on the timeline.

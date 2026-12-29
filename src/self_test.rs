@@ -365,6 +365,92 @@ fn repeat_steps() -> VecDeque<Step> {
     }
 }
 
+/// Jumps from the keyboard and on the timeline, the way back, and the time that is left.
+fn jump_steps() -> VecDeque<Step> {
+    fn note(t: &Test, name: &str) {
+        let at = t.player.mpv.read("time-pos");
+        t.note(name, format!("{at} {}", t.ui.get_hint_text()));
+    }
+    fn drag(t: &Test, times: [f32; 4]) {
+        let (y, width) = (t.ui.get_panel_y(), t.ui.get_panel_width());
+        let at = |time: f32| LogicalPosition::new(time / 60. * width, y);
+        let button = PointerEventButton::Left;
+        let send = |event| t.ui.window().dispatch_event(event);
+        send(WindowEvent::PointerMoved {
+            position: at(times[0]),
+        });
+        send(WindowEvent::PointerPressed {
+            position: at(times[0]),
+            button,
+        });
+        for time in times {
+            send(WindowEvent::PointerMoved { position: at(time) });
+        }
+        send(WindowEvent::PointerReleased {
+            position: at(times[3]),
+            button,
+        });
+        send(WindowEvent::PointerExited);
+    }
+    fn bar(t: &Test, name: &str) {
+        let ui = &t.ui;
+        let (x, room) = (ui.get_tools_x(), ui.get_tools_room());
+        t.note(name, format!("{x} {room} {}", ui.get_left_text()));
+        t.picture(name);
+    }
+    const BACK: &str = "\u{8}";
+    steps! {
+        0 => |t| { t.player.mpv.set("pause", "yes"); t.ui.invoke_seek_to(0.1, true); };
+        400 => |t| t.key("5");
+        400 => |t| { note(t, "half"); t.picture("half"); t.key(BACK); };
+        400 => |t| { note(t, "back"); t.picture("back"); t.key(BACK); };
+        400 => |t| { note(t, "again"); drag(t, [36., 40., 45., 50.]); };
+        400 => |t| { note(t, "dragged"); t.key(BACK); };
+        // A short step is no jump, so this returns to the end of the drag.
+        400 => |t| { note(t, "before-drag"); t.key("\u{f703}"); };
+        400 => |t| t.key(BACK);
+        // Nor is what the repeated part does.
+        400 => |t| { note(t, "past-step"); t.key("r"); };
+        400 => |t| { t.key("r"); t.key(BACK); };
+        400 => |t| {
+            note(t, "past-repeat");
+            t.player.mpv.set("pause", "yes");
+            t.note("left-later", t.ui.get_left_text());
+            // Without a length there are no tenths.
+            let length = t.player.duration.replace(0.);
+            t.key("1");
+            t.player.duration.set(length);
+        };
+        400 => |t| { note(t, "no-length"); t.key("0"); };
+        400 => |t| {
+            note(t, "start");
+            bar(t, "total");
+            t.click(t.ui.get_total_x() + 20., t.ui.get_panel_y() + 42.);
+        };
+        300 => |t| {
+            bar(t, "left");
+            // The keys, and there the one for muting.
+            t.ui.set_settings_open(true);
+            t.ui.set_settings_tab(4);
+        };
+        300 => |t| t.click(t.ui.get_settings_x() + 316., t.ui.get_settings_y() + 94. + 9. * 36. + 19.);
+        200 => |t| t.key("7");
+        300 => |t| { note(t, "given"); t.key("\u{1b}"); t.key("7"); };
+        300 => |t| {
+            note(t, "own-key");
+            t.note("muted", t.player.mpv.read("mute"));
+            t.key("9");
+        };
+        400 => |t| {
+            note(t, "other-key");
+            let film = PathBuf::from(&*t.player.path.borrow());
+            t.player.open(&film.with_file_name("another.mkv"));
+        };
+        900 => |t| t.key(BACK);
+        200 => |t| note(t, "new-film");
+    }
+}
+
 /// Two subtitles at once, chosen in a menu that folds most of them away.
 fn dual_steps() -> VecDeque<Step> {
     fn row(t: &Test, index: f32) -> f32 {
@@ -596,9 +682,10 @@ fn keyboard_steps() -> VecDeque<Step> {
         300 => |t| { t.note("entered", t.ui.get_playing()); t.key(" "); };
         300 => |t| {
             t.note("space", t.ui.get_playing());
-            // To the video before. There is none after it, so then to the volume.
+            // To the video before. There is none after it, so then to the time and the volume.
             t.key(TAB);
         };
+        300 => |t| t.key(TAB);
         300 => |t| t.key(TAB);
         300 => move |t| { ring(t, "volume"); t.key(TAB); };
         300 => |t| { t.key("\u{f702}"); t.key("\u{f702}"); };
@@ -1363,6 +1450,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         ("GLISSADE_TEST_VIEW", view_steps as fn() -> VecDeque<Step>),
         ("GLISSADE_TEST_MINI", mini_steps),
         ("GLISSADE_TEST_REPEAT", repeat_steps),
+        ("GLISSADE_TEST_JUMP", jump_steps),
         ("GLISSADE_TEST_LIST", || list_steps(false)),
         ("GLISSADE_TEST_LISTED", || list_steps(true)),
         ("GLISSADE_TEST_FOLDER", folder_steps),

@@ -137,7 +137,7 @@ impl Player {
         self.line.set(times.text().and_then(read_line));
     }
 
-    fn go_to(&self, time: f64) {
+    pub fn go_to(&self, time: f64) {
         self.mpv
             .command(&["seek", &format!("{time:.3}"), "absolute+exact"]);
     }

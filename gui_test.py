@@ -407,6 +407,23 @@ def check_large(report, failures):
     check((report['reopened'], report['reopened.name']) == ('1', 'true'), f"opened again, the list shows what changed meanwhile {report['reopened']}", failures)
 
 
+def check_jump(report, failures):
+    at = {key: float(report[key].split(' ')[0]) for key in report if key[0].isalpha() and report[key].split(' ')[0].replace('.', '', 1).isdigit()}
+    near = lambda key, time: abs(at[key] - time) < .6
+    said = lambda key, *words: report[key].split(' ', 1)[1] in words
+    check(near('half', 30) and said('half', '50%') and near('start', 0), f"digits go to tenths of the film {report['half'], report['start']}", failures)
+    check(near('back', 6) and said('back', '回到 0:06', 'Back to 0:06') and near('again', 30), f"Backspace goes back, and once more returns {report['back'], report['again']}", failures)
+    check(near('dragged', 50) and near('before-drag', 30), f"a drag counts as one jump {report['dragged'], report['before-drag']}", failures)
+    check(near('past-step', 50) and near('past-repeat', 40), f"short steps and the repeated part count as none {report['past-step'], report['past-repeat']}", failures)
+    check(near('no-length', 40), f"nothing happens while the length is unknown {report['no-length']}", failures)
+    check(near('given', 0) and near('own-key', 0) and report['muted'] == 'yes' and near('other-key', 54), f"a digit that was given to an action does only that {report['given'], report['own-key'], report['other-key']}", failures)
+    check(at['new-film'] < 3 and said('new-film', '還沒有跳轉', 'No jump to undo'), f"another film begins without a jump {report['new-film']}", failures)
+    (x, room, left), (after, room_after, left_after) = (report[key].split(' ') for key in ('total', 'left'))
+    texts = [(OUTPUT / f'jump/{name}.ppm').read_bytes() for name in ('total', 'left')]
+    check((x, room) == (after, room_after) and left == left_after == '−1:00' and report['left-later'] == '−0:20' and texts[0] != texts[1], f"the time left takes the place of the length, and nothing moves {report['total'], report['left']}", failures)
+    check('time_left=yes\n' in (OUTPUT / 'jump/data/settings.txt').read_text(encoding='utf-8'), 'and stays chosen', failures)
+
+
 def check_repeat(report, failures):
     notes = {name: value.split(' ') for name, value in report.items() if len(value.split(' ')) == 5}
     marks = lambda name: [round(float(value), 1) for value in notes[name][:2]]
@@ -495,6 +512,7 @@ def main():
         large = pool.submit(play, 'list-large', make_thousand(), mode='LARGE')
         dual = pool.submit(play, 'dual', MEDIA / 'several/film.mkv', mode='DUAL')
         repeat = pool.submit(play, 'repeat', MEDIA / 'lines/film.mkv', mode='REPEAT')
+        jump = pool.submit(play, 'jump', MEDIA / 'srt/film.mkv', mode='JUMP')
         view = pool.submit(and_again, 'view', MEDIA / 'halves.mkv', mode='VIEW')
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
         start = pool.submit(play, 'start', None, mode='START', films=films)
@@ -600,6 +618,7 @@ def main():
     check(apart[0] > 20 and apart[1] < 4, f'the main button flows once under the pointer and ends as it began {button}', failures)
     check_dual(dual.result(), failures)
     check_repeat(repeat.result(), failures)
+    check_jump(jump.result(), failures)
     lone, choice, inside, formats = lone.result(), choice.result(), inside.result(), formats.result()
     check((lone['names'], lone['subtitled']) == ('2_English.srt', 'true'), f"the only subtitles of the only film show {lone['names']}", failures)
     check((choice['names'], choice['subtitled']) == ('2_English.srt, 3_Dansk.srt, 4_Suomi.srt, 5_Norsk.srt, 10_French.srt', 'false'), f"several are listed in order {choice['names']}", failures)

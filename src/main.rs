@@ -5,6 +5,7 @@ mod default_app;
 mod folder;
 mod gl;
 mod glass;
+mod jump;
 mod keys;
 mod lang;
 mod media_keys;
@@ -149,6 +150,7 @@ pub struct Player {
     mpv: Rc<Mpv>,
     duration: Cell<f64>,
     position: Cell<f64>,
+    jumps: jump::Jumps,
     /// mpv can draw. It plays without a picture when a file is opened before that.
     connected: Cell<bool>,
     /// The file to open then.
@@ -265,6 +267,7 @@ impl Player {
             self.path.replace(text.clone().into_owned());
             self.show_delay(delay);
             self.set_repeat(None);
+            self.jumps.forget();
             self.line.set(None);
             if let Some(ui) = self.ui.upgrade() {
                 ui.set_framing(false);
@@ -633,6 +636,7 @@ impl Player {
                 }
                 ui.set_position(position as f32);
                 ui.set_position_text(clock(position).into());
+                self.show_time_left(ui, position);
                 self.show_chapter(ui);
             }
             "duration" => {
@@ -640,6 +644,7 @@ impl Player {
                 self.duration.set(duration);
                 ui.set_duration(duration as f32);
                 ui.set_duration_text(clock(duration).into());
+                self.show_time_left(ui, f64::from(ui.get_position()));
                 self.show_chapters(ui);
                 self.show_repeat(ui);
                 self.list_length_known(ui);
@@ -753,6 +758,12 @@ impl Player {
         }
     }
 
+    /// In whole seconds like the time beside it, so that both together are the length.
+    fn show_time_left(&self, ui: &AppWindow, position: f64) {
+        let left = self.duration.get().floor() - position.floor();
+        ui.set_left_text(slint::format!("−{}", clock(left)));
+    }
+
     /// Marks the chapter that plays.
     fn show_chapter(&self, ui: &AppWindow) {
         let chapters = self.chapters.borrow();
@@ -844,8 +855,7 @@ impl Player {
         let chapters = self.chapters.borrow();
         let chapter = usize::try_from(index).ok().and_then(|i| chapters.get(i));
         if let Some(chapter) = chapter {
-            let time = format!("{:.3}", chapter.start);
-            self.mpv.command(&["seek", &time, "absolute+exact"]);
+            self.jump_to(chapter.start);
             self.mpv.set("pause", "no");
         }
     }
@@ -1069,16 +1079,11 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
             player.mpv.command(&["cycle", "pause"]);
         }
     });
-    on!(on_seek_to, |player, ui, part, exact| {
-        let time = f64::from(part) * player.duration.get();
-        let how = if exact {
-            "absolute+exact"
-        } else {
-            "absolute+keyframes"
-        };
-        player.mpv.command(&["seek", &format!("{time:.3}"), how]);
-        player.wake();
-    });
+    on!(on_seek_to, |player, ui, part, exact| player
+        .drag_to(part, exact));
+    on!(on_jump_to_tenth, |player, ui, tenth| player
+        .jump_to_tenth(tenth));
+    on!(on_jump_back, |player, ui| player.jump_back());
     on!(on_seek_by, |player, ui, seconds| {
         player
             .mpv
@@ -1123,9 +1128,7 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
         .want_chapter_pictures(wanted));
     on!(on_go_to_chapter, |player, ui, index| player
         .go_to_chapter(index));
-    on!(on_restart, |player, ui| player
-        .mpv
-        .command(&["seek", "0", "absolute"]));
+    on!(on_restart, |player, ui| player.jump_to(0.));
     on!(on_take_picture, |player, ui| player.take_picture());
     on!(on_toggle_pinned, |player, ui| {
         let pinned = !ui.get_pinned();
@@ -1217,6 +1220,7 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
                 state: ElementState::Pressed,
                 ..
             } => {
+                handler.jumps.press();
                 if let Some(ui) = handler.ui.upgrade() {
                     ui.invoke_release_focus();
                 }
@@ -1376,6 +1380,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         mpv: mpv.clone(),
         duration: Cell::new(0.),
         position: Cell::default(),
+        jumps: jump::Jumps::default(),
         connected: Cell::default(),
         waiting: RefCell::new(file.map(PathBuf::from)),
         ready: Cell::default(),

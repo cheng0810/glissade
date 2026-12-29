@@ -51,6 +51,7 @@ Run them from the root of the repository.
 | `src/subtitles.rs` | What subtitles are called, their order in the menu, and the place of a second one |
 | `src/default_app.rs` | Whether Glissade is the default player, read when the settings open or the window becomes active with them open. Glissade never changes it |
 | `ui/tools.slint` | What the bar shows for repeating a part and for single frames |
+| `src/jump.rs` | Jumps by digit and on the timeline, and the way back from them |
 | `src/repeat.rs` | The part of a film that repeats, and its marks |
 | `src/still.rs` | The first picture of a film while the player still loads |
 | `src/main.rs` | Player state, commands and window events |

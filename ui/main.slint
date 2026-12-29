@@ -1,7 +1,7 @@
 import { DarkGlass, Look, GlassButton, Track as Bar, Choice, FoldRow, Stepper, Toast, NewsDot } from "components.slint";
 import { ContextMenu } from "context-menu.slint";
 import { PlayHint, CornerHint, Tooltip } from "hints.slint";
-import { Tip, Keyboard } from "look.slint";
+import { Tip, Keyboard, Reach } from "look.slint";
 import { StartCard, UnfinishedFilm } from "start.slint";
 import { FrameTools, RepeatTools } from "tools.slint";
 import { ChapterList, ChapterRow } from "chapters.slint";
@@ -52,6 +52,8 @@ export component AppWindow inherits Window {
     in property <float> duration;
     in property <string> position-text: "0:00";
     in property <string> duration-text: "0:00";
+    // How much is still to come, with its sign.
+    in property <string> left-text: "−0:00";
     in property <[float]> chapters;
     in property <[ChapterRow]> chapter-rows;
     // The chapter that plays, or -1.
@@ -69,6 +71,9 @@ export component AppWindow inherits Window {
     callback step-repeat(bool, int);
     callback hear-repeat(bool);
     public function show-repeat(word: string) { root.show-hint(8, word); }
+    public function show-word(word: string) { root.show-hint(6, word); }
+    // With the time that was reached.
+    public function show-jump(word: string) { root.show-hint(9, word); }
     // The buttons for single frames are in the bar, until the film plays again.
     in-out property <bool> framing;
     callback pause-for-frames();
@@ -173,7 +178,7 @@ export component AppWindow inherits Window {
     in property <string> version;
     property <bool> hurrying;
     out property <bool> volume-open: sound.open;
-    // What an action did: 1 back, 2 forward, 3 volume, 4 play, 5 pause, 6 a text, 7 faster, 8 repeating.
+    // What an action did: 1 back, 2 forward, 3 volume, 4 play, 5 pause, 6 a text, 7 faster, 8 repeating, 9 a jump.
     property <int> hint-kind;
     property <int> hint-seconds;
     property <string> hint-word;
@@ -212,11 +217,15 @@ export component AppWindow inherits Window {
     out property <bool> seeking: timeline.pressed;
     out property <length> tools-x: panel.side + row.free;
     out property <length> tools-room: row.room;
+    out property <length> total-x: panel.side + total.x;
 
     callback wake;
     callback toggle-play;
     callback seek-to(float, bool);
     callback seek-by(int);
+    callback jump-to-tenth(int);
+    // To the place before the last jump.
+    callback jump-back();
     callback step-frame(bool);
     callback set-level(float);
     callback toggle-mute;
@@ -418,7 +427,13 @@ export component AppWindow inherits Window {
             }
             if (event.text == Key.F11) { root.toggle-fullscreen(); return accept; }
             self.action = root.action-of(event.text);
-            if (self.action < 0) { return reject; }
+            // A key that was given to an action goes there first.
+            if (self.action < 0) {
+                if (event.modifiers.alt || event.modifiers.meta || !root.loaded) { return reject; }
+                if (event.text == Key.Backspace) { if (!event.repeat) { root.jump-back(); } return accept; }
+                if (event.text.is-float()) { if (!event.repeat) { root.jump-to-tenth(event.text.to-float()); } return accept; }
+                return reject;
+            }
             if (self.action == 2 && root.settings.hold > 0 && root.loaded) {
                 // A short press goes forward when it ends, a long one plays faster meanwhile.
                 self.forward-down = true;
@@ -529,7 +544,8 @@ export component AppWindow inherits Window {
                 x: panel.side; width: parent.width - 2 * panel.side;
                 y: root.docked ? 20px : 48px; height: 44px;
                 // Between the time and the buttons on the right.
-                property <length> free: times.x + times.width + 14px;
+                // The room for the sign of the time left is part of the distance.
+                property <length> free: times.x + times.width + 14px - total.sign;
                 property <length> room: tools.x - self.free - 10px;
                 // Playing keeps its place, and the videos before and after unfold beside it.
                 transport := TouchArea {
@@ -550,7 +566,26 @@ export component AppWindow inherits Window {
                     x: transport.width + 12px; width: self.preferred-width; spacing: 5px;
                     Text { text: root.position-text; color: white; font-size: 14px; font-weight: 600; vertical-alignment: center; }
                     Text { text: "/"; color: #ffffff80; font-size: 13px; vertical-alignment: center; }
-                    Text { text: root.duration-text; color: Look.faint; font-size: 13px; vertical-alignment: center; }
+                    // Keeps its width, so that nothing beside it moves.
+                    Text { width: total.long; text: root.settings.time-left ? root.left-text : root.duration-text; color: Look.faint; font-size: 13px; vertical-alignment: center; }
+                }
+                total := Rectangle {
+                    property <length> long: whole.preferred-width + self.sign;
+                    property <length> sign: minus.preferred-width;
+                    property <string> label: root.settings.time-left ? @tr("總時間") : @tr("剩餘時間");
+                    function switch() { Tip.hide(self.label); root.settings.time-left = !root.settings.time-left; root.apply-settings(); }
+                    x: times.x + times.width - total.long - 6px; width: total.long + 12px; height: 28px; border-radius: 14px;
+                    background: Look.back(false, total-touch.has-hover, total-touch.pressed);
+                    animate background { duration: 120ms; }
+                    accessible-role: button; accessible-label: self.label; accessible-action-default => { self.switch(); }
+                    whole := Text { visible: false; text: root.duration-text; font-size: 13px; }
+                    minus := Text { visible: false; text: "−"; font-size: 13px; }
+                    Reach { pressed => { total.switch(); } }
+                    total-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        changed has-hover => { if (self.has-hover) { Tip.show(total.label, "", total.absolute-position, total.width, total.height); } else { Tip.hide(total.label); } }
+                        clicked => { total.switch(); }
+                    }
                 }
                 // What was opened from the menu, as long as there is room for it.
                 if root.framing && row.room >= 126px: FrameTools {
@@ -622,7 +657,7 @@ export component AppWindow inherits Window {
         corner := CornerHint {
             shown: root.hint-shown && !root.hint-middle && root.loaded;
             symbol: root.hint-kind == 1 ? -1 : root.hint-kind == 2 || root.hint-kind == 7 ? 1 : root.hint-kind == 3 ? 2 : root.hint-kind == 8 && root.repeat-to >= 0 ? 3 : 0;
-            text: root.hint-text; detail: root.hint-kind == 1 || root.hint-kind == 2 ? root.position-text : "";
+            text: root.hint-text; detail: root.hint-kind == 1 || root.hint-kind == 2 || root.hint-kind == 9 ? root.position-text : "";
             level: root.muted ? 0 : root.volume / root.loudest; silent: root.muted || root.volume == 0;
             x: root.corner-right - self.width;
             y: root.corner-top + (toast.visible ? toast.height + 8px : 0px);
