@@ -163,13 +163,28 @@ impl Video {
         })
     }
 
-    /// Lets mpv draw. This loads what decodes on the graphics card, which takes about as long as
-    /// everything before the first frame, so the window is shown first.
+    /// Whether drawing what the graphics card decodes needs CUDA.
+    pub fn needs_cuda(&self) -> bool {
+        // SAFETY: Slint's context is current, and the string is static.
+        let vendor = unsafe { gl::glGetString(gl::VENDOR) };
+        // SAFETY: as above.
+        !vendor.is_null()
+            && unsafe { CStr::from_ptr(vendor) }
+                .to_bytes()
+                .starts_with(b"NVIDIA")
+    }
+
+    /// Lets mpv draw, now or anew. With `interop` it loads what decodes on the graphics card, which
+    /// takes about as long as everything before the first frame, so the window is shown first.
     pub fn connect(
         &self,
         graphics: &GraphicsAPI,
         update: unsafe extern "C" fn(*mut c_void),
+        interop: bool,
     ) -> Result<(), String> {
+        self.disconnect();
+        let interop = if interop { "auto" } else { "no" };
+        self.mpv.set_now("gpu-hwdec-interop", interop)?;
         let mut find = functions(graphics)?;
         let init = InitParams {
             get_proc_address: lookup,
@@ -196,6 +211,15 @@ impl Video {
         }
         self.context.set(context);
         Ok(())
+    }
+
+    /// Ends mpv's picture, and the decoder of a film that plays.
+    fn disconnect(&self) {
+        let context = self.context.replace(ptr::null_mut());
+        if !context.is_null() {
+            // SAFETY: Slint's context is current while it draws and while it tears rendering down.
+            unsafe { (self.mpv.api.mpv_render_context_free)(context) };
+        }
     }
 
     /// Whether this computer can draw glass.
@@ -397,10 +421,6 @@ impl Drop for Video {
     fn drop(&mut self) {
         self.canvas.delete(&self.gl);
         self.cover(None);
-        let context = self.context.get();
-        if !context.is_null() {
-            // SAFETY: Slint's context is current while it tears rendering down.
-            unsafe { (self.mpv.api.mpv_render_context_free)(context) };
-        }
+        self.disconnect();
     }
 }

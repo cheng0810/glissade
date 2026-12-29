@@ -54,6 +54,10 @@ impl Player {
             .into_iter()
             .zip(settings::options(&new));
         for (_, (name, value)) in changes.filter(|(old, new)| old != new) {
+            // Not before mpv can draw what the graphics card decodes.
+            if name == "hwdec" && self.quick.get() == Some(true) {
+                continue;
+            }
             self.mpv.set(name, &value);
         }
         self.show_look(ui);

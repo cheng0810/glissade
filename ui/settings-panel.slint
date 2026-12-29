@@ -4,7 +4,7 @@ import { Tip, Reach, Keyboard } from "look.slint";
 // What each number means is in `src/settings.rs`.
 export struct Settings {
     resume: bool, after: int, skip: int, speed: float, hold: int,
-    quality: int, deband: bool, brightness: int, contrast: int, saturation: int, deinterlace: int, hardware: bool,
+    quality: int, deband: bool, brightness: int, contrast: int, saturation: int, deinterlace: int, hardware: bool, quick: bool,
     device: string, night: bool, boost: bool, sound-language: int, stereo: bool, sound-delay: float,
     subtitle-language: int, load-beside: bool, font: int, color: int, outline: int, shade: bool, restyle: bool,
     language: int, remember-window: bool, single-window: bool, updates: bool, time-left: bool, idle: float, pictures: string,
@@ -253,6 +253,7 @@ export component SettingsPanel inherits DarkGlass {
                 }
                 if root.advanced: SegmentRow { label: @tr("去交錯"); options: [@tr("自動"), @tr("開"), @tr("關")]; index: root.s.deinterlace; chosen(i) => { root.s.deinterlace = i; root.apply(); } }
                 if root.advanced: SwitchRow { label: @tr("硬體解碼"); on: root.s.hardware; toggled => { root.s.hardware = !root.s.hardware; root.apply(); } }
+                if root.advanced && root.s.hardware: SwitchRow { label: @tr("加快開始播放"); on: root.s.quick; toggled => { root.s.quick = !root.s.quick; root.apply(); } }
             }
             if root.tab == 2: VerticalLayout {
                 SelectRow { label: @tr("輸出裝置"); options: root.devices; index: root.device-index; chosen(i) => { root.choose-device(i); } }

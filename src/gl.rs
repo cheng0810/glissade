@@ -15,6 +15,7 @@ pub const RGBA8: u32 = 0x8058;
 pub const RGB10_A2: u32 = 0x8059;
 pub const UNSIGNED_BYTE: u32 = 0x1401;
 pub const UNSIGNED_INT_2_10_10_10_REV: u32 = 0x8368;
+pub const VENDOR: u32 = 0x1F00;
 pub const VERSION: u32 = 0x1F02;
 pub const TEXTURE_2D: u32 = 0x0DE1;
 pub const TEXTURE0: u32 = 0x84C0;

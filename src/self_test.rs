@@ -1886,6 +1886,43 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
         wait_until_loaded(test, steps);
         return;
     }
+    if std::env::var_os("GLISSADE_TEST_QUICK").is_some() {
+        let decoder = |t: &Test, name: &str| {
+            let read = |property: &str| t.player.mpv.read(property);
+            let of = [
+                read("hwdec-current"),
+                read("gpu-hwdec-interop"),
+                read("vid"),
+            ];
+            t.note(name, of.join(" "));
+            t.note(&format!("{name}.position"), t.ui.get_position());
+        };
+        let beside = |t: &Test, name: &str| {
+            let path = PathBuf::from(&*t.player.path.borrow());
+            t.player.open(&path.with_file_name(name));
+        };
+        let steps = steps! {
+            300 => move |t| {
+                RENDERER.with_borrow(|name| t.note("renderer", name));
+                decoder(t, "light");
+                t.picture("light");
+                beside(t, "uhd60.mkv");
+            };
+            1800 => move |t| {
+                decoder(t, "heavy");
+                t.note("heavy.loaded", t.ui.get_loaded());
+                t.note("heavy.notice", t.ui.get_notice());
+                t.picture("heavy");
+                beside(t, "plain.mkv");
+            };
+            1000 => move |t| {
+                decoder(t, "again");
+                t.picture("again");
+            };
+        };
+        wait_until_loaded(test, steps);
+        return;
+    }
     let speed_only = std::env::var_os("GLISSADE_TEST_SPEED").is_some();
     let mut steps = VecDeque::new();
     if !speed_only {

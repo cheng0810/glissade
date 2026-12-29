@@ -189,6 +189,7 @@ api! {
     mpv_terminate_destroy: fn(Raw);
     mpv_error_string: fn(c_int) -> *const c_char;
     mpv_set_option_string: fn(Raw, *const c_char, *const c_char) -> c_int;
+    mpv_set_property_string: fn(Raw, *const c_char, *const c_char) -> c_int;
     mpv_get_property_string: fn(Raw, *const c_char) -> *mut c_char;
     mpv_free: fn(*mut c_void);
     mpv_command_async: fn(Raw, u64, *const *const c_char) -> c_int;
@@ -288,6 +289,15 @@ impl Mpv {
 
     pub fn set(&self, name: &str, value: &str) {
         self.command(&["set", name, value]);
+    }
+
+    /// Has set it on return. Waits for mpv's core, so only while mpv cannot draw.
+    pub fn set_now(&self, name: &str, value: &str) -> Result<(), String> {
+        let (name, value) = (c(name), c(value));
+        // SAFETY: mpv copies both strings before it returns.
+        self.check(unsafe {
+            (self.api.mpv_set_property_string)(self.handle, name.as_ptr(), value.as_ptr())
+        })
     }
 
     /// Waits for mpv's core, so not for the thread of the window but in tests.

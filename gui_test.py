@@ -156,7 +156,7 @@ def make_thousand():
     return folder / 'film 300.mkv'
 
 
-def play(name, video, speed_only=False, resume=None, mode=None, window=None, films=None, data=None, releases=None, executable=None):
+def play(name, video, speed_only=False, resume=None, mode=None, window=None, films=None, data=None, releases=None, executable=None, settings=None):
     folder = OUTPUT / name
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -172,6 +172,9 @@ def play(name, video, speed_only=False, resume=None, mode=None, window=None, fil
     if films:
         (folder / 'data').mkdir(exist_ok=True)
         (folder / 'data/films.txt').write_text(films, encoding='utf-8')
+    if settings:
+        (folder / 'data').mkdir(exist_ok=True)
+        (folder / 'data/settings.txt').write_text(settings, encoding='utf-8')
     if speed_only:
         env['GLISSADE_TEST_SPEED'] = '1'
     if releases:
@@ -285,6 +288,24 @@ def check_news(reports, failures):
           f"the same version is announced once, also after a day {known['news'], day['news'], day['asked']}", failures)
     check(later['news'] == '1 [下載 99.1.0…] [有新版 99.1.0|下載]', f"the next one is announced again, and the portable edition downloads by hand {later['news']}", failures)
     check((untold['news'], untold['asked']) == ('1 [更新到 99.0.0…] [有新版 99.0.0|更新]', 0), f"one not yet announced is so after the next start {untold['news']}", failures)
+
+
+def check_quick(quick, usual, failures):
+    """The processor decodes a light first film, and a heavier one gets the graphics card back."""
+    decoder = lambda report, key: report[key].split(' ')[0]
+    if 'NVIDIA' in quick['renderer'] and (os.cpu_count() or 1) >= 6:
+        check(decoder(quick, 'light') in ('', 'no') and ' no ' in quick['light'], f"a light film starts on the processor [{quick['light']}]", failures)
+        check(decoder(usual, 'light') not in ('', 'no'), f"but not when that is turned off [{usual['light']}]", failures)
+        # Without `-copy` the picture stays on the graphics card.
+        check(decoder(quick, 'heavy') == decoder(usual, 'heavy') == 'nvdec', f"a heavy film plays on the graphics card [{quick['heavy']}]", failures)
+        check(decoder(quick, 'again') == 'nvdec', f"which then stays in use [{quick['again']}]", failures)
+    for name, report in (('quick', quick), ('usual', usual)):
+        at = [float(report[f'{key}.position']) for key in ('light', 'heavy', 'again')]
+        check(report['heavy.loaded'] == 'true' and not report['heavy.notice'] and 6 < at[1] < 8.5 and 0 < at[2] < 3,
+              f'{name}: the next films play, from where they stopped {at}', failures)
+        # The light film is of one color.
+        plain = [max(abs(a - b) for a, b in zip(pixel(OUTPUT / name / f'{key}.ppm', .5, .4), (36, 64, 92))) < 8 for key in ('light', 'heavy', 'again')]
+        check(plain == [True, False, True], f'{name}: and show their pictures {plain}', failures)
 
 
 def hand_over():
@@ -542,6 +563,9 @@ def main():
         offered = pool.submit(play, 'button', MEDIA / 'series/ep 1.mkv', mode='BUTTON')
         jump = pool.submit(play, 'jump', MEDIA / 'srt/film.mkv', mode='JUMP')
         view = pool.submit(and_again, 'view', MEDIA / 'halves.mkv', mode='VIEW')
+        heavy = str(MEDIA / 'uhd60.mkv')
+        quick = pool.submit(play, 'quick', MEDIA / 'plain.mkv', mode='QUICK', films=f'6.0\t0.0\t{heavy}\t12.0\n')
+        usual = pool.submit(play, 'usual', MEDIA / 'plain.mkv', mode='QUICK', films=f'6.0\t0.0\t{heavy}\t12.0\n', settings='quick=no\n')
         chosen = pool.submit(play, 'settings', MEDIA / 'srt/film.mkv', mode='SETTINGS')
         start = pool.submit(play, 'start', None, mode='START', films=films)
         formats = pool.submit(play, 'formats', MEDIA / 'formats' / FORMATS[0][0], mode='FORMATS')
@@ -659,6 +683,7 @@ def main():
     check_repeat(repeat.result(), failures)
     check_button(offered.result(), failures)
     check_jump(jump.result(), failures)
+    check_quick(quick.result(), usual.result(), failures)
     lone, choice, inside, formats = lone.result(), choice.result(), inside.result(), formats.result()
     check((lone['names'], lone['subtitled']) == ('2_English.srt', 'true'), f"the only subtitles of the only film show {lone['names']}", failures)
     check((choice['names'], choice['subtitled']) == ('2_English.srt, 3_Dansk.srt, 4_Suomi.srt, 5_Norsk.srt, 10_French.srt', 'false'), f"several are listed in order {choice['names']}", failures)

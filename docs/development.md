@@ -55,6 +55,7 @@ Run them from the root of the repository.
 | `src/jump.rs` | Jumps by digit and on the timeline, and the way back from them |
 | `src/repeat.rs` | The part of a film that repeats, and its marks |
 | `src/still.rs` | The first picture of a film while the player still loads |
+| `src/decoder.rs` | Which films the processor decodes so that they start sooner |
 | `src/main.rs` | Player state, commands and window events |
 | `src/settings.rs`, `src/keys.rs` | The choices and the keys: how they are saved, and what they mean |
 | `src/panel.rs`, `ui/settings-panel.slint` | The settings panel |
@@ -147,6 +148,16 @@ Only opening one film was compared, not a first launch after Windows starts, oth
 Glissade keeps the Windows window cloaked until the first draw after it is mapped. The next draw connects mpv to OpenGL. A draw before mapping would delay the visible picture by starting that connection too early.
 
 On a normal SDR launch a second mpv can show a still while the main player starts. A resume preview seeks to the saved position with four decoder threads. It has a 180 ms budget and rejects a picture more than 150 ms from that position. The worker skips UNC resume paths and gives up the seek when the demuxer reports more than 1920 × 1200 pixels. HDR, rotation and customised picture settings keep their existing exclusions. The player still opens when there is no preview.
+
+### Which decoder starts a film
+
+On NVIDIA cards mpv draws hardware-decoded pictures through CUDA. Loading it stops the window's thread twice right after the first picture, for about 135 ms and 80 ms on an RTX 4070. So the processor decodes the film that a launch opens when all of this holds:
+
+- Hardware decoding and **Start playing sooner** are both on.
+- OpenGL runs on an NVIDIA card, and the computer has at least six logical processors.
+- The film is H.264, up to 1920 × 1200 pixels and 60 frames per second. The mpv that decodes the still reads this. Without one, for example with customised picture settings, hardware decoding is used as before.
+
+Light films opened later in that window also stay on the processor. A heavier one makes `Player::reconnect` create mpv's renderer anew with CUDA and open the film again. That costs the same pause once, and hardware decoding stays in use from then on. Playing 1080p on the processor took about 0.25–0.45 of one core more here. `src/decoder.rs` holds the limits.
 
 Starting with hardware decoding disabled skips GPU decoder interop for that renderer. After enabling hardware decoding during playback, reopen the app to restore the default interop path.
 

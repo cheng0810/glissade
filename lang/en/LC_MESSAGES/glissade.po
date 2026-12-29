@@ -188,6 +188,9 @@ msgstr "On"
 msgid "硬體解碼"
 msgstr "Hardware decoding"
 
+msgid "加快開始播放"
+msgstr "Start playing sooner"
+
 msgid "輸出裝置"
 msgstr "Output device"
 

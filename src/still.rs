@@ -3,7 +3,7 @@
 //! Loading what decodes on the graphics card takes longer than one picture takes the processor. So
 //! a second mpv decodes that one while the window opens, and leaves at once.
 use crate::{
-    SUBTITLES, has_extension,
+    SUBTITLES, decoder, has_extension,
     memory::Memory,
     mpv::{Event, Value},
     preview::{Engine, Picture, Shared, UPDATE_FRAME, fit},
@@ -11,7 +11,7 @@ use crate::{
 };
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     thread::JoinHandle,
     time::{Duration, Instant},
 };
@@ -78,6 +78,7 @@ pub fn wanted(file: &Path, memory: &Memory) -> Option<Film> {
 /// Decodes on a thread of its own.
 pub struct Decoding {
     done: Arc<Mutex<Option<Still>>>,
+    light: Arc<OnceLock<bool>>,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
 }
@@ -87,7 +88,8 @@ impl Decoding {
     pub fn start(library: PathBuf, film: Film, ready: impl FnOnce() + Send + 'static) -> Self {
         let done = Arc::<Mutex<Option<Still>>>::default();
         let shared = Arc::<Shared>::default();
-        let (slot, theirs) = (done.clone(), shared.clone());
+        let light = Arc::<OnceLock<bool>>::default();
+        let (slot, theirs, weight) = (done.clone(), shared.clone(), light.clone());
         let work = move || {
             let mut options = OPTIONS.to_vec();
             let start = format!("{:.1}", film.position);
@@ -107,7 +109,7 @@ impl Decoding {
             let Ok(engine) = Engine::new(&library, &theirs, &options) else {
                 return;
             };
-            if let Some(still) = decode(&engine, &film, &theirs, until) {
+            if let Some(still) = decode(&engine, &film, &theirs, &weight, until) {
                 *slot.lock().expect("no panics while locked") = Some(still);
                 ready();
             }
@@ -116,6 +118,7 @@ impl Decoding {
         let thread = std::thread::Builder::new().name("still".into());
         Self {
             done,
+            light,
             shared,
             thread: thread.spawn(work).ok(),
         }
@@ -125,6 +128,11 @@ impl Decoding {
     pub fn take(&self) -> Option<Still> {
         let still = self.done.lock().expect("no panics while locked").take();
         still.filter(|_| !self.shared.closed())
+    }
+
+    /// Whether the film is a light one, as far as it is known by now.
+    pub fn light(&self) -> bool {
+        self.light.get().is_some_and(|light| *light)
     }
 
     /// Does not wait for the thread, which `drop` does.
@@ -153,20 +161,29 @@ fn large_video(tracks: &Value) -> bool {
     })
 }
 
-fn decode(engine: &Engine, film: &Film, shared: &Shared, until: Instant) -> Option<Still> {
+fn decode(
+    engine: &Engine,
+    film: &Film,
+    shared: &Shared,
+    light: &OnceLock<bool>,
+    until: Instant,
+) -> Option<Still> {
     if shared.closed() || Instant::now() >= until {
         return None;
     }
-    if film.position > 0. {
-        engine.mpv.observe("track-list");
-    }
+    engine.mpv.observe("track-list");
     engine.mpv.command(&["loadfile", &film.path]);
     while !shared.closed() && Instant::now() < until {
         while let Some(event) = engine.mpv.next_event() {
             match event {
                 Event::Failed(_) => return None,
-                Event::Changed(name, tracks) if name == "track-list" && large_video(&tracks) => {
-                    return None;
+                Event::Changed(name, tracks) if name == "track-list" => {
+                    if let Some(known) = decoder::light(&tracks) {
+                        let _ = light.set(known);
+                    }
+                    if film.position > 0. && large_video(&tracks) {
+                        return None;
+                    }
                 }
                 _ => {}
             }

@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 //! Glissade, a video player. mpv plays, Slint draws the controls over its picture.
 mod awake;
+mod decoder;
 mod default_app;
 mod folder;
 mod gl;
@@ -153,6 +154,8 @@ pub struct Player {
     jumps: jump::Jumps,
     /// mpv can draw. It plays without a picture when a file is opened before that.
     connected: Cell<bool>,
+    /// mpv draws without what decodes on the graphics card. Unknown until it has connected.
+    quick: Cell<Option<bool>>,
     /// The file to open then.
     waiting: RefCell<Option<PathBuf>>,
     /// The file that was asked for is the one that plays.
@@ -254,6 +257,12 @@ impl Player {
         if has_extension(path, &SUBTITLES) {
             self.mpv.command(&["sub-add", &text, "select"]);
         } else {
+            // The choice was taken back since.
+            let settings = self.memory.borrow().settings.clone();
+            if self.quick.get() == Some(true) && settings.hardware && !settings.quick {
+                self.reconnect(path);
+                return;
+            }
             self.remember();
             let whole = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
             let text = whole.to_string_lossy();
@@ -301,6 +310,36 @@ impl Player {
             self.mpv.set("pause", "no");
         }
         self.wake();
+    }
+
+    /// Opens the film once mpv can draw what the graphics card decodes.
+    fn reconnect(&self, path: &Path) {
+        self.waiting.replace(Some(path.to_owned()));
+        self.connected.set(false);
+        if let Some(ui) = self.ui.upgrade() {
+            ui.window().request_redraw();
+        }
+    }
+
+    /// Connects mpv, with the decoder that suits the first film. A heavier one connects it anew.
+    fn connect(&self, video: &Video, graphics: &slint::GraphicsAPI) -> Result<(), String> {
+        let settings = self.memory.borrow().settings.clone();
+        let light = || self.decoding.as_ref().is_some_and(Decoding::light);
+        let quick = self.quick.get().is_none()
+            && settings.hardware
+            && settings.quick
+            && light()
+            && decoder::able()
+            && video.needs_cuda();
+        self.quick.set(Some(quick));
+        // Software decoding needs no decoder to share textures with OpenGL.
+        video.connect(graphics, on_frame, settings.hardware && !quick)?;
+        for (name, value) in settings::options(&settings) {
+            if name == "hwdec" {
+                self.mpv.set(name, if quick { "no" } else { &value });
+            }
+        }
+        Ok(())
     }
 
     /// Lists the films to go on with on the start screen.
@@ -716,6 +755,14 @@ impl Player {
                 self.subtitle_text(text);
             }
             "track-list" => {
+                if self.quick.get() == Some(true)
+                    && self.connected.get()
+                    && decoder::light(value) == Some(false)
+                    && self.memory.borrow().settings.hardware
+                {
+                    let path = PathBuf::from(&*self.path.borrow());
+                    self.reconnect(&path);
+                }
                 let tracks = |kind: &str| -> Vec<&Value> {
                     let offered = self.offered.borrow();
                     let place = |track: &Value| {
@@ -1363,10 +1410,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // Tests stay silent.
         options.push(("ao", "null"));
     }
-    // Software decoding needs no GPU decoder to share textures with OpenGL.
-    if !memory.settings.hardware {
-        options.push(("gpu-hwdec-interop", "no"));
-    }
     let mpv = match Mpv::new(
         &library,
         &options,
@@ -1394,6 +1437,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         position: Cell::default(),
         jumps: jump::Jumps::default(),
         connected: Cell::default(),
+        quick: Cell::default(),
         waiting: RefCell::new(file.map(PathBuf::from)),
         ready: Cell::default(),
         show_only_subtitle: Cell::default(),
@@ -1492,7 +1536,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                             return;
                         }
                         if let Some(video) = &*slot.borrow()
-                            && let Err(error) = video.connect(graphics, on_frame)
+                            && let Err(error) = player.connect(video, graphics)
                         {
                             no_video(&weak, &error);
                         }

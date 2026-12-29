@@ -81,6 +81,8 @@ settings! {
     saturation: 0, (-100..=100);
     deinterlace: 0, (0..=2);
     hardware: true;
+    // The processor decodes light films, which then start sooner.
+    quick: true;
     device: "auto".into();
     night: false;
     boost: false;

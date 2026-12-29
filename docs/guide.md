@@ -86,6 +86,7 @@ It stays above other windows, keeps the proportions of the film, and remembers i
 
 - **Night mode** makes quiet speech louder and loud noise softer.
 - With **Quality** at **Low power**, the controls and menus do without glass.
+- **Start playing sooner**, under **Advanced**, lets the processor decode ordinary 1080p films on NVIDIA cards. They start moving about 0.1 seconds sooner and use a little more of the processor. Turn it off to always decode on the graphics card.
 - A click on a value between **−** and **+** returns it to the default.
 
 ## Updates
