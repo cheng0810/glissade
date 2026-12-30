@@ -28,7 +28,7 @@ TOOLS = {
 
 # Reviewed vulnerabilities in packages of other systems, which stay in Cargo.lock. Each one is
 # accepted only while the check itself finds that its package is not part of the Windows build.
-NOT_ON_WINDOWS = {'RUSTSEC-2026-0724': 'zbus'}
+NOT_ON_WINDOWS = {'RUSTSEC-2026-0724': 'zbus', 'RUSTSEC-2026-0740': 'zbus', 'RUSTSEC-2026-0741': 'zvariant'}
 
 
 def digest(path):
