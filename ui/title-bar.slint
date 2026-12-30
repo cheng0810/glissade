@@ -81,12 +81,12 @@ export component TitleBar inherits Rectangle {
         visible: root.can-open;
         x: 38px; width: 34px; height: 26px; border-radius: 13px;
         background: Look.back(false, open.has-hover, open.pressed);
-        animate background { duration: 120ms; }
-        accessible-role: AccessibleRole.button; accessible-label: @tr("開啟檔案"); accessible-action-default => { root.open-video(); }
+        animate background { duration: Look.quick; }
+        accessible-role: AccessibleRole.button; accessible-label: @tr("開啟影片"); accessible-action-default => { root.open-video(); }
         FolderIcon { }
         Reach { pressed => { root.open-video(); } }
         open := TouchArea {
-            property <string> label: @tr("開啟檔案");
+            property <string> label: @tr("開啟影片");
             mouse-cursor: pointer;
             changed has-hover => { if (self.has-hover) { Tip.show(self.label, "Ctrl+O", folder.absolute-position, folder.width, folder.height); } else { Tip.hide(self.label); } }
             clicked => { Tip.hide(self.label); root.open-video(); }

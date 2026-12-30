@@ -98,7 +98,6 @@ settings! {
     restyle: false;
     // Follow Windows, Chinese or English.
     language: 0, (0..=2);
-    remember_window: true;
     single_window: true;
     updates: true;
     // On the bar, in place of the length of the film.

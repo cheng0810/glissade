@@ -1,4 +1,4 @@
-import { DarkGlass, Look, GlassButton, Track as Bar, Choice, FoldRow, Stepper, Toast, NewsDot } from "components.slint";
+import { DarkGlass, Look, GlassButton, Track as Bar, Choice, FoldRow, Stepper, Toast, NewsDot, ScrollBar } from "components.slint";
 import { ContextMenu } from "context-menu.slint";
 import { PlayHint, CornerHint, Tooltip } from "hints.slint";
 import { Tip, Keyboard, Reach } from "look.slint";
@@ -278,6 +278,10 @@ export component AppWindow inherits Window {
     callback open-unfinished(string);
     callback take-out-unfinished(string);
     callback put-back-unfinished;
+    // To the next control, or the one before, as Tab does.
+    callback walk(bool);
+    // A file is held over the window.
+    in property <bool> dragging-file;
     callback open-subtitle;
     callback toggle-fullscreen;
     callback drag-window;
@@ -299,14 +303,14 @@ export component AppWindow inherits Window {
 
     out property <bool> visible-controls: root.shown || root.docked || !root.loaded;
     property <float> fade: root.visible-controls ? 1 : 0;
-    animate fade { duration: 120ms; }
+    animate fade { duration: !Look.moves ? 0ms : root.visible-controls ? 120ms : 300ms; }
 
     // Subtitles make room for the controls and return when they leave. mpv's default bottom
     // margin is 34 of 720 parts, and `sub-pos` counts from that line up to the top edge.
     property <length> margin: root.height * 34 / 720;
     property <length> clearance: root.mini ? 48px : panel.height + 6px;
     property <float> lift: root.shown && root.loaded && !root.docked ? 100 * max(0, (root.clearance - root.margin) / (root.height - root.margin)) : 0;
-    animate lift { duration: 220ms; easing: ease-out; }
+    animate lift { duration: Look.moves ? 220ms : 0ms; easing: ease-out; }
     changed lift => { root.lift-subtitles(root.lift); }
 
     // The list above the controls. The rows below its tracks keep their place, and a long list
@@ -438,6 +442,11 @@ export component AppWindow inherits Window {
                 if (root.context-open && root.menu == 0) { root.context-open = false; } else if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.list-open) { root.list-open = false; } else if (root.mini) { root.toggle-mini(); } else if (root.fullscreen) { root.toggle-fullscreen(); }
                 return accept;
             }
+            // In a menu the arrows go from row to row.
+            if ((event.text == Key.UpArrow || event.text == Key.DownArrow) && !event.modifiers.control && !event.modifiers.alt) {
+                if (root.context-open && root.menu == 0) { context.step(event.text == Key.DownArrow, self.has-focus); return accept; }
+                if (root.menu != 0 && root.loaded) { if (self.has-focus) { Keyboard.asked += 1; } else { root.walk(event.text == Key.DownArrow); } return accept; }
+            }
             // Into what lies on top, before all else.
             if (event.text == Key.Tab && self.has-focus && !event.modifiers.shift) {
                 if (root.menu != 0 && root.loaded && (root.menu != 2 || root.sounds.length > 0)) { Keyboard.asked += 1; return accept; }
@@ -447,6 +456,7 @@ export component AppWindow inherits Window {
             }
             if (event.modifiers.control) {
                 if (event.text == "o" || event.text == "O") { root.open-video(); return accept; }
+                if ((event.text == "z" || event.text == "Z") && root.at-start) { toast.take-back(); root.put-back-unfinished(); return accept; }
                 if (event.text == ",") { root.show-settings(!root.settings-open); return accept; }
                 return reject;
             }
@@ -491,7 +501,7 @@ export component AppWindow inherits Window {
             }
             clicked => {
                 if (self.dragged) { return; }
-                if (root.menu != 0) { root.menu = 0; } else if (root.settings-open) { root.settings-open = false; } else if (root.list-open) { root.list-open = false; } else if (root.loaded) { root.play-or-pause(); }
+                if (root.menu != 0) { root.menu = 0; } else if (root.list-open) { root.list-open = false; } else if (root.loaded) { root.play-or-pause(); }
             }
             double-clicked => { if (self.dragged) { return; } if (root.mini) { root.toggle-mini(); } else { root.toggle-fullscreen(); } }
             // Also gets what the controls do not use. Touchpads send parts of a notch, which add up.
@@ -583,7 +593,7 @@ export component AppWindow inherits Window {
                 // Playing keeps its place, and the videos before and after unfold beside it.
                 transport := TouchArea {
                     x: 0; width: self.has-hover || play-button.focused || previous-button.focused || next-button.focused ? 140px : 44px;
-                    animate width { duration: 140ms; easing: ease-out; }
+                    animate width { duration: Look.slide; easing: ease-out; }
                     Rectangle {
                         clip: true;
                         play-button := GlassButton {
@@ -617,7 +627,7 @@ export component AppWindow inherits Window {
                     x: times.x + times.width - total.long - 6px; width: total.long + 12px; height: 28px; border-radius: 14px;
                     opacity: row.covered ? 0 : 1;
                     background: Look.back(false, total-touch.has-hover, total-touch.pressed);
-                    animate background { duration: 120ms; }
+                    animate background { duration: Look.quick; }
                     accessible-role: button; accessible-label: self.label; accessible-action-default => { self.switch(); }
                     whole := Text { visible: false; text: root.duration-text; font-size: 13px; }
                     minus := Text { visible: false; text: "−"; font-size: 13px; }
@@ -649,7 +659,7 @@ export component AppWindow inherits Window {
                         property <bool> open: self.has-hover || level.pressed || mute-button.focused || level.focused;
                         changed open => { root.offer-list(); }
                         width: self.open ? 198px : 44px;
-                        animate width { duration: 140ms; easing: ease-out; }
+                        animate width { duration: Look.slide; easing: ease-out; }
                         Rectangle {
                             clip: true;
                             mute-button := GlassButton { x: 0; label: @tr("靜音"); hint: root.key-rows[9].key; glyph: root.muted || root.volume == 0 ? "\u{e74f}" : "\u{e767}"; clicked => { root.toggle-mute(); } }
@@ -853,11 +863,7 @@ export component AppWindow inherits Window {
             }
         }
         // How far a long list is.
-        if root.menu != 0 && root.menu < 4 && root.loaded && root.menu-wanted > root.menu-room: Rectangle {
-            x: root.menu-right - 8px; width: 4px; border-radius: 2px; background: #ffffff70;
-            y: root.menu-y + 12px + (root.menu-room - self.height) * clamp(root.menu-scrolled / (root.menu-wanted - root.menu-room), 0, 1);
-            height: max(24px, root.menu-room * (root.menu-room / root.menu-wanted));
-        }
+        if root.menu != 0 && root.menu < 4 && root.loaded: ScrollBar { x: root.menu-right - 8px; top: root.menu-y + 12px; room: root.menu-room; content: root.menu-wanted; offset: root.menu-scrolled; }
         context := ContextMenu {
             visible: root.context-open;
             room: root.height - root.video-top - 16px;
@@ -900,6 +906,14 @@ export component AppWindow inherits Window {
             visible: self.shown;
             x: clamp(Tip.at.x + Tip.width / 2 - self.width / 2, 8px, max(8px, root.width - self.width - 8px));
             y: root.tip-high ? panel.y + timeline.y + 12px - 10px - self.height : Tip.at.y > 80px ? Tip.at.y - self.height - 6px : Tip.at.y + Tip.height + 6px;
+        }
+        if root.dragging-file: Rectangle {
+            x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px;
+            border-radius: 24px; border-width: 2px; border-color: Look.value; background: #0b122066;
+            DarkGlass {
+                width: 240px; height: 60px; solid: true;
+                Text { text: root.list-open && root.loaded ? @tr("放開以加入") : @tr("放開以開啟"); color: Look.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+            }
         }
         // Around the control that has the keyboard.
         if Keyboard.on: Rectangle {

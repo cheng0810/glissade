@@ -115,8 +115,8 @@ pub enum Event {
     Restarted,
     Failed(String),
     Changed(String, Value),
-    /// Whether a command from `ask` worked.
-    Answered(bool),
+    /// Why a command from `ask` did not work, or nothing.
+    Answered(Option<String>),
     /// The bounds that `measure` asked for.
     Measured(Value),
     /// The text that `expand` asked for.
@@ -322,7 +322,10 @@ impl Mpv {
                     EVENT_FILE_LOADED => return Some(Event::Loaded),
                     EVENT_PLAYBACK_RESTART => return Some(Event::Restarted),
                     EVENT_COMMAND_REPLY if event.userdata == 1 => {
-                        return Some(Event::Answered(event.error >= 0));
+                        return Some(Event::Answered(
+                            (event.error < 0)
+                                .then(|| text((self.api.mpv_error_string)(event.error))),
+                        ));
                     }
                     EVENT_COMMAND_REPLY if event.userdata >= 2 && event.error >= 0 => {
                         let reply = value(&(*event.data.cast::<RawReply>()).result);

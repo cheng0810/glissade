@@ -1,4 +1,4 @@
-import { DarkGlass, Look } from "components.slint";
+import { DarkGlass, Look, ScrollBar } from "components.slint";
 import { Reach } from "look.slint";
 
 export struct ChapterRow { name: string, at: string, picture: image }
@@ -11,7 +11,7 @@ component Chapter inherits Rectangle {
     height: 59px;
     border-radius: 12px;
     background: Look.back(root.current, touch.has-hover, touch.pressed);
-    animate background { duration: 120ms; }
+    animate background { duration: Look.quick; }
     accessible-role: button;
     accessible-label: root.chapter.name + " " + root.chapter.at;
     accessible-checkable: true;
@@ -51,4 +51,5 @@ export component ChapterList inherits DarkGlass {
             clicked => { root.chosen(index); }
         }
     }
+    ScrollBar { x: parent.width - 8px; top: list.y; room: list.height; content: list.content-height; offset: -list.content-y; }
 }

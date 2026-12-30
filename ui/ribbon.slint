@@ -1,3 +1,4 @@
+import { Look } from "look.slint";
 // One end of the part that repeats. It can be dragged.
 component Mark inherits Rectangle {
     in property <string> letter;
@@ -61,7 +62,7 @@ export component Ribbon inherits Rectangle {
     property <float> part: clamp(root.value, 0, 1);
     // Half the thickness of its end, which grows under the pointer.
     property <float> thick: root.hovered ? 6 : 4.5;
-    animate thick { duration: 100ms; }
+    animate thick { duration: Look.quick; }
     // The light begins at A while the film is within the part.
     property <float> start: root.from >= 0 && root.part >= first.place && (root.to < 0 || root.part <= second.place + 0.001) ? first.place : 0;
     property <length> start-x: root.width * root.start;

@@ -13,7 +13,7 @@ component FilmRow inherits Rectangle {
     height: 50px;
     border-radius: 14px;
     background: Look.back(false, touch.has-hover, touch.pressed);
-    animate background { duration: 120ms; }
+    animate background { duration: Look.quick; }
     accessible-role: button;
     accessible-label: root.film.name + " " + root.film.at;
     accessible-action-default => { root.clicked(); }
@@ -35,7 +35,7 @@ component FilmRow inherits Rectangle {
             // Tab skips what is invisible.
             opacity: root.aimed ? 1 : 0;
             background: Look.back(false, cross.has-hover, cross.pressed);
-            animate background { duration: 120ms; }
+            animate background { duration: Look.quick; }
             property <string> label: @tr("從「繼續看」移除");
             function press() { Tip.hide(self.label); root.take-out(); }
             accessible-role: button; accessible-label: self.label + " " + root.film.name; accessible-action-default => { self.press(); }
@@ -80,7 +80,7 @@ export component StartCard inherits DarkGlass {
             Rectangle { height: 1px; background: #ffffff2b; }
             Rectangle {
                 height: 36px;
-                Text { x: 14px; y: 14px; text: @tr("繼續看"); color: #ffffffbf; font-size: 12px; }
+                Text { x: 14px; y: 14px; text: @tr("繼續看"); color: #ffffffbf; font-size: 13px; }
             }
             for film in root.films: FilmRow { film: film; clicked => { root.open-film(film.path); } take-out => { root.take-out(film.path); } }
         }

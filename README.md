@@ -146,7 +146,7 @@ Glissade announces a new version once. After that a small dot on the settings bu
 | `S` | Screenshot |
 | `T` | Keep the window on top |
 | `Tab`, `Enter` | Go to the next button, and press it |
-| `Ctrl+O` | Open a file |
+| `Ctrl+O` | Open a video |
 | `Ctrl+,` | Settings |
 
 The keys for playing, volume, full screen, screenshots and windows can be changed in the settings. Other functions are in the right-click menu. The [user guide](docs/guide.md) has all of them.
