@@ -41,8 +41,20 @@ pub struct Memory {
 pub fn folder() -> Option<PathBuf> {
     match std::env::var_os("GLISSADE_DATA") {
         Some(folder) => Some(folder.into()),
+        #[cfg(windows)]
         None => Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Glissade")),
+        #[cfg(not(windows))]
+        None => Some(xdg("XDG_CONFIG_HOME", ".config")?.join("glissade")),
     }
+}
+
+/// A folder that the desktop may have moved. Only a whole path counts.
+#[cfg(not(windows))]
+pub fn xdg(name: &str, usual: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute())
+        .or_else(|| Some(std::env::home_dir()?.join(usual)))
 }
 
 /// Where to continue, unless the film has hardly begun or is nearly over.

@@ -8,26 +8,37 @@ use crate::{
     pictures, refill, settings,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+#[cfg(windows)]
+use std::ffi::c_void;
 use std::{
-    ffi::c_void,
-    path::{Path, PathBuf},
+    path::{MAIN_SEPARATOR_STR, Path, PathBuf},
     rc::Rc,
 };
 
 const DEFAULT_DEVICE: &str = "auto";
+/// PipeWire answers to this name too.
+const SOUND: &str = if cfg!(windows) { "wasapi/" } else { "pulse/" };
 
+#[cfg(windows)]
 #[link(name = "user32")]
 unsafe extern "system" {
     fn SystemParametersInfoW(action: u32, given: u32, value: *mut c_void, change: u32) -> i32;
 }
 
 /// Whether animations are on in the settings of Windows.
-pub fn windows_moves() -> bool {
+#[cfg(windows)]
+pub fn system_moves() -> bool {
     const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
     let mut on = 1_i32;
     // SAFETY: this action writes a BOOL to `value`, and nothing when it fails.
     unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
     on != 0
+}
+
+/// Linux desktops are not asked yet.
+#[cfg(not(windows))]
+pub fn system_moves() -> bool {
+    true
 }
 
 impl Player {
@@ -101,7 +112,7 @@ impl Player {
             let name = device.get("name").text()?;
             let label = device.get("description").text().unwrap_or(name);
             // Other drivers list the same devices once more.
-            name.starts_with("wasapi/")
+            name.starts_with(SOUND)
                 .then(|| (name.to_owned(), label.to_owned()))
         });
         self.devices.replace(found.collect());
@@ -151,9 +162,9 @@ pub fn short(folder: &Path) -> String {
     let parts: Vec<_> = folder
         .iter()
         .map(|part| part.to_string_lossy())
-        .filter(|part| part != "\\")
+        .filter(|part| part != MAIN_SEPARATOR_STR)
         .collect();
-    parts[parts.len().saturating_sub(2)..].join("\\")
+    parts[parts.len().saturating_sub(2)..].join(MAIN_SEPARATOR_STR)
 }
 
 pub fn install(ui: &AppWindow, player: &Rc<Player>) {
@@ -250,6 +261,7 @@ pub fn install(ui: &AppWindow, player: &Rc<Player>) {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
     #[test]
     fn folders_are_shortened_to_their_end() {
         assert_eq!(
@@ -257,5 +269,12 @@ mod tests {
             "Pictures\\Glissade"
         );
         assert_eq!(short(Path::new("D:\\")), "D:");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn folders_are_shortened_to_their_end() {
+        assert_eq!(short(Path::new("/home/a/圖片/Glissade")), "圖片/Glissade");
+        assert_eq!(short(Path::new("/data")), "data");
     }
 }

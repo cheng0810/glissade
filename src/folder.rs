@@ -3,20 +3,54 @@ use crate::{SUBTITLES, VIDEOS, has_extension};
 use std::{
     cmp::Ordering,
     ffi::OsStr,
-    os::windows::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 
+#[cfg(windows)]
 #[link(name = "shlwapi")]
 unsafe extern "system" {
     fn StrCmpLogicalW(first: *const u16, second: *const u16) -> i32;
 }
 
+#[cfg(windows)]
 fn compare(first: &OsStr, second: &OsStr) -> Ordering {
+    use std::os::windows::ffi::OsStrExt;
     let wide = |text: &OsStr| text.encode_wide().chain([0]).collect::<Vec<_>>();
     let (first, second) = (wide(first), wide(second));
     // SAFETY: both strings end with NUL and outlive the call.
     unsafe { StrCmpLogicalW(first.as_ptr(), second.as_ptr()) }.cmp(&0)
+}
+
+/// Numbers by their value, and letters whatever their case.
+#[cfg(not(windows))]
+fn compare(first: &OsStr, second: &OsStr) -> Ordering {
+    let (first, second) = (first.to_string_lossy(), second.to_string_lossy());
+    let (mut a, mut b) = (&*first, &*second);
+    loop {
+        let (Some(one), Some(other)) = (a.chars().next(), b.chars().next()) else {
+            // Names that differ only in case or zeros still have an order.
+            return a.len().cmp(&b.len()).then_with(|| first.cmp(&second));
+        };
+        let order = if one.is_ascii_digit() && other.is_ascii_digit() {
+            let (x, y) = (number(&mut a), number(&mut b));
+            x.len().cmp(&y.len()).then_with(|| x.cmp(y))
+        } else {
+            (a, b) = (&a[one.len_utf8()..], &b[other.len_utf8()..]);
+            one.to_lowercase().cmp(other.to_lowercase())
+        };
+        if order != Ordering::Equal {
+            return order;
+        }
+    }
+}
+
+/// Takes the digits off the start, and returns them without zeros in front.
+#[cfg(not(windows))]
+fn number<'a>(text: &mut &'a str) -> &'a str {
+    let end = text.bytes().take_while(u8::is_ascii_digit).count();
+    let (digits, rest) = text.split_at(end);
+    *text = rest;
+    digits.trim_start_matches('0')
 }
 
 /// Where subtitles often are, beside the film. mpv takes the list as it is.

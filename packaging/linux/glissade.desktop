@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Glissade
+GenericName=Video Player
+GenericName[zh_TW]=影片播放器
+Exec=glissade %f
+Icon=glissade
+Terminal=false
+Categories=AudioVideo;Video;Player;
+MimeType=video/mp4;video/x-m4v;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/x-ms-wmv;video/x-flv;video/mp2t;video/mpeg;video/3gpp;video/ogg;
+StartupWMClass=glissade

@@ -557,7 +557,7 @@ mod tests {
         let file = [
             ("lang", "zh-TW"),
             ("title", "zh-TW.srt"),
-            ("external-filename", "C:\\films\\film.zh-TW.srt"),
+            ("external-filename", "C:/films/film.zh-TW.srt"),
         ];
         assert_eq!(named(&file), "film.zh-TW.srt");
     }
@@ -599,7 +599,7 @@ mod tests {
             ("jpn", "", ""),
             ("dan", "", ""),
             ("chi", "Traditional", ""),
-            ("", "", "C:\\film.srt"),
+            ("", "", "C:/film.srt"),
         ]);
         subtitles[4].shown = Some(0);
         subtitles[1].shown = Some(1);

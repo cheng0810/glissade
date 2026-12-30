@@ -1,20 +1,31 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 //! Glissade, a video player. mpv plays, Slint draws the controls over its picture.
+#[cfg_attr(target_os = "linux", path = "linux/awake.rs")]
 mod awake;
+#[cfg_attr(target_os = "linux", path = "linux/curtain.rs")]
 mod curtain;
 mod decoder;
+#[cfg_attr(target_os = "linux", path = "linux/default_app.rs")]
 mod default_app;
+#[cfg(target_os = "linux")]
+#[path = "linux/desktop.rs"]
+mod desktop;
 mod folder;
 mod gl;
 mod glass;
+#[cfg(target_os = "linux")]
+#[path = "linux/icons.rs"]
+mod icons;
 mod jump;
 mod keys;
 mod lang;
+#[cfg_attr(target_os = "linux", path = "linux/media_keys.rs")]
 mod media_keys;
 mod memory;
 mod mini;
 mod mpv;
 mod panel;
+#[cfg_attr(target_os = "linux", path = "linux/pictures.rs")]
 mod pictures;
 mod playlist;
 mod preview;
@@ -22,6 +33,7 @@ mod repeat;
 #[cfg(feature = "self-test")]
 mod self_test;
 mod settings;
+#[cfg_attr(target_os = "linux", path = "linux/single.rs")]
 mod single;
 mod still;
 mod subtitles;
@@ -29,6 +41,7 @@ mod title_bar;
 mod update;
 mod video;
 mod view;
+#[cfg_attr(target_os = "linux", path = "linux/web.rs")]
 mod web;
 mod window_state;
 
@@ -76,6 +89,11 @@ const CHAPTER_ROOM: (f64, f64) = (84., 47.);
 const SHOWN_UNFINISHED: usize = 2;
 /// How often the state is kept while playing, in case Glissade does not end properly.
 const SAVE: Duration = Duration::from_secs(30);
+const LIBRARY: &str = if cfg!(windows) {
+    "libmpv-2.dll"
+} else {
+    "libmpv.so.2"
+};
 const MEDIA_KEYS_AFTER: Duration = Duration::from_millis(500);
 const SUBTITLES: [&str; 8] = ["srt", "ass", "ssa", "vtt", "sub", "sup", "smi", "idx"];
 const VIDEOS: [&str; 19] = [
@@ -87,7 +105,10 @@ const OPTIONS: &[(&str, &str)] = &[
     ("osd-level", "0"),
     ("keep-open", "yes"),
     ("sub-bold", "yes"),
+    // The library for Linux is built without scripts, and does not know these.
+    #[cfg(windows)]
     ("ytdl", "no"),
+    #[cfg(windows)]
     ("load-scripts", "no"),
 ];
 const OBSERVED: &[&str] = &[
@@ -1275,11 +1296,10 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
     ));
     on!(on_adjust_view, |player, ui, view| player.adjust_view(&view));
     on!(on_toggle_mini, |player, ui| player.toggle_mini());
-    on!(on_move_window, |player, ui| {
-        ui.window().with_winit_window(|window| {
-            let _ = window.drag_window();
-        });
-    });
+    on!(on_move_window, |player, ui| title_bar::drag(
+        &ui,
+        |window| window.drag_window()
+    ));
     on!(on_toggle_fullscreen, |player, ui| {
         player.leave_mini(&ui);
         let full = !ui.window().is_fullscreen();
@@ -1290,6 +1310,10 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
 
     let handler = player.clone();
     ui.window().on_winit_window_event(move |window, event| {
+        #[cfg(target_os = "linux")]
+        if matches!(event, WindowEvent::MouseInput { .. }) {
+            title_bar::button_used();
+        }
         match event {
             // Windows also reports a pointer that did not move.
             WindowEvent::CursorMoved { position, .. } => {
@@ -1302,6 +1326,8 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
             WindowEvent::CursorLeft { .. } => {
                 handler.pointer.set(None);
                 if let Some(ui) = handler.ui.upgrade() {
+                    #[cfg(target_os = "linux")]
+                    title_bar::pointer_left(&ui);
                     rest(&ui);
                 }
             }
@@ -1392,7 +1418,7 @@ fn no_video(ui: &slint::Weak<AppWindow>, error: &str) {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let executable = std::env::current_exe()?;
-    let library = executable.with_file_name("mpv").join("libmpv-2.dll");
+    let library = executable.with_file_name("mpv").join(LIBRARY);
     let file = std::env::args_os().nth(1);
     let opening = file.is_some();
     let memory = Memory::load();
@@ -1423,17 +1449,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             })
         });
 
-    slint::BackendSelector::new()
-        .with_winit_window_attributes_hook(|attributes| {
-            use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
-            attributes.with_undecorated_shadow(true)
-        })
-        .select()?;
+    let backend = slint::BackendSelector::new();
+    #[cfg(windows)]
+    let backend = backend.with_winit_window_attributes_hook(|attributes| {
+        use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+        attributes.with_undecorated_shadow(true)
+    });
+    backend.select()?;
+    #[cfg(target_os = "linux")]
+    icons::install();
     let ui = AppWindow::new()?;
     lang::choose(memory.settings.language);
-    ui.global::<Look>().set_moves(panel::windows_moves());
+    ui.global::<Look>().set_moves(panel::system_moves());
     let window = window_state::restore(&ui, placement);
     title_bar::install(&ui);
+    #[cfg(windows)]
     title_bar::animate_after_launch(&ui);
 
     ui.set_volume(memory.volume as f32);

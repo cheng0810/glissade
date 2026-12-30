@@ -1,6 +1,8 @@
 //! The small window that stays in a corner of the screen, above all others.
+#[cfg(windows)]
+use crate::title_bar;
 use crate::{
-    AppWindow, Player, memory, title_bar,
+    AppWindow, Player, memory,
     window_state::{self, Placement},
 };
 use slint::{
@@ -10,6 +12,7 @@ use slint::{
         winit::{dpi::LogicalSize, window::WindowLevel},
     },
 };
+#[cfg(windows)]
 use std::{
     ffi::c_void,
     ptr,
@@ -26,10 +29,15 @@ const LEAST_IN_WINDOW: (f64, f64) = (840., 430.);
 /// From the edges of the screen.
 const GAP: f64 = 20.;
 
+#[cfg(windows)]
 const MONITOR_DEFAULTTONEAREST: u32 = 2;
+#[cfg(windows)]
 const GWLP_WNDPROC: i32 = -4;
+#[cfg(windows)]
 const SWP_NOZORDER: u32 = 4;
+#[cfg(windows)]
 const SWP_NOACTIVATE: u32 = 16;
+#[cfg(windows)]
 const WM_SIZING: u32 = 0x0214;
 
 #[repr(C)]
@@ -40,6 +48,7 @@ pub(crate) struct Rect {
     pub(crate) right: i32,
     pub(crate) bottom: i32,
 }
+#[cfg(windows)]
 #[repr(C)]
 struct Monitor {
     size: u32,
@@ -48,6 +57,7 @@ struct Monitor {
     flags: u32,
 }
 
+#[cfg(windows)]
 #[link(name = "user32")]
 unsafe extern "system" {
     fn MonitorFromRect(place: *const Rect, flags: u32) -> *mut c_void;
@@ -74,10 +84,13 @@ unsafe extern "system" {
     ) -> isize;
 }
 
+#[cfg(windows)]
 /// The width of the film divided by its height, while the window keeps to it. The bits of an `f32`.
 static RATIO: AtomicU32 = AtomicU32::new(0);
+#[cfg(windows)]
 static PROCEDURE: AtomicIsize = AtomicIsize::new(0);
 
+#[cfg(windows)]
 /// Keeps the proportions of the film while an edge is dragged. `extra` is what the frame adds.
 fn keep_ratio(edge: usize, place: &mut Rect, ratio: f32, extra: (i32, i32)) {
     // Windows counts: left, right, top, top left, top right, bottom, bottom left, bottom right.
@@ -95,6 +108,7 @@ fn keep_ratio(edge: usize, place: &mut Rect, ratio: f32, extra: (i32, i32)) {
     }
 }
 
+#[cfg(windows)]
 unsafe extern "system" fn procedure(
     window: *mut c_void,
     message: u32,
@@ -121,6 +135,7 @@ unsafe extern "system" fn procedure(
     unsafe { CallWindowProcW(before, window, message, first, second) }
 }
 
+#[cfg(windows)]
 fn watch_edges(window: *mut c_void) {
     if PROCEDURE.load(Ordering::Relaxed) == 0 {
         // SAFETY: the window belongs to this thread, which handles no message meanwhile.
@@ -131,6 +146,7 @@ fn watch_edges(window: *mut c_void) {
 }
 
 /// What the taskbar leaves of a monitor.
+#[cfg(windows)]
 pub(crate) fn work_area(monitor: *mut c_void) -> Option<Rect> {
     let mut info = Monitor {
         size: size_of::<Monitor>() as u32,
@@ -194,6 +210,7 @@ impl Player {
     }
 
     fn enter_mini(&self, ui: &AppWindow) {
+        #[cfg(windows)]
         let Some(handle) = title_bar::handle(ui) else {
             return;
         };
@@ -207,8 +224,15 @@ impl Player {
                 .flatten()
         });
         let place = place.or_else(|| {
+            #[cfg(windows)]
             // SAFETY: the window is alive.
             let work = work_area(unsafe { MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST) })?;
+            #[cfg(target_os = "linux")]
+            let work = {
+                let now = window_state::now(ui)?;
+                let (width, height) = (now.width as i32, now.height as i32);
+                crate::desktop::work_area((now.x + width / 2, now.y + height / 2))?
+            };
             let scale = f64::from(ui.window().scale_factor());
             let (side, gap) = ((USUAL * scale) as u32, (GAP * scale) as i32);
             Some(Placement {
@@ -228,6 +252,7 @@ impl Player {
             ui.window().set_maximized(false);
         }
         set_least(ui, LEAST);
+        #[cfg(windows)]
         watch_edges(handle);
         self.put_mini(ui, place);
         set_level(ui, true);
@@ -252,10 +277,29 @@ impl Player {
             right: corner.0,
             bottom: corner.1,
         };
+        #[cfg(target_os = "linux")]
+        let work = crate::desktop::work_area((
+            (wanted.left + wanted.right) / 2,
+            (wanted.top + wanted.bottom) / 2,
+        ));
+        #[cfg(windows)]
         // SAFETY: a valid place.
         let work = work_area(unsafe { MonitorFromRect(&wanted, MONITOR_DEFAULTTONEAREST) });
         let (x, y) = work.map_or((wanted.left, wanted.top), |work| put(corner, size, work));
+        #[cfg(windows)]
         RATIO.store((size.0 as f32 / size.1 as f32).to_bits(), Ordering::Relaxed);
+        #[cfg(target_os = "linux")]
+        window_state::put(
+            ui,
+            Placement {
+                x,
+                y,
+                width: size.0 as u32,
+                height: size.1 as u32,
+                maximized: false,
+            },
+        );
+        #[cfg(windows)]
         // winit would add a frame that the window does not have while it leaves full screen.
         if let Some(window) = title_bar::handle(ui) {
             // SAFETY: the window is alive.
@@ -286,6 +330,7 @@ impl Player {
         if !ui.get_mini() {
             return;
         }
+        #[cfg(windows)]
         RATIO.store(0, Ordering::Relaxed);
         self.save_mini();
         let place = self.window.get();
@@ -333,6 +378,7 @@ mod tests {
         assert_eq!(size((0., 0.), 320., LEAST), (320., 180.));
     }
 
+    #[cfg(windows)]
     #[test]
     fn edges_keep_the_proportions() {
         let start = Rect {

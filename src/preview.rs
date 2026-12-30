@@ -48,7 +48,10 @@ const OPTIONS: &[(&str, &str)] = &[
     ("demuxer-readahead-secs", "0"),
     ("demuxer-max-bytes", "8MiB"),
     ("demuxer-max-back-bytes", "0"),
+    // The library for Linux is built without scripts, and does not know these.
+    #[cfg(windows)]
     ("ytdl", "no"),
+    #[cfg(windows)]
     ("load-scripts", "no"),
 ];
 

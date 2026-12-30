@@ -4,23 +4,36 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 static ENGLISH: AtomicBool = AtomicBool::new(false);
 /// Chinese in every region and script.
+#[cfg(windows)]
 const LANG_CHINESE: u16 = 0x04;
 
+#[cfg(windows)]
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetUserDefaultUILanguage() -> u16;
 }
 
 /// Whether Windows itself is shown in a language other than Chinese.
-fn windows_is_english() -> bool {
+#[cfg(windows)]
+fn system_is_english() -> bool {
     // SAFETY: takes nothing and returns a number. Its low 10 bits are the language.
     unsafe { GetUserDefaultUILanguage() & 0x3FF != LANG_CHINESE }
 }
 
-/// Follow Windows, Chinese or English. Texts written before this keep their language.
+/// The same for a Linux desktop, which names its language in the environment.
+#[cfg(not(windows))]
+fn system_is_english() -> bool {
+    let named = ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .find(|value| !value.is_empty());
+    !named.is_some_and(|language| language.starts_with("zh"))
+}
+
+/// Follow the system, Chinese or English. Texts written before this keep their language.
 pub(crate) fn choose(language: i32) {
     let english = match language {
-        0 => windows_is_english(),
+        0 => system_is_english(),
         language => language == 2,
     };
     ENGLISH.store(english, Ordering::Relaxed);

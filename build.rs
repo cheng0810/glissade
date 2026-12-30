@@ -2,7 +2,13 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     // libmpv is loaded at run time from a folder beside the executable.
-    let library = Path::new(".tools/mpv/libmpv-2.dll");
+    let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
+    let (name, script) = if windows {
+        ("libmpv-2.dll", "fetch-mpv.ps1")
+    } else {
+        ("libmpv.so.2", "fetch-mpv.sh")
+    };
+    let library = &Path::new(".tools/mpv").join(name);
     println!("cargo:rerun-if-changed={}", library.display());
     let output = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     let folder = output
@@ -13,7 +19,7 @@ fn main() {
     if library.exists() {
         std::fs::create_dir_all(&folder).expect("Unable to create the mpv folder");
         // A Glissade that is running keeps the file from being replaced, which it rarely needs.
-        let copy = folder.join("libmpv-2.dll");
+        let copy = folder.join(name);
         let state = |file: &Path| {
             let data = file.metadata().ok()?;
             Some((data.len(), data.modified().ok()?))
@@ -22,7 +28,7 @@ fn main() {
             std::fs::copy(library, copy).expect("Unable to copy libmpv");
         }
     } else {
-        println!("cargo:warning=libmpv is missing. Run fetch-mpv.ps1, then build again.");
+        println!("cargo:warning=libmpv is missing. Run {script}, then build again.");
     }
     println!("cargo:rerun-if-changed=lang");
     let configuration = slint_build::CompilerConfiguration::new()
@@ -31,7 +37,11 @@ fn main() {
     slint_build::compile_with_config("ui/main.slint", configuration)
         .expect("Unable to compile the Glissade UI");
     println!("cargo:rerun-if-changed=assets/icons/app.ico");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+    if !windows {
+        // By its full name, because the short one needs development packages.
+        println!("cargo:rustc-link-arg=-l:libGL.so.1");
+    }
+    if windows {
         winresource::WindowsResource::new()
             .set_icon("assets/icons/app.ico")
             .set("ProductName", "Glissade")

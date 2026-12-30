@@ -1384,6 +1384,7 @@ dependencies = [
  "slint-build",
  "windows",
  "winresource",
+ "x11rb",
 ]
 
 [[package]]

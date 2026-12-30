@@ -37,7 +37,8 @@ pub const VERTEX_SHADER: u32 = 0x8B31;
 pub const COMPILE_STATUS: u32 = 0x8B81;
 pub const LINK_STATUS: u32 = 0x8B82;
 
-#[link(name = "opengl32")]
+// On Linux `build.rs` names the library.
+#[cfg_attr(windows, link(name = "opengl32"))]
 unsafe extern "system" {
     pub fn glGetIntegerv(name: u32, value: *mut c_int);
     pub fn glGetString(name: u32) -> *const c_char;

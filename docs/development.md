@@ -18,6 +18,26 @@ cd glissade
 
 The wrappers use the installed Rust toolchain. A portable one in `.tools/rust` is used instead when it exists. Git ignores that folder.
 
+## Linux
+
+The Linux edition is being ported and has no packages yet. It is an X11 program, which Wayland desktops run through Xwayland. It needs Rust, a C compiler, and Docker with BuildKit for libmpv, because the one in Ubuntu 24.04 is too old for some options.
+
+```sh
+./fetch-mpv.sh
+cargo build --release --locked
+./target/release/glissade film.mkv
+```
+
+`packaging/linux/install.sh` puts the release build into `~/.local` and the menu, and `packaging/linux/install.sh --remove` takes it out again.
+
+`fetch-mpv.sh` builds the same mpv and FFmpeg commits as the Windows library, in `packaging/linux/mpv.Dockerfile`. `JOBS` sets how many compilers run in each of its parallel stages. `cargo test --locked` runs the unit tests, and `python3 drag_test.py` checks that clicks still work after the window was dragged. The other scripts here are for Windows. [Pending findings](reviews/pending.md) lists known defects.
+
+The icons come from `assets/linux/glissade-icons.ttf`, registered under the name of the Windows font. A test fails when `ui/` uses an icon that it lacks; add it to `assets/linux/icons.py`.
+
+A module that differs as a whole is in `src/linux/`, and `src/main.rs` chooses it. Smaller differences are beside each other in one file. Saved files are in `~/.config/glissade`.
+
+Not done yet: media keys, keeping the screen on, looking for updates, being the default player, the proportions of the mini window while an edge is dragged, and the window that shows a picture before OpenGL is ready.
+
 ## Commands
 
 Run them from the root of the repository.

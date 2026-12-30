@@ -7,7 +7,6 @@ use crate::{
 use slint::{ComponentHandle, TimerMode, winit_030::WinitWindowAccessor};
 use std::{
     cell::{Cell, RefCell},
-    ffi::c_void,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{
@@ -53,16 +52,17 @@ pub struct Updates {
     offer: slint::Timer,
 }
 
+#[cfg(windows)]
 #[link(name = "shell32")]
 unsafe extern "system" {
     fn ShellExecuteW(
-        window: *mut c_void,
+        window: *mut std::ffi::c_void,
         verb: *const u16,
         file: *const u16,
         arguments: *const u16,
         folder: *const u16,
         show: i32,
-    ) -> *mut c_void;
+    ) -> *mut std::ffi::c_void;
 }
 
 /// Three plain numbers, and nothing else. The text becomes part of a path.
@@ -190,6 +190,7 @@ fn just_ended(ended: Option<Instant>) -> bool {
 }
 
 /// Runs after the window has closed.
+#[cfg(windows)]
 fn install(setup: &Path, again: Option<&str>) {
     use std::os::windows::process::CommandExt;
     let mut command = std::process::Command::new(setup);
@@ -203,6 +204,10 @@ fn install(setup: &Path, again: Option<&str>) {
     }
     let _ = command.spawn();
 }
+
+/// Only Windows has an installer, so there is nothing to run.
+#[cfg(not(windows))]
+fn install(_setup: &Path, _again: Option<&str>) {}
 
 impl Player {
     fn show_update(&self, state: State) {
@@ -465,7 +470,17 @@ impl Player {
     }
 }
 
+/// Opens a page of the web.
+#[cfg(not(windows))]
+pub fn open_page(address: &str) {
+    if let Ok(mut opener) = std::process::Command::new("xdg-open").arg(address).spawn() {
+        // Nothing of it is left behind once it has ended.
+        std::thread::spawn(move || opener.wait());
+    }
+}
+
 /// Opens a page of the web, or of the settings of Windows.
+#[cfg(windows)]
 pub fn open_page(address: &str) {
     // Tests open nothing that the user would see.
     if cfg!(feature = "self-test") {

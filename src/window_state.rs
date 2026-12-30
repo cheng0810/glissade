@@ -1,26 +1,27 @@
 //! Remembers the window's size and position between launches.
 use crate::{AppWindow, memory};
-use slint::{
-    ComponentHandle, PhysicalPosition, PhysicalSize,
-    winit_030::{
-        WinitWindowAccessor,
-        winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    },
-};
+#[cfg(windows)]
+use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, winit_030::WinitWindowAccessor};
 use std::{cell::Cell, path::PathBuf};
 
+#[cfg(windows)]
 const PER_MONITOR_AWARE_V2: isize = -4;
+#[cfg(windows)]
 const MONITOR_DEFAULTTONULL: u32 = 0;
+#[cfg(windows)]
 const MONITOR_DEFAULTTONEAREST: u32 = 2;
 /// How far below the top edge the title bar can be grabbed.
 const TITLE_BAR: i32 = 16;
 
+#[cfg(windows)]
 #[repr(C)]
 struct Point {
     x: i32,
     y: i32,
 }
 
+#[cfg(windows)]
 #[link(name = "user32")]
 unsafe extern "system" {
     fn SetProcessDpiAwarenessContext(context: isize) -> i32;
@@ -66,6 +67,7 @@ impl Placement {
     }
 
     /// The one with the middle of the window.
+    #[cfg(windows)]
     pub(crate) fn monitor(self) -> *mut std::ffi::c_void {
         let middle = Point {
             x: self.x.saturating_add((self.width / 2) as i32),
@@ -77,12 +79,13 @@ impl Placement {
 
     /// A monitor may have been unplugged since. The title bar must stay within reach.
     fn on_screen(self) -> bool {
-        let point = Point {
-            x: self.x.saturating_add((self.width / 2) as i32),
-            y: self.y.saturating_add(TITLE_BAR),
-        };
+        let x = self.x.saturating_add((self.width / 2) as i32);
+        let y = self.y.saturating_add(TITLE_BAR);
+        #[cfg(windows)]
         // SAFETY: plain values.
-        unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONULL) != 0 }
+        return unsafe { MonitorFromPoint(Point { x, y }, MONITOR_DEFAULTTONULL) != 0 };
+        #[cfg(target_os = "linux")]
+        crate::desktop::on_screen((x, y))
     }
 }
 
@@ -133,11 +136,14 @@ impl Tracker {
                 return self.placement.get();
             }
             // winit learns of a maximize from the title bar only after the window has moved.
+            #[cfg(windows)]
             let zoomed = match window.window_handle().ok()?.as_raw() {
                 // SAFETY: the handle belongs to this live window.
                 RawWindowHandle::Win32(handle) => unsafe { IsZoomed(handle.hwnd.get()) != 0 },
                 _ => window.is_maximized(),
             };
+            #[cfg(not(windows))]
+            let zoomed = window.is_maximized();
             if zoomed {
                 return self.placement.get().map(|placement| Placement {
                     maximized: true,
@@ -173,8 +179,11 @@ impl Tracker {
 /// Where the window was when Glissade was last closed, if that is still on a screen.
 pub(crate) fn saved() -> Option<Placement> {
     // Saved in physical pixels. winit asks for the same, but only once it starts.
+    #[cfg(windows)]
     // SAFETY: a plain value. It fails harmlessly if the process has chosen already.
-    unsafe { SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2) };
+    unsafe {
+        SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)
+    };
     saved_as("window.txt")
 }
 
