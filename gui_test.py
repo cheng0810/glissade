@@ -13,7 +13,9 @@ import background_run
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / 'test-output'
-BUILT = ROOT / 'target/self-test' / os.environ.get('GLISSADE_TEST_PROFILE', 'quick')
+# What `build.cmd gui-test` built last.
+PROFILE = ROOT / 'target/self-test/profile.txt'
+BUILT = ROOT / 'target/self-test' / (PROFILE.read_text() if PROFILE.exists() else 'quick')
 MEDIA = OUTPUT / 'media'
 # Windows open at once, because the computer is in use meanwhile.
 AT_ONCE = max(1, min(3, (os.cpu_count() or 4) // 4))

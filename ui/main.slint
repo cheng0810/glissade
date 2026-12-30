@@ -130,8 +130,9 @@ export component AppWindow inherits Window {
     }
     changed settings-open => {
         if (Keyboard.on) {
-            if (root.settings-open) { settings.take-focus(); } else if (root.loaded) { gear.take-focus(); } else { keys.focus(); }
+            if (root.settings-open) { settings.take-focus(); } else if (root.loaded) { gear.take-focus(); } else if (root.at-start) { welcome.take-focus(); } else { keys.focus(); }
         }
+        Tip.words = "";
     }
     // These take away what may have the focus.
     changed context-open => { if (!root.context-open && !root.settings-open && Keyboard.on) { keys.focus(); } }

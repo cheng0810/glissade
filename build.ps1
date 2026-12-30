@@ -44,7 +44,8 @@ try {
         'gui-test' {
             & cargo build --profile $testProfile --features self-test --target-dir target/self-test @cargoOptions
             if ($LASTEXITCODE -ne 0) { throw 'GUI test build failed.' }
-            $env:GLISSADE_TEST_PROFILE = $testProfile
+            # Read by the tests, also by those that are started by hand afterwards.
+            [IO.File]::WriteAllText("$PSScriptRoot\target\self-test\profile.txt", $testProfile)
             & python gui_test.py
         }
     }

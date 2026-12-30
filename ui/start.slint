@@ -56,6 +56,7 @@ export component StartCard inherits DarkGlass {
     in property <[UnfinishedFilm]> films;
     // On its way out it takes no more clicks.
     in property <bool> leaving;
+    public function take-focus() { gear.take-focus(); }
     callback open-video;
     callback open-settings;
     callback open-film(string);
@@ -70,7 +71,7 @@ export component StartCard inherits DarkGlass {
         Rectangle {
             height: 44px;
             main := MainButton { x: (parent.width - self.width) / 2; text: @tr("開啟影片"); clicked => { root.open-video(); } }
-            GlassButton { x: main.x + main.width + 6px; label: @tr("設定"); hint: "Ctrl+,"; glyph: "\u{e713}"; clicked => { root.open-settings(); } }
+            gear := GlassButton { x: main.x + main.width + 6px; label: @tr("設定"); hint: "Ctrl+,"; glyph: "\u{e713}"; clicked => { root.open-settings(); } }
         }
         Rectangle { height: 12px; }
         Text { text: @tr("拖曳影片至此 · Ctrl+O"); color: #ffffffbf; font-size: 13px; horizontal-alignment: center; }
