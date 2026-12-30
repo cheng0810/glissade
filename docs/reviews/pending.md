@@ -31,3 +31,11 @@ Findings that were put off, and what became of them. Pending does not mean accep
 - **Impact:** the window opens maximized instead of at its size. Restoring it again helps.
 - **Remedy:** read the state again a moment after the size changed.
 - **Why later:** intermittent, and outside the change that was reviewed.
+
+## LINUX-5: The smallest icons are not quite opaque where sky and hill meet (P3, pending)
+
+- **Where:** the path of the sky in `assets/icons/app.svg`. Branch `feat/linux-port`.
+- **When:** the SVG is drawn at 16 to 32 pixels. The lowest opacity there is 228 of 255 at 16 pixels, 243 at 24 and 251 at 32, and full from 48 on.
+- **Impact:** some pixels are slightly lighter or darker. No line shows, even enlarged.
+- **Remedy:** let the sky reach a little further below the hill. The pale edge at the sides would then get a little longer.
+- **Why later:** it cannot be seen.
