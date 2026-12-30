@@ -85,3 +85,11 @@ Findings that were put off, and what became of them. Pending does not mean accep
 - **Impact:** the window stands still meanwhile, about 0.24 s at 20 ms each, and until a lost drive is back.
 - **Remedy:** look on another thread, then load the film if it is still the one wanted.
 - **Why later:** local drives answer at once, and opening would have to wait for another thread.
+
+## LINUX-12: A file dialog of zenity takes the shapes of characters from Glissade (P3, pending)
+
+- **Where:** `choose_shapes` in `src/linux/fonts.rs`, and `rfd`, which starts zenity itself. Base `eb864a7`, branch `feat/linux-port`.
+- **When:** the desktop has no portal for file dialogs, and its language is Japanese or another with its own shapes. From reading the code.
+- **Impact:** Chinese characters in that dialog have the Taiwanese shapes.
+- **Remedy:** none without a change in `rfd`.
+- **Why later:** the dialog works, and most desktops have a portal.

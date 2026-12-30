@@ -11,6 +11,7 @@ mod default_app;
 #[path = "linux/desktop.rs"]
 mod desktop;
 mod folder;
+#[cfg_attr(target_os = "linux", path = "linux/fonts.rs")]
 mod fonts;
 mod gl;
 mod glass;
@@ -1465,6 +1466,11 @@ fn no_video(ui: &slint::Weak<AppWindow>, error: &str) {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
+    // SAFETY: Nothing has started a thread yet.
+    #[cfg(target_os = "linux")]
+    unsafe {
+        fonts::choose_shapes()
+    };
     let executable = std::env::current_exe()?;
     let library = executable.with_file_name("mpv").join(LIBRARY);
     let file = std::env::args_os().nth(1);
@@ -1506,7 +1512,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     backend.select()?;
     #[cfg(target_os = "linux")]
     icons::install();
-    fonts::prefer(&mut slint::fontique_011::shared_collection());
+    #[cfg(target_os = "linux")]
+    let own_fonts = executable.with_file_name("fonts");
+    fonts::prefer(
+        &mut slint::fontique_011::shared_collection(),
+        #[cfg(target_os = "linux")]
+        &own_fonts,
+    );
     let ui = AppWindow::new()?;
     lang::choose(memory.settings.language);
     ui.global::<Look>().set_moves(panel::system_moves());
@@ -1527,6 +1539,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         ("sub-scale", &kept.1),
         ("secondary-sub-scale", &second),
     ]);
+    #[cfg(target_os = "linux")]
+    let own_fonts = own_fonts.to_string_lossy();
+    #[cfg(target_os = "linux")]
+    // Glissade measures subtitles as text on the screen.
+    options.extend(["sub-fonts-dir", "osd-fonts-dir"].map(|name| (name, &*own_fonts)));
     if cfg!(feature = "self-test") {
         // Tests stay silent.
         options.push(("ao", "null"));

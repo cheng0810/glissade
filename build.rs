@@ -49,6 +49,19 @@ fn main() {
     } else {
         println!("cargo:warning=libmpv is missing. Run {script}, then build again.");
     }
+    if !windows {
+        let fonts = Path::new("assets/linux/inter");
+        println!("cargo:rerun-if-changed={}", fonts.display());
+        let folder = folder.with_file_name("fonts");
+        std::fs::create_dir_all(&folder).expect("Unable to create the fonts folder");
+        for font in fonts
+            .read_dir()
+            .expect("Unable to read the fonts")
+            .flatten()
+        {
+            replace(&font.path(), &folder.join(font.file_name())).expect("Unable to copy a font");
+        }
+    }
     println!("cargo:rerun-if-changed=lang");
     let configuration = slint_build::CompilerConfiguration::new()
         .with_bundled_translations("lang")

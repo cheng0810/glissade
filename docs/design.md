@@ -85,7 +85,7 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 
 ### Fonts
 
-Latin letters and digits are in Segoe UI, Chinese is in Microsoft JhengHei UI. Windows chooses for what neither has, and for Chinese where JhengHei is not installed. Icons are from Segoe MDL2 Assets.
+Latin letters and digits are in Segoe UI, Chinese is in Microsoft JhengHei UI. Windows chooses for what neither has, and for Chinese where JhengHei is not installed. Icons are from Segoe MDL2 Assets. Linux has none of them: Latin is in Inter, which comes with Glissade, and Chinese in Noto Sans CJK TC. Subtitles there use the same two at first.
 
 ### Sizes
 

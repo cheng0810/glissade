@@ -34,6 +34,8 @@ cargo build --release --locked
 
 The icons come from `assets/linux/glissade-icons.ttf`, registered under the name of the Windows font. A test fails when `ui/` uses an icon that it lacks; add it to `assets/linux/icons.py`.
 
+The letters are Inter 4.1, from `assets/linux/inter`, where `assets/linux/inter.py` gave all digits one width, because the interface leaves a time the room of another. The build puts them into `fonts` beside the program. The interface knows it by the name of the Windows font, and mpv gets the folder for subtitles. Fontconfig is told to prefer the Taiwanese shapes of Chinese characters.
+
 A module that differs as a whole is in `src/linux/`, and `src/main.rs` chooses it. Smaller differences are beside each other in one file. Saved files are in `~/.config/glissade`.
 
 A new version is found with curl or wget, and its page opens in the browser: nothing installs itself. The button for the default player uses `xdg-mime`, and only shows when Glissade is in the menu.

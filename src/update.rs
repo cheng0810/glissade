@@ -473,7 +473,9 @@ impl Player {
 /// Opens a page of the web.
 #[cfg(not(windows))]
 pub fn open_page(address: &str) {
-    if let Ok(mut opener) = std::process::Command::new("xdg-open").arg(address).spawn() {
+    let mut opener = std::process::Command::new("xdg-open");
+    crate::fonts::leave_shapes(&mut opener);
+    if let Ok(mut opener) = opener.arg(address).spawn() {
         // Nothing of it is left behind once it has ended.
         std::thread::spawn(move || opener.wait());
     }

@@ -10,19 +10,21 @@ entry=$data/applications/glissade.desktop
 icons=$data/icons/hicolor/scalable/apps
 case ${1:-} in
 --remove)
-    rm -f "$command" "$entry" "$icons"/glissade.svg "$icons"/glissade-[0-9]*.svg "$program/glissade" "$program/mpv/libmpv.so.2"
-    rmdir "$program/mpv" "$program" 2> /dev/null || true
+    rm -f "$command" "$entry" "$icons"/glissade.svg "$icons"/glissade-[0-9]*.svg "$program/glissade" "$program/mpv/libmpv.so.2" "$program"/fonts/Inter-*.ttf
+    rmdir "$program/mpv" "$program/fonts" "$program" 2> /dev/null || true
     echo 'Glissade was removed. Its settings are still in ~/.config/glissade.'
     ;;
 '')
     if [ -e "$here/glissade" ]; then
         build=$here
+        fonts=$here/fonts
         picture=$here/glissade.svg
     else
         build=$here/../../target/release
+        fonts=$here/../../assets/linux/inter
         picture=$here/../../assets/icons/app.svg
     fi
-    for file in "$build/glissade" "$build/mpv/libmpv.so.2" "$picture"; do
+    for file in "$build/glissade" "$build/mpv/libmpv.so.2" "$fonts/Inter-Regular.ttf" "$picture"; do
         [ -e "$file" ] || { echo "Missing: $file" >&2; exit 1; }
     done
     # A new program of the user would become the default by itself. The choice stays as it was.
@@ -34,6 +36,9 @@ case ${1:-} in
     install -Dm755 "$build/mpv/libmpv.so.2" "$program/mpv/libmpv.so.2.new"
     mv "$program/glissade.new" "$program/glissade"
     mv "$program/mpv/libmpv.so.2.new" "$program/mpv/libmpv.so.2"
+    for font in "$fonts"/Inter-*.ttf; do
+        install -Dm644 "$font" "$program/fonts/${font##*/}"
+    done
     mkdir -p "$(dirname "$command")" "$(dirname "$entry")"
     ln -sfn "$program/glissade" "$command"
     # A running desktop goes on showing the old picture of a name, so another picture gets another.
