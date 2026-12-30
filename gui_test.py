@@ -13,6 +13,7 @@ import background_run
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / 'test-output'
+BUILT = ROOT / 'target/self-test' / os.environ.get('GLISSADE_TEST_PROFILE', 'quick')
 MEDIA = OUTPUT / 'media'
 # Windows open at once, because the computer is in use meanwhile.
 AT_ONCE = max(1, min(3, (os.cpu_count() or 4) // 4))
@@ -180,7 +181,7 @@ def play(name, video, speed_only=False, resume=None, mode=None, window=None, fil
         env['GLISSADE_TEST_SPEED'] = '1'
     if releases:
         env['GLISSADE_TEST_RELEASES'] = releases
-    executable = executable or ROOT / 'target/self-test/release/glissade.exe'
+    executable = executable or BUILT / 'glissade.exe'
     background_run.run([executable, *([video] if video else [])], cwd=ROOT, env=env, timeout=90 if mode == 'LARGE' else 40)
     lines = (folder / 'report.txt').read_text(encoding='utf-8').splitlines()
     return dict(line.split('=', 1) for line in lines)
@@ -220,7 +221,7 @@ def releases(version, asked):
 
 def news(version='99.0.0', later='99.1.0'):
     """A new version is found, then known, then asked for again a day later, then followed by another."""
-    built = ROOT / 'target/self-test/release'
+    built = BUILT
     # Beside its uninstaller Glissade is the installed edition.
     installed = OUTPUT / 'installed'
     shutil.rmtree(installed, ignore_errors=True)
@@ -319,7 +320,7 @@ def hand_over():
             time.sleep(.05)
         env = dict(os.environ, GLISSADE_DATA=str(OUTPUT / 'single/data'))
         start = time.perf_counter()
-        background_run.run([ROOT / 'target/self-test/release/glissade.exe', MEDIA / 'series/ep 2.mkv'], cwd=ROOT, env=env, timeout=4)
+        background_run.run([BUILT / 'glissade.exe', MEDIA / 'series/ep 2.mkv'], cwd=ROOT, env=env, timeout=4)
         seconds = time.perf_counter() - start
         return first.result(), seconds
 
@@ -333,7 +334,7 @@ def first_picture(name, film, films='', window=''):
     if window:
         (folder / 'data/window.txt').write_text(window)
     env = dict(os.environ, GLISSADE_TEST_LAUNCH=str(folder / 'times.txt'), GLISSADE_TEST_CANVAS=str(folder), GLISSADE_DATA=str(folder / 'data'))
-    background_run.run([ROOT / 'target/self-test/release/glissade.exe', film], cwd=ROOT, env=env, timeout=40)
+    background_run.run([BUILT / 'glissade.exe', film], cwd=ROOT, env=env, timeout=40)
     canvas = lambda kind: (folder / f'{kind}.ppm').read_bytes().split(b'\n', 3)[1:] if (folder / f'{kind}.ppm').exists() else None
     return canvas('still'), canvas('film'), canvas('curtain')
 

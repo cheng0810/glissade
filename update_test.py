@@ -74,7 +74,7 @@ def main():
     payload, out, data, installed = (scratch / name for name in ('payload', 'report', 'data', 'installed'))
     for folder in (payload / 'mpv', out, data):
         folder.mkdir(parents=True)
-    shutil.copy(ROOT / 'target/self-test/release/glissade.exe', payload)
+    shutil.copy(gui_test.BUILT / 'glissade.exe', payload)
     shutil.copy(ROOT / '.tools/mpv/libmpv-2.dll', payload / 'mpv')
     film = scratch / FILM
     shutil.copy(gui_test.MEDIA / 'plain.mkv', film)
