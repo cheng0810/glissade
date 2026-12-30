@@ -30,7 +30,7 @@ Run them from the root of the repository.
 | `.\build.cmd fmt-check` | Checks the formatting of the Rust source |
 | `.\build.cmd gui-test` | Plays generated videos on an isolated desktop and checks the picture. Needs Python and FFmpeg |
 | `.\package.cmd` | An installer and a portable ZIP in `dist/`. Needs Inno Setup 7 and Python |
-| `python package_test.py dist\1.0.0` | Installs, opens, updates and removes the package on an isolated desktop, under a name of its own |
+| `python package_test.py dist\1.1.0` | Installs, opens, updates and removes the package on an isolated desktop, under a name of its own |
 | `python third_party_notices.py` | Writes the notices again after dependencies change |
 | `python update_test.py` | After `gui-test`: updates an installed test copy from a server on this computer |
 | `python media_keys_test.py` | After `gui-test`: presses the media keys through Windows. A window shows for some seconds |
@@ -125,35 +125,7 @@ How updates work is in [Windows packages](packaging.md#updates).
 
 Measured on 2026-12-28 with a Ryzen 5 5600X, a GeForce RTX 4070 and Windows 10, while other programs kept the processor busy. Version 0.3.0 only previewed SDR films opened from the beginning. The current player can also [preview a saved position](#what-the-first-frame-contains).
 
-These times end when the test build has drawn. On the real screen, with the window that Windows opens around it, the same takes longer, and that is what the comparison in the README shows:
-
-- **Film:** 1080p60 H.264 with silent sound. Every picture carries its own number, as black and white fields between two colored ones.
-- **Timing:** a script starts the player and reads a band across the middle of the real screen about every 9 ms, for 2.6 seconds. The first number is the first picture, and the film plays once another number than 0 shows. Players whose first number was not 0 were already playing when their picture came.
-- **Launches:** nine per player, in random order. The first is left out, and the README shows the median of the rest. None failed.
-- **Settings:** each player keeps its defaults, with folders of its own. The question about updates was turned off in MPC-HC, and the one about privacy in VLC. VLC, MPC-HC and mpv.net are the portable ZIPs, Glissade 1.0.0 is the installed edition, and the next version a release build of `36465ec`.
-- **Windows Media Player** is opened through its app interface, and its window is raised so that nothing covers it.
-- **Memory** is the working set of all the processes of the player at the end of those 2.6 seconds, in millions of bytes like the sizes of the ZIP files.
-
-| 2026-12-30, range of eight launches | First picture | Playing |
-| --- | ---: | ---: |
-| Glissade, next version | 96–119 ms | 439–488 ms |
-| Glissade 1.0.0 | 477–545 ms | 574–638 ms |
-| VLC 3.0.24 | 543–576 ms | 548–581 ms |
-| Windows Media Player 11.2610.16.0 | 654–696 ms | 654–697 ms |
-| mpv.net 7.1.2.0 | 761–836 ms | 761–836 ms |
-| MPC-HC 2.8.7 | 928–996 ms | 939–1006 ms |
-
-The same with a 4K30 HEVC film and five launches each. Windows Media Player showed nothing usable, probably because the HEVC extension of Windows is missing here. VLC makes its window larger than the screen for this film, so the script moved it back. It was measured in turn with Glissade in a run of its own, where Glissade took 157 ms and 644 ms.
-
-| 2026-12-30, 4K, medians | First picture | Playing |
-| --- | ---: | ---: |
-| Glissade, next version | 163 ms | 638 ms |
-| Glissade 1.0.0 | 528 ms | 650 ms |
-| VLC 3.0.24 | 575 ms | 594 ms |
-| mpv.net 7.1.2.0 | 804 ms | 804 ms |
-| MPC-HC 2.8.7 | 963 ms | 990 ms |
-
-Only opening these two films was compared, not a first launch after Windows starts, other formats or playing itself.
+These times end when the test build has drawn. On the real screen, with the window that Windows opens around it, the same takes longer. [Performance comparison](comparison.md) has those times, for other players too, and says how they were measured.
 
 ### What the first frame contains
 
