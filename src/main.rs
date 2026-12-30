@@ -11,6 +11,7 @@ mod default_app;
 #[path = "linux/desktop.rs"]
 mod desktop;
 mod folder;
+mod fonts;
 mod gl;
 mod glass;
 #[cfg(target_os = "linux")]
@@ -1505,6 +1506,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     backend.select()?;
     #[cfg(target_os = "linux")]
     icons::install();
+    fonts::prefer(&mut slint::fontique_011::shared_collection());
     let ui = AppWindow::new()?;
     lang::choose(memory.settings.language);
     ui.global::<Look>().set_moves(panel::system_moves());

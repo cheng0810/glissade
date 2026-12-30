@@ -30,7 +30,8 @@ export component AppWindow inherits Window {
     min-height: root.mini ? root.mini-least-height : 430px;
     no-frame: true;
     background: black;
-    default-font-family: "Microsoft JhengHei UI";
+    // Chinese comes from `src/fonts.rs`, because this takes a single name.
+    default-font-family: "Segoe UI";
 
     in property <string> name;
     in property <string> notice;
@@ -591,10 +592,16 @@ export component AppWindow inherits Window {
                 times := HorizontalLayout {
                     x: (row.crowded ? 44px : transport.width) + 12px; width: self.preferred-width; spacing: 5px;
                     opacity: row.covered ? 0 : 1;
-                    Text { text: root.position-text; color: white; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                    Text { width: widest.preferred-width; text: root.position-text; color: white; font-size: 14px; font-weight: 600; vertical-alignment: center; }
                     Text { text: "/"; color: #ffffff80; font-size: 13px; vertical-alignment: center; }
                     // Keeps its width, so that nothing beside it moves.
                     Text { width: total.long; text: root.settings.time-left ? root.left-text : root.duration-text; color: Look.faint; font-size: 13px; vertical-alignment: center; }
+                }
+                // Bold digits of Segoe UI differ in width, and what is beside the time must not move every second.
+                widest := Text {
+                    visible: false; font-size: 14px; font-weight: 600;
+                    property <int> long: root.position-text.character-count;
+                    text: self.long <= 4 ? "4:44" : self.long == 5 ? "44:44" : self.long <= 7 ? "4:44:44" : "44:44:44";
                 }
                 total := Rectangle {
                     property <length> long: whole.preferred-width + self.sign;

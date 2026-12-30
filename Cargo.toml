@@ -11,7 +11,7 @@ self-test = []
 
 [dependencies]
 libloading = "0.8"
-slint = { version = "=1.18.1", default-features = false, features = ["std", "renderer-femtovg", "compat-1-2", "unstable-winit-030"] }
+slint = { version = "=1.18.1", default-features = false, features = ["std", "renderer-femtovg", "compat-1-2", "unstable-winit-030", "unstable-fontique-011"] }
 rfd = "0.15"
 
 [target.'cfg(windows)'.dependencies]
@@ -21,7 +21,7 @@ windows = { version = "0.62.2", default-features = false, features = ["std", "Fo
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Wayland desktops run it through Xwayland: a window cannot choose its place there, nor stay on top.
-slint = { version = "=1.18.1", default-features = false, features = ["backend-winit-x11", "unstable-fontique-011"] }
+slint = { version = "=1.18.1", default-features = false, features = ["backend-winit-x11"] }
 # The version that winit uses too.
 x11rb = { version = "0.13", default-features = false, features = ["randr"] }
 # The version that Slint uses too.
