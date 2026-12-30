@@ -32,7 +32,7 @@
 
 <table align="center">
     <tr>
-        <td align="center" width="33%"><h3>0.53 s</h3>to the first picture of a film<br><sub><a href="#performance-comparison">Windows Media Player: 0.68 s</a></sub></td>
+        <td align="center" width="33%"><h3>0.10 s</h3>to the first picture of a film<br><sub><a href="#performance-comparison">in the next version. VLC: 0.55 s</a></sub></td>
         <td align="center" width="33%"><h3>Glass</h3>controls that make room<br><sub>and subtitles that move out of the way</sub></td>
         <td align="center" width="33%"><h3>0</h3>ads, accounts or tracking<br><sub>free and open source</sub></td>
     </tr>
@@ -63,25 +63,26 @@ Glissade is an open-source video player for Windows, designed for a fast start a
 <p align="center">
     <img src="assets/readme/opening.en.webp" alt="The same film opening in Glissade after 0.47 seconds and in Windows Media Player after 0.65 seconds, side by side">
     <br>
-    <sub>One recorded launch of each program with the same film, at real speed.</sub>
+    <sub>One recorded launch of each program with the same film, at real speed, from before the next version.</sub>
 </p>
 
 Time from starting the program until the film is on the screen, and until it moves, as the median of eight launches measured separately from the recording. Lower is better.
 
 | Player and version | First picture | Playing | Memory | ZIP |
 | --- | ---: | ---: | ---: | ---: |
-| **Glissade 0.3.2** | **527 ms** | **614 ms** | 246 MB | 53.2 MB |
-| [VLC](https://www.videolan.org/vlc/) 3.0.24 | 683 ms | 683 ms | 185 MB | 82.8 MB |
-| Windows Media Player 11.2610.16.0 | 683 ms | 683 ms | 189 MB | Built in |
-| [mpv.net](https://github.com/mpvnet-player/mpv.net) 7.1.2.0 | 783 ms | 783 ms | 289 MB | 114.2 MB |
-| [MPC-HC](https://github.com/clsid2/mpc-hc) 2.8.7 | 924 ms | 964 ms | **115 MB** | **29.8 MB** |
+| **Glissade, next version** | **99 ms** | **472 ms** | 219 MB | Not out yet |
+| Glissade 1.0.0 | 502 ms | 602 ms | 247 MB | 53.2 MB |
+| [VLC](https://www.videolan.org/vlc/) 3.0.24 | 551 ms | 560 ms | 191 MB | 82.8 MB |
+| Windows Media Player 11.2610.16.0 | 669 ms | 669 ms | 206 MB | Built in |
+| [mpv.net](https://github.com/mpvnet-player/mpv.net) 7.1.2.0 | 789 ms | 789 ms | 288 MB | 114.2 MB |
+| [MPC-HC](https://github.com/clsid2/mpc-hc) 2.8.7 | 964 ms | 985 ms | **120 MB** | **29.8 MB** |
 
-- **First picture:** Glissade shows the first picture while the player still loads, so the film moves a little later. It does this for SDR films that start from the beginning.
-- **Playing:** mpv.net uses mpv as well, so it shows best what Glissade itself adds or saves.
+- **First picture:** Glissade shows it while the player still loads, so it stands still for about 0.4 seconds before the film moves. This needs an SDR film and a window that was open before.
+- **Playing:** on NVIDIA cards the processor decodes ordinary H.264 films up to 1080p60, which start sooner that way. With a 4K HEVC film, Glissade had the first picture after 0.16 seconds and VLC after 0.57, but the film moved about 0.05 seconds later than in VLC.
 - **Memory and size:** MPC-HC needs the least of both.
 - **Test film:** 1080p60 H.264 with sound, already in Windows' cache.
 - **Test system:** Ryzen 5 5600X, 32 GB of memory, GeForce RTX 4070, NVMe SSD, Windows 10 22H2, 2560 × 1440 screen at 125% scaling.
-- **Test date:** 2026-12-28, with 0.3.2, the last test version before 1.0.0.
+- **Test date:** 2026-12-30. The next version was built from its source on that day.
 
 See [Launch time](docs/development.md#launch-time) for the test method.
 

@@ -6,11 +6,11 @@ These pictures show the running application, from version 0.3.0 on, in English (
 - `player` shows a video in a window, with the pointer on the timeline.
 - `controls` shows full screen while the controls rise and the subtitle moves up. It is put together from several runs with the clock standing still, and slower than in the program.
 - `chapters` shows the list of chapters.
-- `repeat` shows a part that repeats, from version 0.3.2.
+- `repeat` shows a part that repeats.
 - `playlist` shows the videos of a folder. The first was seen to its end, and the second in part.
 - `start` shows the start screen with two unfinished films.
 
-`player`, `chapters`, `playlist` and `start` were taken again after 1.0.0, with the button of the playlist and the shorter start screen.
+All except `opening` were taken again after 1.0.0, with the button of the playlist and the shorter start screen.
 
 `download.en.svg` and `download.zh.svg` are the download buttons. Except them and `opening`, the pictures were taken like the pictures of `gui_test.py`: a build with the `self-test` feature runs on an isolated desktop, and `Test::picture` in `src/self_test.rs` saves the window. The steps for these pictures are not part of the repository. Only the rounded corners were added afterwards. Look at new pictures before committing them, and keep local paths out of them.
 

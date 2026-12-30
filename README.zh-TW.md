@@ -32,7 +32,7 @@
 
 <table align="center">
     <tr>
-        <td align="center" width="33%"><h3>0.53 秒</h3>看到影片第一格<br><sub><a href="#效能比較">Windows 媒體播放器：0.68 秒</a></sub></td>
+        <td align="center" width="33%"><h3>0.10 秒</h3>看到影片第一格<br><sub><a href="#效能比較">下一版實測，VLC：0.55 秒</a></sub></td>
         <td align="center" width="33%"><h3>玻璃</h3>質感的控制列<br><sub>不用時收起，字幕自動讓位</sub></td>
         <td align="center" width="33%"><h3>0</h3>廣告、帳號與追蹤<br><sub>免費且開放原始碼</sub></td>
     </tr>
@@ -63,25 +63,26 @@ Glissade 是一款開源的 Windows 影片播放器，以啟動速度和沉靜�
 <p align="center">
     <img src="assets/readme/opening.zh.webp" alt="同一部影片並排開啟：Glissade 0.47 秒，Windows 媒體播放器 0.65 秒">
     <br>
-    <sub>兩個程式各錄一次開啟同一部影片，以實際速度播放。</sub>
+    <sub>兩個程式各錄一次開啟同一部影片，以實際速度播放，錄製時還不是下一版。</sub>
 </p>
 
 從啟動程式到影片出現在螢幕上，以及到影片開始動的時間，取八次啟動的中位數（與錄影分開量測），數字越小越快。
 
 | 播放器與版本 | 看到第一格 | 開始播放 | 記憶體 | ZIP |
 | --- | ---: | ---: | ---: | ---: |
-| **Glissade 0.3.2** | **527 ms** | **614 ms** | 246 MB | 53.2 MB |
-| [VLC](https://www.videolan.org/vlc/) 3.0.24 | 683 ms | 683 ms | 185 MB | 82.8 MB |
-| Windows 媒體播放器 11.2610.16.0 | 683 ms | 683 ms | 189 MB | 系統內建 |
-| [mpv.net](https://github.com/mpvnet-player/mpv.net) 7.1.2.0 | 783 ms | 783 ms | 289 MB | 114.2 MB |
-| [MPC-HC](https://github.com/clsid2/mpc-hc) 2.8.7 | 924 ms | 964 ms | **115 MB** | **29.8 MB** |
+| **Glissade 下一版** | **99 ms** | **472 ms** | 219 MB | 尚未推出 |
+| Glissade 1.0.0 | 502 ms | 602 ms | 247 MB | 53.2 MB |
+| [VLC](https://www.videolan.org/vlc/) 3.0.24 | 551 ms | 560 ms | 191 MB | 82.8 MB |
+| Windows 媒體播放器 11.2610.16.0 | 669 ms | 669 ms | 206 MB | 系統內建 |
+| [mpv.net](https://github.com/mpvnet-player/mpv.net) 7.1.2.0 | 789 ms | 789 ms | 288 MB | 114.2 MB |
+| [MPC-HC](https://github.com/clsid2/mpc-hc) 2.8.7 | 964 ms | 985 ms | **120 MB** | **29.8 MB** |
 
-- **看到第一格**：Glissade 會在播放器還在載入時先顯示第一格，所以影片稍後才開始動。僅限從頭播放的 SDR 影片。
-- **開始播放**：mpv.net 同樣使用 mpv，最能看出 Glissade 本身的差別。
+- **看到第一格**：Glissade 會在播放器還在載入時先顯示第一格，畫面停約 0.4 秒後才開始動。僅限 SDR 影片，而且視窗要曾經開啟過。
+- **開始播放**：使用 NVIDIA 顯示卡時，1080p60 以下的一般 H.264 影片改由處理器解碼，可以更快開始。換成 4K HEVC 影片，Glissade 0.16 秒看到第一格，VLC 是 0.57 秒；但開始播放比 VLC 晚約 0.05 秒。
 - **記憶體與大小**：MPC-HC 兩項都最少。
 - **測試影片**：有聲音的 1080p60 H.264，檔案已在 Windows 快取中。
 - **測試環境**：Ryzen 5 5600X、32 GB 記憶體、GeForce RTX 4070、NVMe SSD、Windows 10 22H2，2560 × 1440 螢幕、125% 縮放。
-- **測試日期**：2026-12-28，使用 1.0.0 之前最後的測試版 0.3.2。
+- **測試日期**：2026-12-30，下一版以當天的原始碼建置。
 
 量測方法請見[啟動時間](docs/development.md#launch-time)（英文）。
 
