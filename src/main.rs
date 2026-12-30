@@ -95,9 +95,6 @@ const SHOWN_UNFINISHED: usize = 2;
 /// How long after the last move or change of size the window is what it will be.
 #[cfg(target_os = "linux")]
 const SETTLED: Duration = Duration::from_millis(100);
-/// A file that is told of so soon after one has left is still that one.
-#[cfg(target_os = "linux")]
-const LATE: Duration = Duration::from_millis(300);
 /// How often the state is kept while playing, in case Glissade does not end properly.
 const SAVE: Duration = Duration::from_secs(30);
 const LIBRARY: &str = if cfg!(windows) {
@@ -1362,8 +1359,6 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
     let handler = player.clone();
     #[cfg(target_os = "linux")]
     let settled = slint::Timer::default();
-    #[cfg(target_os = "linux")]
-    let file_left = Cell::new(None::<std::time::Instant>);
     ui.window().on_winit_window_event(move |_, event| {
         #[cfg(target_os = "linux")]
         match event {
@@ -1391,12 +1386,6 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
                     != Some((position.x, position.y))
                 {
                     handler.wake();
-                }
-                // While a file is really held over the window, the pointer belongs to where it
-                // came from, so this one was told of too late.
-                #[cfg(target_os = "linux")]
-                if let Some(ui) = handler.ui.upgrade() {
-                    ui.set_dragging_file(false);
                 }
             }
             WindowEvent::CursorLeft { .. } => {
@@ -1436,17 +1425,10 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
             }
             WindowEvent::HoveredFile(_) => {
                 if let Some(ui) = handler.ui.upgrade() {
-                    // Under X11 the name of a file may come just after the file has left.
-                    #[cfg(target_os = "linux")]
-                    let here = file_left.get().is_none_or(|at| at.elapsed() > LATE);
-                    #[cfg(windows)]
-                    let here = true;
-                    ui.set_dragging_file(here);
+                    ui.set_dragging_file(true);
                 }
             }
             WindowEvent::HoveredFileCancelled => {
-                #[cfg(target_os = "linux")]
-                file_left.set(Some(std::time::Instant::now()));
                 if let Some(ui) = handler.ui.upgrade() {
                     ui.set_dragging_file(false);
                 }

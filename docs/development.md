@@ -208,4 +208,4 @@ About 255 MB with a 1080p film, and 177 MB on the start screen, on an NVIDIA car
 
 ## Dependency updates
 
-`vendor/` holds two changed packages. Repeat the changes when Slint is updated, as [the one for winit](../vendor/i-slint-backend-winit/GLINT-PATCH.md) and [the one for `icu_segmenter_data`](../vendor/icu_segmenter_data/GLINT-PATCH.md) describe. Then write the notices again with `python third_party_notices.py`.
+`vendor/` holds three changed packages. Repeat the changes when Slint is updated, as [the one for Slint's use of winit](../vendor/i-slint-backend-winit/GLINT-PATCH.md), [the one for winit itself](../vendor/winit/GLINT-PATCH.md) and [the one for `icu_segmenter_data`](../vendor/icu_segmenter_data/GLINT-PATCH.md) describe. Then write the notices again with `python third_party_notices.py`.

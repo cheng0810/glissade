@@ -141,7 +141,7 @@ def main():
             'PULSE_SERVER': 'none', 'LIBGL_ALWAYS_SOFTWARE': '1', '__GLX_VENDOR_LIBRARY_NAME': 'mesa'})
         check('the desktop finds the player', within(8, players))
         if not players():
-            return
+            sys.exit(1)
         player = bus.get_object(players()[0], '/org/mpris/MediaPlayer2')
         press = dbus.Interface(player, f'{PLAYER}.Player')
         changes = []
@@ -217,8 +217,8 @@ def main():
                 if event.type == X.SelectionRequest:
                     return event
 
-        def answer(request):
-            request.requestor.change_property(request.property, files, 8, (OUTPUT / 'film 2.mkv').as_uri().encode())
+        def answer(request, name='film 2'):
+            request.requestor.change_property(request.property, files, 8, (OUTPUT / f'{name}.mkv').as_uri().encode())
             request.requestor.send_event(protocol.event.SelectionNotify(
                 time=request.time, requestor=request.requestor, selection=selection, target=files, property=request.property))
             screen.sync()
@@ -235,6 +235,7 @@ def main():
                 if request := asked_for_name():
                     return request
                 time.sleep(0.02)
+            raise TimeoutError('the name of the file was not asked for')
 
         answer(hold())
         check('a frame shows while a file is held over the window', within(2, framed))
@@ -244,15 +245,10 @@ def main():
         tell('XdndLeave')
         answer(late)
         check('a name that comes too late shows none', not within(1, framed))
-        # winit keeps that name until a drag leaves: LINUX-13 in docs/reviews/pending.md.
-        tell('XdndEnter', 5 << 24, files)
-        tell('XdndLeave')
-        time.sleep(0.5)
-        answer(hold())
+        answer(hold(), 'film 1')
         check('the next file has one again', within(2, framed))
-        xtest.fake_input(screen, X.MotionNotify, x=place.x + 420, y=place.y + 300)
-        screen.sync()
-        check('and none is left once the pointer is back', within(2, lambda: not framed()))
+        tell('XdndDrop')
+        check('and is the one that opens', within(4, lambda: 'film 1' in title()) and not framed())
 
         def press_keys(*names):
             codes = [screen.keysym_to_keycode(XK.string_to_keysym(name)) for name in names]
@@ -315,7 +311,7 @@ def main():
                 process.terminate()
                 process.wait()
         del name, portal
-        sys.exit(1 if failed else 0)
+    sys.exit(1 if failed else 0)
 
 
 if __name__ == '__main__':

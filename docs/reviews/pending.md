@@ -94,17 +94,27 @@ Findings that were put off, and what became of them. Pending does not mean accep
 - **Remedy:** none without a change in `rfd`.
 - **Why later:** the dialog works, and most desktops have a portal.
 
-## LINUX-13: A dropped file may open the one before it (P2, pre-existing, pending)
+## LINUX-13: A dropped file may open the one before it (P2, pre-existing, fixed)
 
+- **Fixed:** the copy of winit in `vendor/winit` ignores a name that comes after the file has left, as in Glint, where the wrong file was seen to open. `desktop_test.py` drops a file after such a name.
 - **Where:** winit 0.30.13, `platform_impl/linux/x11/event_processor.rs`, found on `eafe5e5`, `feat/linux-port`.
 - **When:** a file leaves the window before the program it came from has told its name. The late name stays in `dnd.result`, which `XdndEnter` does not clear, and `XdndPosition` then asks for no other. That no other is asked for was seen with the drag of `desktop_test.py`; that the earlier file opens is from reading.
 - **Impact:** the next file that is dropped shows no frame, and the earlier one opens in its place.
 - **Remedy:** clear the result when a drag enters. That needs a patched winit, or a fixed release, so it waits for a decision.
 
-## LINUX-14: A file that comes back at once shows no frame (P3, pending)
+## LINUX-14: A file that comes back at once shows no frame (P3, fixed)
 
+- **Fixed:** with LINUX-13 the wait of 0.3 s is gone.
 - **Where:** `WindowEvent::HoveredFile` in `src/main.rs`. Base `eafe5e5`, branch `feat/linux-port`.
 - **When:** a dragged file leaves the window and is over it again within 0.3 s. It is taken for a name that came too late. From reading the code.
 - **Impact:** 放開以開啟 does not show until the file leaves once more. Dropping it works.
 - **Remedy:** ask where the pointer is as well, within that time.
 - **Why later:** it is rare, only the hint is missing, and clearing the name in winit for LINUX-13 may settle both.
+
+## LINUX-15: A drag that ends without a word leaves its frame or its name (P3, pending)
+
+- **Where:** `platform_impl/linux/x11/event_processor.rs` in `vendor/winit`, and `dragging-file` in `src/main.rs`. Base `b982cdb`, branch `feat/linux-port`. From reading the code.
+- **When:** the program that a file is dragged from ends while the file is over the window. Or a second drag begins before the late name of the first arrives, and is dropped before its own.
+- **Impact:** 放開以開啟 stays until another drag leaves or is dropped. The next file dropped may open the earlier one, as in LINUX-13.
+- **Remedy:** forget everything when a drag enters, and compare the time of the answer with that of the question. Best in Glint too, whose copy of winit has the same change.
+- **Why later:** both are rare.
