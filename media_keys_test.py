@@ -22,7 +22,7 @@ def main():
     for film in films:
         shutil.copy(gui_test.MEDIA / 'halves.mkv', film)
     env = dict(os.environ, GLISSADE_TEST_MEDIA='1', GLISSADE_TEST_OUTPUT=str(folder), GLISSADE_DATA=str(folder / 'data'))
-    glissade = subprocess.Popen([gui_test.ROOT / 'target/self-test/release/glissade.exe', films[0]], env=env)
+    glissade = subprocess.Popen([gui_test.BUILT / 'glissade.exe', films[0]], env=env)
     try:
         keys = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', gui_test.ROOT / 'media_keys_test.ps1'],
                               capture_output=True, text=True, errors='replace', timeout=40)

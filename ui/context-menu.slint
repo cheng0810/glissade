@@ -22,15 +22,27 @@ component Row inherits Rectangle {
     in property <bool> checked;
     // Its list is open beside the menu.
     in property <bool> active;
+    // Cannot be used now, but keeps its place.
+    in property <bool> enabled: true;
+    // Its place among the rows, and the one the arrow keys have come to.
+    in property <int> place;
+    in property <int> goal;
+    in property <int> asked;
+    changed asked => { if (root.place == root.goal) { reach.focus(); } }
+    callback reached(int);
+    property <bool> focused: reach.has-focus;
+    changed focused => { if (root.focused) { root.reached(root.place); } }
     callback clicked;
     callback hovered(bool);
     public function take-focus() { reach.focus(); }
+    opacity: root.enabled ? 1 : 0.36;
+    accessible-enabled: root.enabled;
     border-radius: 12px;
-    background: Look.back(false, touch.has-hover || root.active, touch.pressed);
-    animate background { duration: 120ms; }
+    background: Look.back(false, (root.enabled && touch.has-hover) || root.active, touch.pressed);
+    animate background { duration: Look.quick; }
     accessible-role: button;
     accessible-label: root.label;
-    accessible-action-default => { root.clicked(); }
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
     if root.folder: FolderIcon { x: 12px; }
     if root.films: ListIcon { x: 12px; }
     // Pictures of a film, one after another.
@@ -46,8 +58,9 @@ component Row inherits Rectangle {
         text: root.checked ? "\u{e73e}" : "\u{e76c}"; font-family: "Segoe MDL2 Assets"; font-size: root.checked ? 13px : 10px;
         color: Look.faint; vertical-alignment: center;
     }
-    reach := Reach { round: 12px; pressed => { root.clicked(); } }
+    reach := Reach { enabled: root.enabled; round: 12px; pressed => { root.clicked(); } }
     touch := TouchArea {
+        enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
         changed has-hover => { root.hovered(self.has-hover); }
@@ -76,7 +89,7 @@ export component ContextMenu inherits DarkGlass {
     in property <int> menu;
     callback open-menu(int);
     // Where the row of that list is.
-    out property <length> row-y: 23px + 2 * root.row-height + (root.update != "" ? root.row-height + 13px : 0px) + root.row-height * ((root.chapters && root.menu != 4 ? 1 : 0) + (root.menu == 1 ? 1 : root.menu == 2 ? 2 : root.menu == 5 ? 3 : 0));
+    out property <length> row-y: 23px + 2 * root.row-height + (root.update != "" ? root.row-height + 13px : 0px) + root.row-height * ((root.menu != 4 ? 1 : 0) + (root.menu == 1 ? 1 : root.menu == 2 ? 2 : root.menu == 5 ? 3 : 0));
     // The row below the pointer opens its list after a moment, so that the way to an open list
     // may cross other rows.
     property <int> aim: -1;
@@ -102,35 +115,49 @@ export component ContextMenu inherits DarkGlass {
     callback step-frames;
     // In a low window the rows move closer together, so that all are within reach.
     in property <length> room;
-    property <int> count: (root.loaded ? 14 + (root.chapters ? 1 : 0) : 4) + (root.update != "" ? 1 : 0);
+    property <int> count: (root.loaded ? 15 : 4) + (root.update != "" ? 1 : 0);
     property <length> between: 20px + 13px * ((root.loaded ? 3 : 2) + (root.update != "" ? 1 : 0));
     property <length> row-height: clamp((root.room - root.between) / root.count, 22px, 36px);
     public function take-focus() { top.take-focus(); }
+    property <int> goal;
+    property <int> asked;
+    // The next row that can be used, round from the last to the first.
+    pure function below(row: int) -> int {
+        return row == 15 ? (root.update != "" ? 0 : 1) : row == 0 ? 1 : !root.loaded ? (row == 1 ? 12 : row == 12 ? 14 : 15) : row == 2 && !root.chapters ? 4 : row + 1;
+    }
+    pure function above(row: int) -> int {
+        return row == 0 || (row == 1 && root.update == "") ? 15 : row == 1 ? 0 : !root.loaded ? (row == 15 ? 14 : row == 14 ? 12 : 1) : row == 4 && !root.chapters ? 2 : row - 1;
+    }
+    // From the keyboard. The first press goes to the first row, or up to the last.
+    public function step(down: bool, fresh: bool) {
+        root.goal = fresh ? (down ? (root.update != "" ? 0 : 1) : 15) : down ? root.below(root.goal) : root.above(root.goal);
+        root.asked += 1;
+    }
     width: 256px;
     height: rows.preferred-height;
     border-radius: 22px;
     TouchArea { }
     rows := VerticalLayout {
         padding: 10px;
-        if root.update != "": UpdateRow { height: root.row-height; label: root.update; hint: root.update-hint; clicked => { root.go-on-with-update(); } hovered(over) => { root.hover(10, 0, over); } }
+        if root.update != "": UpdateRow { asked: root.asked; aimed: root.goal == 0; reached => { root.goal = 0; } height: root.row-height; label: root.update; hint: root.update-hint; clicked => { root.go-on-with-update(); } hovered(over) => { root.hover(10, 0, over); } }
         if root.update != "": Line { }
-        top := Row { height: root.row-height; folder: true; label: @tr("開啟檔案…"); hint: "Ctrl+O"; clicked => { root.open-video(); } hovered(over) => { root.hover(0, 0, over); } }
+        top := Row { place: 1; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; folder: true; label: @tr("開啟影片…"); hint: "Ctrl+O"; clicked => { root.open-video(); } hovered(over) => { root.hover(0, 0, over); } }
         Line { }
-        if root.loaded: Row { height: root.row-height; glyph: root.playing ? "\u{e769}" : "\u{e768}"; label: root.playing ? @tr("暫停") : @tr("播放"); hint: root.keys[0].key; clicked => { root.toggle-play(); } hovered(over) => { root.hover(1, 0, over); } }
-        if root.loaded && root.chapters: Row { height: root.row-height; glyph: "\u{e8fd}"; label: @tr("章節"); leads-on: true; clicked => { root.open-menu(4); } active: root.menu == 4; hovered(over) => { root.hover(2, 4, over); } }
-        if root.loaded: Row { height: root.row-height; glyph: "\u{ec4a}"; label: @tr("播放速度"); hint: root.speed; leads-on: true; clicked => { root.open-menu(3); } active: root.menu == 3; hovered(over) => { root.hover(3, 3, over); } }
-        if root.loaded: Row { height: root.row-height; glyph: "\u{e7f0}"; label: @tr("字幕"); leads-on: true; clicked => { root.open-menu(1); } active: root.menu == 1; hovered(over) => { root.hover(4, 1, over); } }
-        if root.loaded: Row { height: root.row-height; glyph: "\u{e8d6}"; label: @tr("音軌"); leads-on: true; clicked => { root.open-menu(2); } active: root.menu == 2; hovered(over) => { root.hover(5, 2, over); } }
-        if root.loaded: Row { height: root.row-height; glyph: "\u{e7f4}"; label: @tr("畫面"); leads-on: true; clicked => { root.open-menu(5); } active: root.menu == 5; hovered(over) => { root.hover(11, 5, over); } }
-        if root.loaded: Row { height: root.row-height; films: true; label: @tr("播放清單"); hint: root.keys[14].key; clicked => { root.open-list(); } hovered(over) => { root.hover(13, 0, over); } }
-        if root.loaded: Row { height: root.row-height; glyph: "\u{e8ee}"; label: root.repeating ? @tr("結束重複") : @tr("重複一段"); hint: root.keys[15].key; clicked => { root.repeat-part(); } hovered(over) => { root.hover(14, 0, over); } }
-        if root.loaded: Row { height: root.row-height; frames: true; label: @tr("逐格播放"); clicked => { root.step-frames(); } hovered(over) => { root.hover(15, 0, over); } }
+        if root.loaded: Row { place: 2; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; glyph: root.playing ? "\u{e769}" : "\u{e768}"; label: root.playing ? @tr("暫停") : @tr("播放"); hint: root.keys[0].key; clicked => { root.toggle-play(); } hovered(over) => { root.hover(1, 0, over); } }
+        if root.loaded: Row { place: 3; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; enabled: root.chapters; glyph: "\u{e8fd}"; label: @tr("章節"); leads-on: true; clicked => { root.open-menu(4); } active: root.menu == 4; hovered(over) => { root.hover(2, 4, over); } }
+        if root.loaded: Row { place: 4; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; glyph: "\u{ec4a}"; label: @tr("播放速度"); hint: root.speed; leads-on: true; clicked => { root.open-menu(3); } active: root.menu == 3; hovered(over) => { root.hover(3, 3, over); } }
+        if root.loaded: Row { place: 5; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; glyph: "\u{e7f0}"; label: @tr("字幕"); leads-on: true; clicked => { root.open-menu(1); } active: root.menu == 1; hovered(over) => { root.hover(4, 1, over); } }
+        if root.loaded: Row { place: 6; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; glyph: "\u{e8d6}"; label: @tr("音軌"); leads-on: true; clicked => { root.open-menu(2); } active: root.menu == 2; hovered(over) => { root.hover(5, 2, over); } }
+        if root.loaded: Row { place: 7; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; glyph: "\u{e7f4}"; label: @tr("畫面"); leads-on: true; clicked => { root.open-menu(5); } active: root.menu == 5; hovered(over) => { root.hover(11, 5, over); } }
+        if root.loaded: Row { place: 8; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; films: true; label: @tr("播放清單"); hint: root.keys[14].key; clicked => { root.open-list(); } hovered(over) => { root.hover(13, 0, over); } }
+        if root.loaded: Row { place: 9; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; glyph: "\u{e8ee}"; label: root.repeating ? @tr("結束重複") : @tr("重複一段"); hint: root.keys[15].key; clicked => { root.repeat-part(); } hovered(over) => { root.hover(14, 0, over); } }
+        if root.loaded: Row { place: 10; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; frames: true; label: @tr("逐格播放"); clicked => { root.step-frames(); } hovered(over) => { root.hover(15, 0, over); } }
         if root.loaded: Line { }
-        if root.loaded: Row { height: root.row-height; glyph: "\u{e722}"; label: @tr("截圖"); hint: root.keys[11].key; clicked => { root.take-picture(); } hovered(over) => { root.hover(6, 0, over); } }
-        Row { height: root.row-height; glyph: "\u{e718}"; label: @tr("視窗置頂"); hint: root.keys[12].key; checked: root.pinned; clicked => { root.toggle-pinned(); } hovered(over) => { root.hover(7, 0, over); } }
-        if root.loaded: Row { height: root.row-height; glyph: "\u{e8a7}"; label: @tr("迷你視窗"); hint: root.keys[13].key; clicked => { root.toggle-mini(); } hovered(over) => { root.hover(12, 0, over); } }
-        Row { height: root.row-height; glyph: root.fullscreen ? "\u{e73f}" : "\u{e740}"; label: root.fullscreen ? @tr("離開全螢幕") : @tr("全螢幕"); hint: root.keys[10].key; clicked => { root.toggle-fullscreen(); } hovered(over) => { root.hover(8, 0, over); } }
+        if root.loaded: Row { place: 11; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; glyph: "\u{e722}"; label: @tr("截圖"); hint: root.keys[11].key; clicked => { root.take-picture(); } hovered(over) => { root.hover(6, 0, over); } }
+        Row { place: 12; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; glyph: "\u{e718}"; label: @tr("視窗置頂"); hint: root.keys[12].key; checked: root.pinned; clicked => { root.toggle-pinned(); } hovered(over) => { root.hover(7, 0, over); } }
+        if root.loaded: Row { place: 13; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; glyph: "\u{e8a7}"; label: @tr("迷你視窗"); hint: root.keys[13].key; clicked => { root.toggle-mini(); } hovered(over) => { root.hover(12, 0, over); } }
+        Row { place: 14; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; glyph: root.fullscreen ? "\u{e73f}" : "\u{e740}"; label: root.fullscreen ? @tr("離開全螢幕") : @tr("全螢幕"); hint: root.keys[10].key; clicked => { root.toggle-fullscreen(); } hovered(over) => { root.hover(8, 0, over); } }
         Line { }
-        Row { height: root.row-height; glyph: "\u{e713}"; label: @tr("設定…"); hint: "Ctrl+,"; clicked => { root.open-settings(); } hovered(over) => { root.hover(9, 0, over); } }
+        Row { place: 15; goal: root.goal; asked: root.asked; reached(place) => { root.goal = place; } height: root.row-height; glyph: "\u{e713}"; label: @tr("設定…"); hint: "Ctrl+,"; clicked => { root.open-settings(); } hovered(over) => { root.hover(9, 0, over); } }
     }
 }

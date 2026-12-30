@@ -397,6 +397,7 @@ impl Player {
             Vec::new()
         };
         ui.set_subtitles(refill(ui.get_subtitles(), rows));
+        ui.set_folded_subtitle(more.iter().any(|one| one.selected));
         ui.set_more_subtitles(refill(ui.get_more_subtitles(), more));
     }
 

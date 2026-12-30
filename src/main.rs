@@ -699,15 +699,21 @@ impl Player {
                 Event::Restarted => self.end_still(&ui),
                 Event::Expanded(times) => self.note_line(&times),
                 Event::Measured(size) => self.subtitle_measured(&size),
-                Event::Answered(worked) => {
-                    let text = if worked {
-                        {
-                            let file = PathBuf::from(&*self.screenshot.borrow());
+                Event::Answered(failure) => {
+                    let file = PathBuf::from(&*self.screenshot.borrow());
+                    let text = match failure {
+                        None => {
                             let folder = panel::short(file.parent().unwrap_or(&file));
-                            say!("截圖存到 {folder}", "Screenshot saved in {folder}")
+                            say!("截圖已儲存到 {folder}", "Screenshot saved in {folder}")
                         }
-                    } else {
-                        say!("截圖沒有存成功", "The screenshot was not saved")
+                        Some(reason) => {
+                            // mpv only says that it could not. Windows knows why.
+                            let reason = why_not_written(&file).unwrap_or(reason);
+                            say!(
+                                "截圖無法儲存：{reason}",
+                                "The screenshot could not be saved: {reason}"
+                            )
+                        }
                     };
                     ui.invoke_announce(text.into(), SharedString::new());
                 }
@@ -829,6 +835,8 @@ impl Player {
                     && self.memory.borrow().settings.hardware
                 {
                     let path = PathBuf::from(&*self.path.borrow());
+                    // It has not been played yet, so its place stays as it was kept.
+                    self.ready.set(false);
                     self.reconnect(&path);
                 }
                 let tracks = |kind: &str| -> Vec<&Value> {
@@ -871,7 +879,9 @@ impl Player {
                         ..Track::default()
                     }
                 });
-                ui.set_sounds(refill(ui.get_sounds(), sounds.collect()));
+                let sounds: Vec<Track> = sounds.collect();
+                ui.set_no_sound(!sounds.iter().any(|sound| sound.selected));
+                ui.set_sounds(refill(ui.get_sounds(), sounds));
             }
             _ => {}
         }
@@ -1247,6 +1257,16 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
         .take_out_unfinished(&ui, &path));
     on!(on_put_back_unfinished, |player, ui| player
         .put_back_unfinished());
+    // After the key that asked for it.
+    let window = ui.as_weak();
+    ui.on_walk(move |down| {
+        let window = window.clone();
+        Timer::single_shot(Duration::ZERO, move || {
+            if let Some(ui) = window.upgrade() {
+                walk(&ui, down);
+            }
+        });
+    });
     on!(on_want_chapter_pictures, |player, ui, wanted| player
         .want_chapter_pictures(wanted));
     on!(on_go_to_chapter, |player, ui, index| player
@@ -1400,7 +1420,20 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
                     });
                 }
             }
+            WindowEvent::HoveredFile(_) => {
+                if let Some(ui) = handler.ui.upgrade() {
+                    ui.set_dragging_file(true);
+                }
+            }
+            WindowEvent::HoveredFileCancelled => {
+                if let Some(ui) = handler.ui.upgrade() {
+                    ui.set_dragging_file(false);
+                }
+            }
             WindowEvent::DroppedFile(path) => {
+                if let Some(ui) = handler.ui.upgrade() {
+                    ui.set_dragging_file(false);
+                }
                 let listed = handler.ui.upgrade().is_some_and(|ui| ui.get_list_open());
                 if listed && has_extension(path, &VIDEOS) {
                     handler.add_films(std::slice::from_ref(path));
@@ -1408,12 +1441,13 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
                     handler.open(path);
                 }
             }
-            // The default player may have been chosen elsewhere meanwhile.
+            // The default player and the animations may have been changed elsewhere meanwhile.
             WindowEvent::Focused(true) => {
-                if let Some(ui) = handler.ui.upgrade()
-                    && ui.get_settings_open()
-                {
-                    ui.invoke_check_default_app();
+                if let Some(ui) = handler.ui.upgrade() {
+                    ui.global::<Look>().set_moves(panel::system_moves());
+                    if ui.get_settings_open() {
+                        ui.invoke_check_default_app();
+                    }
                 }
             }
             // The release of a key goes to the next window.
@@ -1445,6 +1479,57 @@ fn note_maximized(ui: &AppWindow) {
     let window = ui.window();
     let maximized = window.with_winit_window(|window| window.is_maximized());
     ui.set_window_maximized(maximized.unwrap_or(false));
+}
+
+/// To the next entry of the open list or the one before, and round at its ends.
+fn walk(ui: &AppWindow, down: bool) {
+    let press = |text: SharedString| {
+        use slint::platform::WindowEvent;
+        let press = WindowEvent::KeyPressed { text: text.clone() };
+        ui.window().dispatch_event(press);
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+    };
+    // Whether that led to another entry.
+    let step = |down: bool| {
+        let key = if down {
+            slint::platform::Key::Tab
+        } else {
+            slint::platform::Key::Backtab
+        };
+        press(key.into());
+        let keyboard = ui.global::<Keyboard>();
+        keyboard.set_listed(false);
+        press(keyboard.get_probe());
+        ui.global::<Keyboard>().get_listed()
+    };
+    ui.global::<Keyboard>().set_walking(true);
+    if !step(down) {
+        // Back in, and on to the other end. No list is nearly this long.
+        let mut left = 10_000;
+        while left > 0 && step(!down) {
+            left -= 1;
+        }
+        step(down);
+    }
+    ui.global::<Keyboard>().set_walking(false);
+}
+
+/// What Windows says when this file cannot be written.
+fn why_not_written(file: &Path) -> Option<String> {
+    let tried = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(file);
+    match tried {
+        Ok(opened) => {
+            drop(opened);
+            let _ = std::fs::remove_file(file);
+            None
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => None,
+        Err(error) => Some(error.to_string()),
+    }
 }
 
 /// Shows other rows. As many as before keep their places, and one of them the keyboard.
@@ -1482,11 +1567,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Ok(());
     }
-    let placement = memory
-        .settings
-        .remember_window
-        .then(window_state::saved)
-        .flatten();
+    let placement = window_state::saved();
     let place = placement.map(|placement| curtain::Place {
         placement,
         glass: memory.settings.quality != 0,
@@ -1742,10 +1823,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     self_test::start(&ui, &player, &video);
     ui.run()?;
     player.remember();
-    if player.memory.borrow().settings.remember_window {
-        player.window.save();
-        player.save_mini();
-    }
+    player.window.save();
+    player.save_mini();
     player.previews.take();
     drop(video);
     PLAYER.set(None);

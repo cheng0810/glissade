@@ -371,7 +371,7 @@ fn repeat_steps() -> VecDeque<Step> {
         200 => |t| {
             frames(t, "ended-frames");
             t.ui.set_offer_default_app(true);
-            t.ui.set_settings_tab(5);
+            t.ui.set_settings_tab(0);
             t.ui.set_settings_open(true);
         };
         300 => |t| t.picture("default");
@@ -452,9 +452,9 @@ fn jump_steps() -> VecDeque<Step> {
             t.click(t.ui.get_total_x() + 20., t.ui.get_panel_y() + 42.);
             // The keys, and there the one for muting.
             t.ui.set_settings_open(true);
-            t.ui.set_settings_tab(4);
+            t.ui.set_settings_tab(5);
         };
-        300 => |t| t.click(t.ui.get_settings_x() + 316., t.ui.get_settings_y() + 94. + 9. * 36. + 19.);
+        300 => |t| t.click(t.ui.get_settings_x() + 324., t.ui.get_settings_y() + 94. + 9. * 40. + 20.);
         200 => |t| t.key("7");
         300 => |t| { note(t, "given"); t.key("\u{1b}"); t.key("7"); };
         300 => |t| {
@@ -551,23 +551,48 @@ fn dual_steps() -> VecDeque<Step> {
     }
 }
 
+/// Beside the middle of the handle of the volume, while that is open.
+fn handle(t: &Test, by: f32) -> LogicalPosition {
+    let middle = volume(t) - 198. + 52. + 88. * t.ui.get_volume() / 100.;
+    LogicalPosition::new(middle + by, t.ui.get_panel_y() + 42.)
+}
+
 /// Drives the settings panel by pointer and keys, and reads what mpv got.
 fn settings_steps() -> VecDeque<Step> {
     // The middle of the control at the right end of a row.
     let press = |t: &Test, row: f32| {
         let ui = &t.ui;
-        let y = ui.get_settings_y() + 94. + row * 38. + 19.;
-        t.click(ui.get_settings_x() + 352. - 8. - 12. - 16., y);
+        let y = ui.get_settings_y() + 94. + row * 40. + 20.;
+        t.click(ui.get_settings_x() + 360. - 8. - 12. - 16., y);
     };
     let tab = |t: &Test, index: i32| {
         let part = (index as f32 + 0.5) / 6.;
         let ui = &t.ui;
         t.click(
-            ui.get_settings_x() + 12. + 328. * part,
+            ui.get_settings_x() + 12. + 336. * part,
             ui.get_settings_y() + 70.,
         );
     };
     steps! {
+        0 => |t| t.hover(volume(t) - 22., t.ui.get_panel_y() + 42.);
+        400 => |t| {
+            // The handle, taken a little beside its middle, and then dragged.
+            let position = handle(t, -5.);
+            let button = PointerEventButton::Left;
+            t.ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+            t.ui.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+        };
+        200 => |t| {
+            t.note("grip", t.ui.get_volume());
+            let position = handle(t, -5. - 17.6);
+            t.ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+        };
+        200 => |t| {
+            t.note("grip.dragged", t.ui.get_volume());
+            let (position, button) = (handle(t, -5.), PointerEventButton::Left);
+            t.ui.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+            t.ui.invoke_set_level(100.);
+        };
         // The gear, beside the button for full screen.
         0 => |t| {
             let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
@@ -575,6 +600,10 @@ fn settings_steps() -> VecDeque<Step> {
         };
         300 => move |t| {
             t.note("opened", t.ui.get_settings_open());
+            t.picture("general");
+            tab(t, 1);
+        };
+        300 => move |t| {
             t.picture("play");
             // 30 seconds.
             press(t, 2.);
@@ -584,19 +613,19 @@ fn settings_steps() -> VecDeque<Step> {
             t.note("before-skip", t.ui.get_position());
             t.key("\u{f703}");
         };
-        500 => move |t| { t.note("after-skip", t.ui.get_position()); t.picture("hint-beside"); tab(t, 1); };
+        500 => move |t| { t.note("after-skip", t.ui.get_position()); t.picture("hint-beside"); tab(t, 2); };
         300 => move |t| {
             t.note("tab", t.ui.get_settings_tab());
             t.picture("picture");
-            // Brightness, below a line.
+            // Brightness.
             let ui = &t.ui;
-            t.click(ui.get_settings_x() + 352. - 8. - 12. - 16., ui.get_settings_y() + 94. + 2. * 38. + 13. + 19.);
+            t.click(ui.get_settings_x() + 360. - 8. - 12. - 16., ui.get_settings_y() + 94. + 2. * 40. + 20.);
             // The advanced ones unfold.
-            t.click(ui.get_settings_x() + 60., ui.get_settings_y() + 94. + 5. * 38. + 26. + 19.);
+            t.click(ui.get_settings_x() + 60., ui.get_settings_y() + 94. + 5. * 40. + 20.);
         };
-        300 => move |t| { t.note("brightness", t.player.mpv.read("brightness")); t.picture("advanced"); tab(t, 2); };
-        300 => move |t| { t.picture("sound"); press(t, 1.); };
-        200 => move |t| { t.note("night", t.player.mpv.read("af")); tab(t, 3); };
+        300 => move |t| { t.note("brightness", t.player.mpv.read("brightness")); t.picture("advanced"); tab(t, 3); };
+        300 => move |t| { t.picture("sound"); press(t, 2.); };
+        200 => move |t| { t.note("night", t.player.mpv.read("af")); tab(t, 4); };
         300 => |t| {
             t.picture("subtitles");
             let mut settings = t.ui.get_settings();
@@ -611,8 +640,8 @@ fn settings_steps() -> VecDeque<Step> {
             }
             t.picture("styled");
         };
-        0 => move |t| { tab(t, 4); };
-        300 => move |t| { t.picture("keys"); press(t, 9. * 36. / 38.); };
+        0 => move |t| { tab(t, 5); };
+        300 => move |t| { t.picture("keys"); press(t, 9.); };
         100 => |t| { t.picture("capturing"); t.key("Q"); };
         100 => |t| t.key("\u{1b}");
         100 => |t| { t.note("closed", !t.ui.get_settings_open()); t.key("q"); };
@@ -639,11 +668,11 @@ fn settings_steps() -> VecDeque<Step> {
             t.ui.set_settings(settings);
             t.ui.invoke_apply_settings();
             t.ui.set_settings_open(true);
-            t.ui.set_settings_tab(0);
+            t.ui.set_settings_tab(1);
         };
-        300 => |t| { t.note("lowered", t.player.mpv.read("volume")); t.picture("en-play"); t.ui.set_settings_tab(2); };
-        300 => |t| { t.picture("en-sound"); t.ui.set_settings_tab(3); };
-        300 => |t| { t.picture("en-subtitles"); t.ui.set_settings_tab(5); };
+        300 => |t| { t.note("lowered", t.player.mpv.read("volume")); t.picture("en-play"); t.ui.set_settings_tab(3); };
+        300 => |t| { t.picture("en-sound"); t.ui.set_settings_tab(4); };
+        300 => |t| { t.picture("en-subtitles"); t.ui.set_settings_tab(0); };
         300 => |t| { t.picture("en-general"); t.ui.set_settings_open(false); t.right_click(300., 200.); };
         300 => |t| {
             t.picture("en-context");
@@ -723,6 +752,23 @@ fn keyboard_steps() -> VecDeque<Step> {
             t.note("speeds", t.ui.get_menu());
             ring(t, "list");
             t.picture("ring-list");
+            // From 1x over the first to the last, and round to the first again.
+            for _ in 0..3 {
+                t.key("\u{f700}");
+            }
+        };
+        200 => move |t| { ring(t, "list.last"); t.key("\u{f701}"); };
+        200 => move |t| {
+            ring(t, "list.first");
+            t.key("\u{f701}");
+            t.key("\u{f701}");
+            // With Shift they do nothing here, where it would turn Tab round.
+            let shift = SharedString::from("\u{10}");
+            let held = WindowEvent::KeyPressed { text: shift.clone() };
+            t.ui.window().dispatch_event(held);
+            t.key("\u{f700}");
+            let released = WindowEvent::KeyReleased { text: shift };
+            t.ui.window().dispatch_event(released);
             t.key(TAB);
         };
         200 => |t| t.key(ENTER);
@@ -745,9 +791,11 @@ fn keyboard_steps() -> VecDeque<Step> {
         300 => move |t| {
             t.note("settings", t.ui.get_settings_open());
             ring(t, "settings.ring");
-            // The six tabs, then the first switch.
-            for _ in 0..7 { t.key(TAB); }
+            // The second of the six tabs, which has the switch first.
+            for _ in 0..2 { t.key(TAB); }
+            t.key(ENTER);
         };
+        300 => |t| for _ in 0..5 { t.key(TAB); };
         300 => |t| { t.picture("ring-settings"); t.note("resume.before", t.ui.get_settings().resume); t.key(ENTER); };
         200 => |t| { t.note("resume.after", t.ui.get_settings().resume); t.key(ESCAPE); };
         300 => move |t| { ring(t, "gear"); t.key(TAB); };
@@ -830,7 +878,7 @@ fn news_steps() -> VecDeque<Step> {
             note(t, "settings");
             t.click(t.ui.get_settings_x() + 100., t.ui.get_settings_y() + 48. + 18.);
         };
-        500 => |t| { note(t, "stopped"); t.ui.set_settings_tab(5); t.ui.invoke_go_on_with_update(); };
+        500 => |t| { note(t, "stopped"); t.ui.set_settings_tab(0); t.ui.invoke_go_on_with_update(); };
         900 => |t| { t.note("part", t.ui.get_update_part()); switch(t, false); };
         300 => |t| { note(t, "switched-off"); switch(t, true); };
         1500 => |t| { note(t, "on-again"); t.note("part.after", t.ui.get_update_part()); };
@@ -916,8 +964,7 @@ fn view_steps() -> VecDeque<Step> {
     };
     steps! {
         300 => |t| t.right_click(40., 60.);
-        // Without chapters every row is one higher.
-        300 => |t| t.hover_row(3);
+        300 => |t| t.hover_row(4);
         400 => move |t| {
             t.beside("view");
             let shown = t.player.size.get();
@@ -936,10 +983,10 @@ fn view_steps() -> VecDeque<Step> {
             let size = t.ui.get_preview().size();
             t.note("preview", format!("{} {}x{}", t.ui.get_previewed(), size.width, size.height));
             t.right_click(40., 60.);
-            t.hover_row(3);
+            t.hover_row(4);
         };
         400 => move |t| press(t, 47., 57.);
-        300 => move |t| { say(t, "filled"); press(t, 250., 184.); };
+        300 => move |t| { say(t, "filled"); press(t, 250., 184.); press(t, 250., 184.); };
         300 => move |t| {
             say(t, "reset");
             let mut view = t.ui.get_view();
@@ -950,6 +997,8 @@ fn view_steps() -> VecDeque<Step> {
         };
         500 => move |t| {
             say(t, "adjusted");
+            // The second press takes it all back.
+            press(t, 250., 184.);
             press(t, 250., 184.);
             press(t, 41., 133.);
             press(t, 47., 57.);
@@ -1131,8 +1180,8 @@ fn list_steps(again: bool) -> VecDeque<Step> {
         300 => move |t| {
             t.picture("menu");
             // Without chapters the row after that of the picture.
-            t.hover_row(4);
-            t.click(t.ui.get_context_x() + 100., t.ui.get_context_y() + 95. + 36. * 4. + 18.);
+            t.hover_row(5);
+            t.click(t.ui.get_context_x() + 100., t.ui.get_context_y() + 95. + 36. * 5. + 18.);
         };
         300 => move |t| { say(t, "from-menu"); t.key("\u{1b}"); };
         200 => |t| { t.note("escaped", !t.ui.get_list_open()); t.picture("button"); };
@@ -1660,10 +1709,36 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
                 t.player.show_unfinished(&t.ui);
             };
             300 => |t| t.right_click(100., 100.);
-            300 => |t| { t.picture("start-menu"); t.key("\u{1b}"); t.ui.set_settings_open(true); };
+            300 => |t| {
+                t.picture("start-menu");
+                // Down to the first row, up to the last, round to the first and on to the second.
+                for key in ["\u{f701}", "\u{f700}", "\u{f701}", "\u{f701}"] { t.key(key); }
+            };
+            200 => |t| { t.picture("start-menu-arrows"); t.key("\n"); };
+            300 => |t| {
+                t.note("arrows", t.ui.get_pinned() && !t.ui.get_context_open());
+                t.ui.invoke_run_action(12);
+                t.ui.set_dragging_file(true);
+                t.picture("dragging");
+                t.ui.set_dragging_file(false);
+                t.ui.set_settings_open(true);
+            };
             300 => |t| {
                 t.picture("start-settings");
                 t.ui.set_settings_open(false);
+                // The gear on the right of the main button. The card makes room for the settings.
+                let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
+                t.click(size.width / 2. + 74. + 6. + 22., t.ui.get_start_y() + 32. + 22.);
+            };
+            80 => |t| t.picture("start-fading");
+            400 => |t| {
+                t.note("gear", t.ui.get_settings_open());
+                t.picture("start-faded");
+                t.click(60., 560.);
+                t.note("stays", t.ui.get_settings_open());
+                t.key("\u{1b}");
+            };
+            400 => |t| {
                 // The button at the end of the first film. Beside it a press would open the film.
                 t.hover(t.ui.get_start_x() + 346., t.ui.get_start_y() + t.ui.get_start_height() - 18. - 75.);
             };
@@ -1679,11 +1754,19 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             400 => |t| {
                 t.unfinished("put.back");
                 t.ui.window().dispatch_event(WindowEvent::PointerExited);
-                // The main button, the first film, then its button.
-                for _ in 0..3 { t.key("\t"); }
+                // The main button, the settings, the first film, then its button.
+                for _ in 0..4 { t.key("\t"); }
             };
             300 => |t| { t.picture("reached"); t.key("\n"); };
-            400 => |t| { t.unfinished("taken.out.again"); t.ui.invoke_put_back_unfinished(); };
+            400 => |t| {
+                t.unfinished("taken.out.again");
+                // As before every key that Windows sends.
+                t.ui.invoke_release_focus();
+                let control = SharedString::from(slint::platform::Key::Control);
+                t.ui.window().dispatch_event(WindowEvent::KeyPressed { text: control.clone() });
+                t.key("z");
+                t.ui.window().dispatch_event(WindowEvent::KeyReleased { text: control });
+            };
             400 => |t| {
                 t.unfinished("put.back.again");
                 // The first film, above the second.
@@ -1830,7 +1913,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
     if std::env::var_os("GLISSADE_TEST_NAMES").is_some() {
         let steps = steps! {
             0 => |t| t.right_click(400., 150.);
-            300 => |t| t.hover_row(1);
+            300 => |t| t.hover_row(2);
             // The first of the two is short, the second is not.
             500 => |t| t.hover(t.ui.get_menu_x() + 100., t.ui.get_menu_y() + 31.);
             600 => |t| {

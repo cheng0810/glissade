@@ -5,8 +5,8 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "開啟檔案…"
-msgstr "Open file…"
+msgid "開啟影片…"
+msgstr "Open video…"
 
 msgid "暫停"
 msgstr "Pause"
@@ -37,9 +37,6 @@ msgstr "Full screen"
 
 msgid "設定…"
 msgstr "Settings…"
-
-msgid "開啟檔案"
-msgstr "Open file"
 
 msgid "沒有字幕"
 msgstr "No subtitles"
@@ -266,17 +263,8 @@ msgstr "Restyle ASS subtitles too"
 msgid "按新的按鍵…"
 msgstr "Press a key…"
 
-msgid "恢復預設按鍵"
-msgstr "Usual keys"
-
-msgid "恢復"
-msgstr "Restore"
-
 msgid "語言"
 msgstr "Language"
-
-msgid "記住視窗大小和位置"
-msgstr "Remember the window"
 
 msgid "新影片開在同一個視窗"
 msgstr "Open videos in one window"
@@ -348,7 +336,7 @@ msgid "下載 {}…"
 msgstr "Download {}…"
 
 msgid "關閉訊息"
-msgstr "Close the message"
+msgstr "Dismiss"
 
 msgid "更新到 {}…"
 msgstr "Update to {}…"
@@ -360,7 +348,7 @@ msgid "重新啟動並更新"
 msgstr "Restart and update"
 
 msgid "自動檢查更新"
-msgstr "Look for updates"
+msgstr "Check for updates"
 
 msgid "比例"
 msgstr "Aspect"
@@ -442,3 +430,15 @@ msgstr "Is the default"
 
 msgid "開啟 Windows 設定"
 msgstr "Open Windows settings"
+
+msgid "還原預設按鍵"
+msgstr "Restore the default keys"
+
+msgid "確定還原？"
+msgstr "Are you sure?"
+
+msgid "放開以開啟"
+msgstr "Drop to open"
+
+msgid "放開以加入"
+msgstr "Drop to add"

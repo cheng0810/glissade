@@ -5,7 +5,7 @@ export component PlayHint inherits Rectangle {
     in property <bool> shown;
     in property <bool> playing;
     property <float> strength: root.shown ? 1 : 0;
-    animate strength { duration: 160ms; easing: ease-out; }
+    animate strength { duration: Look.slide; easing: ease-out; }
     visible: self.strength > 0;
     opacity: self.strength;
     width: 84px + 16px * self.strength;
@@ -35,7 +35,7 @@ export component CornerHint inherits DarkGlass {
     in property <float> level;
     in property <bool> silent;
     property <float> strength: root.shown ? 1 : 0;
-    animate strength { duration: 120ms; }
+    animate strength { duration: Look.quick; }
     visible: self.strength > 0;
     opacity: self.strength;
     width: row.preferred-width;

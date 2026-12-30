@@ -6,6 +6,8 @@ export global Look {
     out property <bool> glass: root.able && root.wanted;
     // Whether Windows shows animations.
     in property <bool> moves: true;
+    out property <duration> quick: root.moves ? 120ms : 0ms;
+    out property <duration> slide: root.moves ? 180ms : 0ms;
     out property <color> text: #eef3fb;
     out property <color> faint: #aeb9cc;
     out property <color> hover: #ffffff1a;
@@ -17,6 +19,8 @@ export global Look {
     // A newer version is there.
     out property <color> news: #ffcf86;
     out property <color> track: #ffffff14;
+    // Asks before something cannot be undone.
+    out property <color> danger: #ff9a8f;
     // Behind a control without a background of its own.
     public pure function back(selected: bool, over: bool, down: bool) -> color {
         return selected ? (over ? root.selected-hover : root.selected) : down ? root.pressed : over ? root.hover : #ffffff00;
@@ -50,6 +54,21 @@ export global Keyboard {
     in-out property <bool> heard;
     // Changes when the chosen entry of an open list should take the focus.
     in-out property <int> asked;
+    // Goes from entry to entry of an open list, and past its ends for a moment.
+    in-out property <bool> walking;
+    // The focus is in that list. Set by `Listing` when it hears `probe`.
+    in-out property <bool> listed;
+    out property <string> probe: "\u{f8ff}";
+}
+
+// Around a list, to tell whether the focus is in it. It takes nothing for itself.
+export component Listing inherits FocusScope {
+    focus-on-click: false; focus-on-tab-navigation: false;
+    key-pressed(event) => {
+        if (event.text != Keyboard.probe) { return reject; }
+        Keyboard.listed = true;
+        return accept;
+    }
 }
 
 struct Spot { at: Point, width: length, height: length, round: length }

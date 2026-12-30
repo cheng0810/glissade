@@ -53,14 +53,17 @@ Run them from the root of the repository.
 | `.\build.cmd check` | Checks the types only |
 | `.\build.cmd fmt-check` | Checks the formatting of the Rust source |
 | `.\build.cmd gui-test` | Plays generated videos on an isolated desktop and checks the picture. Needs Python and FFmpeg |
+| `.\build.cmd test -Release`, `.\build.cmd gui-test -Release` | The same tests with the settings of a release |
 | `.\package.cmd` | An installer and a portable ZIP in `dist/`. Needs Inno Setup 7 and Python |
 | `python package_test.py dist\1.1.0` | Installs, opens, updates and removes the package on an isolated desktop, under a name of its own |
 | `python third_party_notices.py` | Writes the notices again after dependencies change |
 | `python update_test.py` | After `gui-test`: updates an installed test copy from a server on this computer |
 | `python media_keys_test.py` | After `gui-test`: presses the media keys through Windows. A window shows for some seconds |
-| `python launch_test.py` | After `gui-test`: how long the first frame and the first picture take |
+| `python launch_test.py` | After `gui-test -Release`: how long the first frame and the first picture take |
 | `python release_launch_test.py baseline.exe target/release/glissade.exe` | Measures two release builds on the visible Windows desktop. Needs Python and FFmpeg |
-| `python list_test.py` | After `gui-test`: how long the playlist takes with 1,000 films |
+| `python list_test.py` | After `gui-test -Release`: how long the playlist takes with 1,000 films |
+
+Everyday tests use the `quick` profile, which compiles in parts and keeps what did not change. The release settings are for `build.cmd`, for the tests before a release and for measuring speed. Never ship or time a quick build.
 
 `gui-test` has a target folder of its own, `target/self-test`, so it never replaces the usual program. Its videos, pictures and reports are in `test-output`. `package_test.py` leaves its evidence in `target/package-test`.
 

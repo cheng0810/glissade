@@ -13,6 +13,9 @@ import background_run
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / 'test-output'
+# What `build.cmd gui-test` built last.
+PROFILE = ROOT / 'target/self-test/profile.txt'
+BUILT = ROOT / 'target/self-test' / (PROFILE.read_text() if PROFILE.exists() else 'quick')
 MEDIA = OUTPUT / 'media'
 # Windows open at once, because the computer is in use meanwhile.
 AT_ONCE = max(1, min(3, (os.cpu_count() or 4) // 4))
@@ -180,7 +183,7 @@ def play(name, video, speed_only=False, resume=None, mode=None, window=None, fil
         env['GLISSADE_TEST_SPEED'] = '1'
     if releases:
         env['GLISSADE_TEST_RELEASES'] = releases
-    executable = executable or ROOT / 'target/self-test/release/glissade.exe'
+    executable = executable or BUILT / 'glissade.exe'
     background_run.run([executable, *([video] if video else [])], cwd=ROOT, env=env, timeout=90 if mode == 'LARGE' else 40)
     lines = (folder / 'report.txt').read_text(encoding='utf-8').splitlines()
     return dict(line.split('=', 1) for line in lines)
@@ -220,7 +223,7 @@ def releases(version, asked):
 
 def news(version='99.0.0', later='99.1.0'):
     """A new version is found, then known, then asked for again a day later, then followed by another."""
-    built = ROOT / 'target/self-test/release'
+    built = BUILT
     # Beside its uninstaller Glissade is the installed edition.
     installed = OUTPUT / 'installed'
     shutil.rmtree(installed, ignore_errors=True)
@@ -319,7 +322,7 @@ def hand_over():
             time.sleep(.05)
         env = dict(os.environ, GLISSADE_DATA=str(OUTPUT / 'single/data'))
         start = time.perf_counter()
-        background_run.run([ROOT / 'target/self-test/release/glissade.exe', MEDIA / 'series/ep 2.mkv'], cwd=ROOT, env=env, timeout=4)
+        background_run.run([BUILT / 'glissade.exe', MEDIA / 'series/ep 2.mkv'], cwd=ROOT, env=env, timeout=4)
         seconds = time.perf_counter() - start
         return first.result(), seconds
 
@@ -333,7 +336,7 @@ def first_picture(name, film, films='', window=''):
     if window:
         (folder / 'data/window.txt').write_text(window)
     env = dict(os.environ, GLISSADE_TEST_LAUNCH=str(folder / 'times.txt'), GLISSADE_TEST_CANVAS=str(folder), GLISSADE_DATA=str(folder / 'data'))
-    background_run.run([ROOT / 'target/self-test/release/glissade.exe', film], cwd=ROOT, env=env, timeout=40)
+    background_run.run([BUILT / 'glissade.exe', film], cwd=ROOT, env=env, timeout=40)
     canvas = lambda kind: (folder / f'{kind}.ppm').read_bytes().split(b'\n', 3)[1:] if (folder / f'{kind}.ppm').exists() else None
     return canvas('still'), canvas('film'), canvas('curtain')
 
@@ -695,7 +698,10 @@ def main():
     apart = [max(abs(a - b) for a, b in zip(button[0], other)) for other in button[1:]]
     check(apart[0] > 20 and apart[1] < 4, f'the main button flows once under the pointer and ends as it began {button}', failures)
     high, noticed, alone = (float(start[key]) for key in ('height', 'height.notice', 'height.alone'))
-    check(alone < 160 < high < noticed - 60, f"the card is as high as what it shows {alone, high, noticed}", failures)
+    check(start['gear'] == 'true', 'the gear on the card opens the settings', failures)
+    check(start['stays'] == 'true', 'and a click beside them leaves them open', failures)
+    check(start['arrows'] == 'true', 'the arrows go through the menu, round from its end, and Enter presses', failures)
+    check(alone < 160 < high < noticed - 45, f"the card is as high as what it shows {alone, high, noticed}", failures)
     check_dual(dual.result(), failures)
     check_repeat(repeat.result(), failures)
     check_button(offered.result(), failures)
@@ -726,6 +732,8 @@ def main():
           f"a button says what it does after a moment, on glass {keyboard['tip'], keyboard['tip.key']}", failures)
     check(keyboard['before'].startswith('false') and keyboard['play'].startswith('true 14 ') and keyboard['released'].startswith('false'), 'the ring shows only for the keyboard', failures)
     check((keyboard['entered'], keyboard['space'], keyboard['pressed']) == ('false', 'true', 'false'), 'Enter presses the button with the ring, and Space still pauses', failures)
+    top = lambda key: float(keyboard[key].split()[2])
+    check(top('list.last') - top('list.first') == 210, f"the arrows go round inside a list {keyboard['list.last'], keyboard['list.first']}", failures)
     check(float(keyboard['slid']) == 90 and (keyboard['speeds'], keyboard['speed'], keyboard['closed']) == ('3', '1.250000', '0'), 'volume and speed can be set without the pointer', failures)
     check(all(keyboard[key].startswith('true') for key in ('list', 'returned', 'kept', 'settings.ring', 'gear')) and keyboard['subtitles'] == '1 true', 'the ring goes into lists and back, and stays after a choice', failures)
     check((keyboard['settings'], keyboard['resume.before'], keyboard['resume.after']) == ('true', 'true', 'false'), 'so can the settings', failures)
@@ -749,7 +757,8 @@ def main():
     check([wheel[f'awake.{key}'] for key in ('playing', 'paused', 'resumed')] == ['true', 'false', 'true'], 'the screen stays on only while a film plays', failures)
     chosen = chosen.result()
     number = lambda key: float(chosen[key])
-    check(chosen['opened'] == 'true' and chosen['tab'] == '1' and chosen['closed'] == 'true', 'the gear opens the settings and Escape closes them', failures)
+    check(number('grip') == 100 and abs(number('grip.dragged') - 80) < 1.5, f"the handle of the volume moves only when it is dragged {chosen['grip'], chosen['grip.dragged']}", failures)
+    check(chosen['opened'] == 'true' and chosen['tab'] == '2' and chosen['closed'] == 'true', 'the gear opens the settings and Escape closes them', failures)
     check(chosen['skip'] == '30' and 29 < number('after-skip') - number('before-skip') < 32, 'going forward follows the chosen seconds', failures)
     check(number('brightness') == 2 and 'dynaudnorm' in chosen['night'], 'picture and sound choices reach mpv', failures)
     look = [chosen[key] for key in ('sub-color', 'sub-outline-size', 'sub-font')]

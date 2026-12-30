@@ -56,6 +56,8 @@ export component TitleBar inherits Rectangle {
     in property <string> title;
     in property <image> icon;
     callback open-video;
+    // The start screen has the button on its card.
+    in property <bool> can-open: true;
     in property <bool> maximized;
     callback drag-window;
     callback window-menu(length, length);
@@ -76,21 +78,22 @@ export component TitleBar inherits Rectangle {
     Image { x: 12px; y: 8px; width: 16px; height: 16px; source: root.icon; }
     // Before the title, so that it stays in place whatever the title is.
     folder := Rectangle {
+        visible: root.can-open;
         x: 38px; width: 34px; height: 26px; border-radius: 13px;
         background: Look.back(false, open.has-hover, open.pressed);
-        animate background { duration: 120ms; }
-        accessible-role: AccessibleRole.button; accessible-label: @tr("開啟檔案"); accessible-action-default => { root.open-video(); }
+        animate background { duration: Look.quick; }
+        accessible-role: AccessibleRole.button; accessible-label: @tr("開啟影片"); accessible-action-default => { root.open-video(); }
         FolderIcon { }
         Reach { pressed => { root.open-video(); } }
         open := TouchArea {
-            property <string> label: @tr("開啟檔案");
+            property <string> label: @tr("開啟影片");
             mouse-cursor: pointer;
             changed has-hover => { if (self.has-hover) { Tip.show(self.label, "Ctrl+O", folder.absolute-position, folder.width, folder.height); } else { Tip.hide(self.label); } }
             clicked => { Tip.hide(self.label); root.open-video(); }
         }
     }
     Text {
-        x: 80px;
+        x: root.can-open ? 80px : 38px;
         width: root.width - self.x - 3 * root.button - 8px;
         height: root.height;
         text: root.title;

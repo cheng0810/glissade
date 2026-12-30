@@ -1,4 +1,4 @@
-import { Look, Tip, Reach } from "look.slint";
+import { Look, Tip, Reach, Keyboard } from "look.slint";
 export { Look }
 
 // The dark counterpart of Glint's glass. `src/glass.rs` draws the blurred video below it, for
@@ -36,7 +36,7 @@ export component GlassButton inherits Rectangle {
     height: 44px;
     border-radius: self.height / 2;
     background: Look.back(root.selected, touch.has-hover, touch.pressed);
-    animate background { duration: 120ms; }
+    animate background { duration: Look.quick; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
@@ -74,7 +74,9 @@ export component Track inherits Rectangle {
     out property <bool> focused: reach.has-focus;
     callback slid(int);
     out property <bool> pressed: touch.pressed;
-    out property <float> aim: clamp(touch.mouse-x / touch.width, 0, 1);
+    // How far from its middle the handle was taken. It does not move until it is dragged.
+    property <length> grip;
+    out property <float> aim: clamp((touch.mouse-x - root.grip) / touch.width, 0, 1);
     callback moved(float);
     callback released(float);
     property <float> part: clamp(root.value, 0, 1);
@@ -98,7 +100,12 @@ export component Track inherits Rectangle {
         moved => { root.moved(root.aim); }
         pointer-event(event) => {
             if (event.button == PointerEventButton.left) {
-                if (event.kind == PointerEventKind.down) { root.moved(root.aim); }
+                if (event.kind == PointerEventKind.down) {
+                    root.grip = touch.mouse-x - root.width * root.part;
+                    if (abs(root.grip) <= 8px) { return; }
+                    root.grip = 0px;
+                    root.moved(root.aim);
+                }
                 if (event.kind == PointerEventKind.up) { root.released(root.aim); }
             }
         }
@@ -128,7 +135,7 @@ export component Choice inherits Rectangle {
     height: 38px;
     border-radius: 12px;
     background: root.second ? (touch.has-hover ? Look.selected : Look.selected.with-alpha(0.22)) : Look.back(root.selected, touch.has-hover, touch.pressed);
-    animate background { duration: 120ms; }
+    animate background { duration: Look.quick; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-checkable: true;
@@ -182,13 +189,27 @@ export component Choice inherits Rectangle {
     }
 }
 
+// How far a list is that has more than fits.
+export component ScrollBar inherits Rectangle {
+    in property <length> content;
+    in property <length> offset;
+    in property <length> room;
+    in property <length> top;
+    width: 4px; border-radius: 2px; background: #ffffff70;
+    visible: root.content > root.room + 1px;
+    height: min(root.room, max(24px, root.room * (root.room / max(1px, root.content))));
+    y: root.top + (root.room - self.height) * clamp(root.offset / max(1px, root.content - root.room), 0, 1);
+}
+
 // The row that unfolds the rest of its list.
 export component FoldRow inherits Rectangle {
     in property <string> label;
     in-out property <bool> open;
+    // The chosen entry is folded away in it.
+    in property <bool> first;
     height: 38px; border-radius: 12px;
     background: Look.back(false, touch.has-hover, touch.pressed);
-    animate background { duration: 120ms; }
+    animate background { duration: Look.quick; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-expandable: true;
@@ -196,7 +217,7 @@ export component FoldRow inherits Rectangle {
     accessible-action-default => { root.open = !root.open; }
     Text { x: 12px; text: root.label; color: Look.action; font-size: 13px; vertical-alignment: center; }
     Text { x: parent.width - 27px; text: root.open ? "\u{e70e}" : "\u{e70d}"; font-family: "Segoe MDL2 Assets"; font-size: 11px; color: Look.action; vertical-alignment: center; }
-    Reach { round: 12px; pressed => { root.open = !root.open; } }
+    Reach { round: 12px; first: root.first; pressed => { root.open = !root.open; } }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.open = !root.open; } }
 }
 
@@ -211,7 +232,7 @@ component StepButton inherits Rectangle {
     width: 34px;
     border-radius: 15px;
     background: Look.back(false, touch.has-hover, touch.pressed);
-    animate background { duration: 120ms; }
+    animate background { duration: Look.quick; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.began(); root.clicked(); }
@@ -258,18 +279,25 @@ export component NewsDot inherits Rectangle { width: 7px; height: 7px; border-ra
 export component UpdateRow inherits Rectangle {
     in property <string> label;
     in property <string> hint;
+    // The arrow keys of a menu have come to it.
+    in property <bool> aimed;
+    in property <int> asked;
+    changed asked => { if (root.aimed) { reach.focus(); } }
+    callback reached;
+    property <bool> focused: reach.has-focus;
+    changed focused => { if (root.focused) { root.reached(); } }
     callback clicked;
     callback hovered(bool);
     border-radius: 12px;
     background: Look.back(false, touch.has-hover, touch.pressed);
-    animate background { duration: 120ms; }
+    animate background { duration: Look.quick; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
     NewsDot { x: 17px; }
     Text { x: 42px; text: root.label; font-size: 13px; font-weight: 600; color: Look.news; vertical-alignment: center; }
     Text { x: parent.width - self.width - 12px; text: root.hint; font-size: 12px; color: Look.faint; vertical-alignment: center; }
-    Reach { round: 12px; pressed => { root.clicked(); } }
+    reach := Reach { round: 12px; pressed => { root.clicked(); } }
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -294,9 +322,10 @@ export component Toast inherits DarkGlass {
     property <length> after: root.closable ? 42px : 20px;
     property <int> ticks;
     public function show(message: string, action: string, about: int) { root.message = message; root.action = action; root.about = about; root.ticks = 0; }
+    public function take-back() { if (root.about == 2) { root.message = ""; } }
     Timer {
         interval: 100ms; running: root.visible && root.part < 0;
-        triggered => { root.ticks += 1; if (root.ticks >= (root.news ? 100 : 40) && !hover.has-hover && !act.has-hover && !shut.has-hover) { root.message = ""; } }
+        triggered => { root.ticks += 1; if (root.ticks >= (root.news ? 100 : root.action != "" ? 70 : 50) && !hover.has-hover && !act.has-hover && !shut.has-hover && !(Keyboard.on && (act-reach.has-focus || shut-reach.has-focus))) { root.message = ""; } }
     }
     visible: root.message != "" && !(root.news && root.covered);
     width: words.preferred-width + 20px + root.after + (root.action != "" ? offer.preferred-width + 26px : 0px);
@@ -308,7 +337,7 @@ export component Toast inherits DarkGlass {
     hover := TouchArea { }
     words := Text { x: 20px; text: root.message; color: Look.text; font-size: 13px; vertical-alignment: center; accessible-role: text; accessible-label: self.text; }
     offer := Text { x: parent.width - self.width - root.after; visible: root.action != ""; text: root.action; color: act.has-hover ? white : root.news ? Look.news : Look.action; font-size: 13px; font-weight: root.news ? 600 : 400; vertical-alignment: center; }
-    Reach { x: offer.x - 10px; width: offer.width + 20px; y: 6px; height: 32px; enabled: root.action != ""; visible: self.enabled; pressed => { root.message = ""; root.acted(); } }
+    act-reach := Reach { x: offer.x - 10px; width: offer.width + 20px; y: 6px; height: 32px; enabled: root.action != ""; visible: self.enabled; pressed => { root.message = ""; root.acted(); } }
     act := TouchArea {
         x: offer.x - 10px; width: offer.width + (root.closable ? 14px : 28px); visible: root.action != ""; mouse-cursor: pointer;
         accessible-role: button; accessible-label: root.action; accessible-action-default => { root.message = ""; root.acted(); }
@@ -318,12 +347,12 @@ export component Toast inherits DarkGlass {
         visible: root.closable;
         x: parent.width - 38px; width: 28px; height: 28px; border-radius: 14px;
         background: Look.back(false, shut.has-hover, shut.pressed);
-        animate background { duration: 120ms; }
+        animate background { duration: Look.quick; }
         property <string> label: @tr("關閉訊息");
         function close() { Tip.hide(self.label); root.message = ""; }
         accessible-role: button; accessible-label: self.label; accessible-action-default => { self.close(); }
-        Text { text: "\u{e8bb}"; font-family: "Segoe MDL2 Assets"; font-size: 10px; color: Look.faint; horizontal-alignment: center; vertical-alignment: center; }
-        Reach { enabled: root.closable; pressed => { cross.close(); } }
+        Text { text: "\u{e8bb}"; font-family: "Segoe MDL2 Assets"; font-size: 11px; color: Look.faint; horizontal-alignment: center; vertical-alignment: center; }
+        shut-reach := Reach { enabled: root.closable; pressed => { cross.close(); } }
         shut := TouchArea {
             enabled: root.closable; mouse-cursor: pointer;
             changed has-hover => { if (self.has-hover) { Tip.show(cross.label, "", cross.absolute-position, cross.width, cross.height); } else { Tip.hide(cross.label); } }
@@ -351,6 +380,7 @@ export component MainButton inherits Rectangle {
             background: @linear-gradient(105deg, #b583ec 1.3%, #ff9482 17.5%, #ffcf86 33.8%, #ff9482 50%, #b583ec 66.2%, #ff9482 82.5%, #ffcf86 98.7%);
         }
     }
+    if touch.pressed: Rectangle { border-radius: 22px; background: #2a1b3e2e; }
     Text { text: root.text; color: #2a1b3e; font-size: 14px; font-weight: 600; }
     Reach { pressed => { root.clicked(); } }
     touch := TouchArea {

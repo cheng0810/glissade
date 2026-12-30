@@ -110,20 +110,34 @@ fn folder() -> Option<PathBuf> {
 }
 
 /// Downloads the installer, and leaves it as `setup.part` only when its hash is the one in the list.
-fn fetch(source: &str, version: &str, step: impl FnMut(f32) -> bool) -> Option<PathBuf> {
+fn fetch(
+    source: &str,
+    version: &str,
+    step: impl FnMut(f32) -> bool,
+) -> Result<PathBuf, &'static str> {
+    let lost = || tr("無法連線到 GitHub", "GitHub could not be reached");
+    let wrong = || tr("檔案內容不符", "The file does not match its checksum");
     let from = format!("{source}/download/v{version}");
-    let list = web::download(&format!("{from}/SHA256SUMS.txt"), LONGEST_LIST, |_| true)?;
+    let list = web::download(&format!("{from}/SHA256SUMS.txt"), LONGEST_LIST, |_| true)
+        .ok_or_else(lost)?;
     let name = setup_name(version);
-    let wanted = listed(std::str::from_utf8(&list).ok()?, &name)?;
-    let setup = web::download(&format!("{from}/{name}"), LONGEST_SETUP, step)?;
-    if web::sha256(&setup)? != wanted {
-        return None;
+    let wanted = std::str::from_utf8(&list)
+        .ok()
+        .and_then(|list| listed(list, &name))
+        .ok_or_else(wrong)?;
+    let setup = web::download(&format!("{from}/{name}"), LONGEST_SETUP, step).ok_or_else(lost)?;
+    if web::sha256(&setup).as_deref() != Some(wanted) {
+        return Err(wrong());
     }
-    let folder = folder()?;
-    std::fs::create_dir_all(&folder).ok()?;
+    let folder = folder().ok_or_else(unsaved)?;
+    std::fs::create_dir_all(&folder).map_err(|_| unsaved())?;
     let part = folder.join("setup.part");
-    std::fs::write(&part, setup).ok()?;
-    Some(part)
+    std::fs::write(&part, setup).map_err(|_| unsaved())?;
+    Ok(part)
+}
+
+fn unsaved() -> &'static str {
+    tr("檔案無法儲存", "The file could not be saved")
 }
 
 /// Makes the download an installer to run, or removes it when it was stopped after its last byte.
@@ -428,7 +442,11 @@ impl Player {
                 // Stopped meanwhile, and perhaps begun again. Only this thread stops a download, so
                 // none can be stopped between the question and the answer.
                 let stopped = stop.load(Ordering::Relaxed);
-                let done = done.is_some_and(|part| keep(&part, &version, stopped));
+                let done = done.and_then(|part| {
+                    keep(&part, &version, stopped)
+                        .then_some(())
+                        .ok_or_else(unsaved)
+                });
                 if !stopped {
                     with_player(|player| player.update_downloaded(done));
                 }
@@ -436,10 +454,22 @@ impl Player {
         });
     }
 
-    fn update_downloaded(&self, done: bool) {
+    fn update_downloaded(&self, done: Result<(), &'static str>) {
         self.updates.ended.set(Some(Instant::now()));
-        self.show_update(if done { State::Ready } else { State::Found });
-        if done {
+        self.show_update(if done.is_ok() {
+            State::Ready
+        } else {
+            State::Found
+        });
+        if let Err(reason) = done {
+            self.announce_update(
+                &say!(
+                    "無法下載更新：{reason}",
+                    "Unable to download the update: {reason}"
+                ),
+                tr("再試一次", "Try again"),
+            );
+        } else {
             let version = self.updates.version.borrow();
             self.announce_update(
                 &say!(
@@ -447,11 +477,6 @@ impl Player {
                     "{version} is installed when Glissade closes"
                 ),
                 tr("立即重新啟動", "Restart now"),
-            );
-        } else {
-            self.announce_update(
-                tr("更新下載失敗", "The update could not be downloaded"),
-                tr("再試一次", "Try again"),
             );
         }
     }

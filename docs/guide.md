@@ -57,7 +57,7 @@ The media keys of a keyboard work too.
 
 ## Picture
 
-**Picture** in the right-click menu changes the proportions (16:9, 4:3, 21:9), fills the window, zooms and rotates. This is remembered for each film, and **Reset this film** takes all of it back.
+**Picture** in the right-click menu changes the proportions (16:9, 4:3, 21:9), fills the window, zooms and rotates. This is remembered for each film, and **Reset this film**, pressed twice, takes all of it back.
 
 Screenshots have the size of the video and include subtitles. They go to the folder `Glissade` in Pictures, which can be changed in the settings, under **General**.
 
@@ -67,7 +67,7 @@ The list begins with the videos of the folder, in the order of File Explorer. Th
 
 - Drag to change the order. **Add videos…**, or dropping videos on the open list, adds others.
 - A list that was changed stays for the next time.
-- **Reset list** returns to the videos of the folder. Taking a video off the list does not delete its file.
+- **Reset list**, pressed twice, returns to the videos of the folder. Taking a video off the list does not delete its file.
 
 ## Mini window
 
@@ -77,12 +77,12 @@ It stays above other windows, keeps the proportions of the film, and remembers i
 
 | Page | Content |
 | --- | --- |
+| **General** | Language, one window for all videos, when the controls of full screen leave, the folder for screenshots, default player, clearing the play history, updates and the version |
 | **Play** | Whether to go on where a film stopped, what follows at its end, seconds to skip, usual speed, and the speed while the forward key is held |
 | **Picture** | Quality, debanding, brightness, contrast and saturation, with deinterlacing and hardware decoding under **Advanced** |
-| **Sound** | Output device, night mode, volume limit, preferred language, stereo from more channels, and delay |
+| **Sound** | Preferred language, output device, night mode, volume limit, stereo from more channels, and delay |
 | **Subtitles** | Preferred language, loading by themselves, font, color, outline, a shaded background, and whether ASS files get this look too |
-| **Keys** | Click one and press the new key, or `Esc` to cancel. **Restore** returns all of them to the defaults |
-| **General** | Language, default player, remembering the window, one window for all videos, when the controls of full screen leave, the folder for screenshots, play history and updates |
+| **Keys** | Click one and press the new key, or `Esc` to cancel. **Restore**, pressed twice, returns all of them to the defaults |
 
 - **Night mode** makes quiet speech louder and loud noise softer.
 - With **Quality** at **Low power**, the controls and menus do without glass.
@@ -96,7 +96,7 @@ At most once a day, ten seconds after the start, Glissade asks GitHub for the ne
 - The message at the upper right comes once for each version, and waits while a film fills the screen.
 - A small dot on the settings button, the first entry of the right-click menu and the first row of the settings stay until it is installed.
 
-The installed edition downloads only when asked, and installs when Glissade closes, or at once with **Restart now**. The portable edition opens the download page. With **Look for updates** turned off in the settings, Glissade does not go online.
+The installed edition downloads only when asked, and installs when Glissade closes, or at once with **Restart now**. A download that did not work says why and offers **Try again**. The portable edition opens the download page. With **Check for updates** turned off in the settings, Glissade does not go online.
 
 The dot, and the message that comes only once, are in versions after 1.0.0.
 

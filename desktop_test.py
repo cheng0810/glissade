@@ -200,12 +200,10 @@ def main():
         check('and its page opens', within(3, lambda: opened.exists()))
         check('which is that of the releases', opened.exists() and
               opened.read_text().strip() == 'https://github.com/cheng0810/glissade/releases/latest')
-        click(58, 152)
-        time.sleep(0.6)
         picture('before.png')
         check('nothing changes the default player unasked', default('video/mp4') == 'other.desktop')
-        click(70, 233)
-        click(70, 233)
+        click(70, 356)
+        click(70, 356)
         kinds = ('video/mp4', 'video/x-matroska', 'video/webm')
         check('the button does', within(5, lambda: all(default(kind) == 'glissade.desktop' for kind in kinds)))
         chosen = OUTPUT / 'chosen.txt'
@@ -214,17 +212,14 @@ def main():
         check('and leave other files alone', default('text/plain') == 'other.desktop')
         time.sleep(0.8)
         picture('after.png')
-        click(70, 233)
+        click(70, 356)
         time.sleep(0.6)
         window.send_event(protocol.event.ClientMessage(
             window=window, client_type=screen.intern_atom('WM_PROTOCOLS'),
             data=(32, [screen.intern_atom('WM_DELETE_WINDOW'), X.CurrentTime, 0, 0, 0])))
         screen.sync()
         check('Glissade ends', glissade.wait(5) == 0)
-        # The row below must not have moved under the pointer.
-        settings = OUTPUT / 'data/settings.txt'
-        check('a later press changed nothing', len(chosen.read_text()) == 2 and not (
-            settings.exists() and 'remember_window=no' in settings.read_text()))
+        check('a later press changed nothing', len(chosen.read_text()) == 2)
         check('and the player is gone', within(2, lambda: not players()))
     finally:
         for process in (glissade, server):

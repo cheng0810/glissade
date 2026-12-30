@@ -234,12 +234,10 @@ impl Player {
         // From here on the place of the usual window is left alone.
         self.window.update(ui);
         // Leaving full screen moves the window, which is noted once it is small.
-        let place = self.mini.get().or_else(|| {
-            let remember = self.memory.borrow().settings.remember_window;
-            remember
-                .then(|| window_state::saved_as("mini.txt"))
-                .flatten()
-        });
+        let place = self
+            .mini
+            .get()
+            .or_else(|| window_state::saved_as("mini.txt"));
         let place = place.or_else(|| {
             #[cfg(windows)]
             // SAFETY: the window is alive.
@@ -386,9 +384,7 @@ impl Player {
     }
 
     pub fn save_mini(&self) {
-        if self.memory.borrow().settings.remember_window
-            && let (Some(folder), Some(place)) = (memory::folder(), self.mini.get())
-        {
+        if let (Some(folder), Some(place)) = (memory::folder(), self.mini.get()) {
             let _ = std::fs::create_dir_all(&folder);
             let _ = std::fs::write(folder.join("mini.txt"), place.text());
         }

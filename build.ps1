@@ -1,6 +1,10 @@
+# A word without its name is a mistake.
+[CmdletBinding(PositionalBinding=$false)]
 param(
     [ValidateSet('build', 'test', 'check', 'gui-test', 'fmt-check')]
     [string]$Task = 'build',
+    # Tests what a release ships instead of the quick build.
+    [switch]$Release,
     [string]$ArtifactReport
 )
 $ErrorActionPreference = 'Stop'
@@ -10,6 +14,7 @@ $originalRustFlags = $env:CARGO_ENCODED_RUSTFLAGS
 Push-Location $PSScriptRoot
 try {
     $cargoOptions = @('--locked')
+    $testProfile = if ($Release) { 'release' } else { 'quick' }
     if (Test-Path '.tools\rust\bin\cargo.exe') {
         $env:PATH = "$PSScriptRoot\.tools\rust\bin;C:\msys64\mingw64\bin;$env:PATH"
         $env:CARGO_HOME = "$PSScriptRoot\.cargo-home"
@@ -32,13 +37,15 @@ try {
                 & cargo build --release @cargoOptions
             }
         }
-        'test' { & cargo test --release @cargoOptions }
+        'test' { & cargo test --profile $testProfile @cargoOptions }
         'check' { & cargo check @cargoOptions }
         'fmt-check' { & rustfmt --check --edition 2024 build.rs src/main.rs }
         # Its own target folder, so the test build never replaces the app.
         'gui-test' {
-            & cargo build --release --features self-test --target-dir target/self-test @cargoOptions
+            & cargo build --profile $testProfile --features self-test --target-dir target/self-test @cargoOptions
             if ($LASTEXITCODE -ne 0) { throw 'GUI test build failed.' }
+            # Read by the tests, also by those that are started by hand afterwards.
+            [IO.File]::WriteAllText("$PSScriptRoot\target\self-test\profile.txt", $testProfile)
             & python gui_test.py
         }
     }

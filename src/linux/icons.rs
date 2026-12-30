@@ -39,8 +39,8 @@ mod tests {
             let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
             for part in text.split(r"\u{").skip(1) {
                 let code = u32::from_str_radix(part.split('}').next().unwrap(), 16).unwrap();
-                // The private use area, where fonts keep icons.
-                if (0xE000..0xF900).contains(&code) {
+                // The private use area, where fonts keep icons. Its last one is only sent as a key.
+                if (0xE000..0xF8FF).contains(&code) {
                     found += 1;
                     let glyph = known.map(code);
                     assert!(glyph.is_some_and(|glyph| glyph != 0), "{code:x}");

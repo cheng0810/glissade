@@ -1,4 +1,4 @@
-import { DarkGlass, Look, Choice, Stepper, UpdateRow } from "components.slint";
+import { DarkGlass, Look, Choice, Stepper, UpdateRow, ScrollBar } from "components.slint";
 import { Tip, Reach, Keyboard } from "look.slint";
 
 // What each number means is in `src/settings.rs`.
@@ -7,14 +7,14 @@ export struct Settings {
     quality: int, deband: bool, brightness: int, contrast: int, saturation: int, deinterlace: int, hardware: bool, quick: bool,
     device: string, night: bool, boost: bool, sound-language: int, stereo: bool, sound-delay: float,
     subtitle-language: int, load-beside: bool, font: int, color: int, outline: int, shade: bool, restyle: bool,
-    language: int, remember-window: bool, single-window: bool, updates: bool, time-left: bool, idle: float, pictures: string,
+    language: int, single-window: bool, updates: bool, time-left: bool, idle: float, pictures: string,
 }
 
 export struct KeyRow { label: string, key: string }
 
 component Row inherits HorizontalLayout {
     in property <string> label;
-    height: 38px;
+    height: 40px;
     padding-left: 12px; padding-right: 12px; spacing: 8px;
     Text { text: root.label; color: Look.text; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
     @children
@@ -36,14 +36,14 @@ export component SwitchRow inherits Row {
             width: 46px; height: 24px; border-radius: 12px;
             background: touch.has-hover ? #00000059 : #00000040;
             border-width: 1px; border-color: root.on ? #ffc08a73 : #ffffff33;
-            animate border-color { duration: 180ms; }
+            animate border-color { duration: Look.slide; }
             accessible-role: switch; accessible-label: root.label; accessible-checkable: true; accessible-checked: root.on;
             accessible-action-default => { root.toggled(); }
             trail := Rectangle {
                 x: 8px; y: 0; height: parent.height; clip: true;
                 width: bead.x + bead.width / 2 - self.x;
                 opacity: root.on ? 1 : 0;
-                animate opacity { duration: 180ms; }
+                animate opacity { duration: Look.slide; }
                 Path {
                     x: 0; y: 7px; width: 26px; height: 10px;
                     viewbox-width: 26; viewbox-height: 10;
@@ -57,8 +57,8 @@ export component SwitchRow inherits Row {
                 y: (parent.height - self.height) / 2;
                 background: root.on ? #ffe59a : #ffffff8c;
                 drop-shadow-blur: root.on ? 9px : 0px; drop-shadow-color: root.on ? #ffb46ecc : transparent;
-                animate x, width { duration: 180ms; easing: ease-out; }
-                animate background { duration: 180ms; }
+                animate x, width { duration: Look.slide; easing: ease-out; }
+                animate background { duration: Look.slide; }
             }
             Reach { pressed => { root.toggled(); } }
             touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
@@ -77,10 +77,10 @@ component Segment inherits Rectangle {
     min-width: words.preferred-width + root.room;
     horizontal-stretch: 1;
     background: Look.back(root.on, touch.has-hover, touch.pressed);
-    animate background { duration: 120ms; }
+    animate background { duration: Look.quick; }
     accessible-role: button; accessible-label: root.text; accessible-checkable: true; accessible-checked: root.on;
     accessible-action-default => { root.clicked(); }
-    words := Text { text: root.text; font-size: 12px; color: root.on ? white : Look.faint; horizontal-alignment: center; vertical-alignment: center; }
+    words := Text { text: root.text; font-size: 13px; color: root.on ? white : Look.faint; horizontal-alignment: center; vertical-alignment: center; }
     Reach { round: 13px; first: root.first; pressed => { root.clicked(); } }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -120,7 +120,7 @@ component Chip inherits Rectangle {
     height: 30px; border-radius: 15px;
     width: min(190px, words.preferred-width + (root.arrow != "" ? 44px : 24px));
     background: root.lit ? Look.back(true, touch.has-hover, false) : touch.pressed ? #ffffff47 : touch.has-hover ? #ffffff2e : Look.track;
-    animate background { duration: 120ms; }
+    animate background { duration: Look.quick; }
     public function take-focus() { reach.focus(); }
     accessible-role: button; accessible-label: root.label + " " + root.text; accessible-action-default => { root.clicked(); }
     words := Text {
@@ -160,6 +160,8 @@ export component SettingsPanel inherits DarkGlass {
     // The action that waits for its new key.
     in-out property <int> capturing: -1;
     in property <length> room;
+    // On its way out it takes no more clicks.
+    in property <bool> leaving;
     in property <[KeyRow]> keys;
     in property <[string]> devices;
     in property <int> device-index;
@@ -169,7 +171,7 @@ export component SettingsPanel inherits DarkGlass {
     in property <string> update;
     in property <string> update-hint;
     callback go-on-with-update;
-    property <length> above: root.update != "" ? 38px : 0px;
+    property <length> above: root.update != "" ? 40px : 0px;
     callback apply;
     callback close;
     callback choose-device(int);
@@ -181,7 +183,11 @@ export component SettingsPanel inherits DarkGlass {
     in property <bool> is-default-app;
     callback open-default-apps;
     property <bool> advanced;
+    // The next press does it, for a moment.
     property <bool> asked;
+    property <bool> asked-keys;
+    Timer { interval: 5s; running: root.asked; triggered => { root.asked = false; } }
+    Timer { interval: 5s; running: root.asked-keys; triggered => { root.asked-keys = false; } }
     property <[string]> languages: [@tr("不指定"), @tr("繁體中文"), @tr("簡體中文"), @tr("日文"), @tr("英文"), @tr("韓文")];
 
     pure function tenths(value: float) -> string {
@@ -190,10 +196,11 @@ export component SettingsPanel inherits DarkGlass {
     pure function signed(value: int) -> string { return (value > 0 ? "+" : "") + value; }
 
     public function take-focus() { shut-reach.focus(); }
-    changed tab => { root.capturing = -1; root.asked = false; }
-    changed visible => { root.capturing = -1; root.asked = false; }
+    changed tab => { root.capturing = -1; root.asked = false; root.asked-keys = false; scroll.content-y = 0px; }
+    changed capturing => { if (root.capturing >= 0) { root.asked-keys = false; } }
+    changed visible => { root.capturing = -1; root.asked = false; root.asked-keys = false; }
 
-    width: 352px;
+    width: 360px;
     height: min(root.room, 98px + root.above + rows.preferred-height + 12px);
     border-radius: 24px;
     TouchArea { }
@@ -202,7 +209,7 @@ export component SettingsPanel inherits DarkGlass {
     Rectangle {
         x: parent.width - 46px; y: 12px; width: 32px; height: 32px; border-radius: 16px;
         background: Look.back(false, shut.has-hover, shut.pressed);
-        animate background { duration: 120ms; }
+        animate background { duration: Look.quick; }
         accessible-role: button; accessible-label: @tr("關閉設定"); accessible-action-default => { root.close(); }
         Text { text: "\u{e8bb}"; font-family: "Segoe MDL2 Assets"; font-size: 12px; color: Look.text; horizontal-alignment: center; vertical-alignment: center; }
         shut-reach := Reach { pressed => { root.close(); } }
@@ -218,35 +225,51 @@ export component SettingsPanel inherits DarkGlass {
         x: 12px; y: 54px + root.above; width: parent.width - 24px; height: 32px; border-radius: 16px; background: Look.track;
         HorizontalLayout {
             padding: 3px;
-            for name[i] in [@tr("播放"), @tr("畫面"), @tr("聲音"), @tr("字幕"), @tr("按鍵"), @tr("一般")]: Segment {
+            for name[i] in [@tr("一般"), @tr("播放"), @tr("畫面"), @tr("聲音"), @tr("字幕"), @tr("按鍵")]: Segment {
                 text: name; on: i == root.tab; room: 8px; clicked => { root.tab = i; }
             }
         }
     }
 
-    Flickable {
+    scroll := Flickable {
         x: 8px; y: 94px + root.above; width: parent.width - 16px; height: parent.height - 106px - root.above;
         content-height: rows.preferred-height;
         rows := VerticalLayout {
             alignment: start;
             if root.tab == 0: VerticalLayout {
+                SegmentRow { label: @tr("語言"); options: [@tr("自動"), "\u{4e2d}\u{6587}", "English"]; index: root.s.language; chosen(i) => { root.s.language = i; root.apply(); } }
+                SwitchRow { label: @tr("新影片開在同一個視窗"); on: root.s.single-window; toggled => { root.s.single-window = !root.s.single-window; root.apply(); } }
+                StepperRow { label: @tr("全螢幕控制列收起"); text: tenths(root.s.idle); stepped(by) => { root.s.idle = clamp(round(root.s.idle * 10 + by * 2) / 10, 0.4, 10); root.apply(); } reset => { root.s.idle = 1.2; root.apply(); } }
+                Row { label: @tr("截圖存到"); Middle { Chip { label: @tr("截圖存到"); text: root.pictures-text; clicked => { root.choose-pictures(); } } } }
+                if root.offer-default-app: Row { label: @tr("預設播放器"); Middle { Chip { label: @tr("預設播放器"); text: root.is-default-app ? @tr("已設為預設") : root.sets-default-app ? @tr("設為預設") : @tr("開啟 Windows 設定"); ink: root.is-default-app ? Look.text : Look.action; clicked => { if (!root.is-default-app) { root.open-default-apps(); } } } } }
+                Row {
+                    label: @tr("播放紀錄");
+                    Middle {
+                        Chip {
+                            label: @tr("播放紀錄"); text: root.asked ? @tr("確定清除？") : @tr("清除"); ink: root.asked ? Look.danger : Look.text;
+                            clicked => { if (root.asked) { root.forget-films(); } root.asked = !root.asked; }
+                        }
+                    }
+                }
+                SwitchRow { label: @tr("自動檢查更新"); on: root.s.updates; toggled => { root.s.updates = !root.s.updates; root.apply(); } }
+                Row { label: @tr("版本"); Text { text: root.version; font-size: 13px; color: Look.faint; vertical-alignment: center; } }
+            }
+            if root.tab == 1: VerticalLayout {
                 SwitchRow { label: @tr("從上次的地方繼續"); on: root.s.resume; toggled => { root.s.resume = !root.s.resume; root.apply(); } }
                 SelectRow { label: @tr("播完之後"); options: [@tr("播放下一部"), @tr("停在最後"), @tr("重播這一部")]; index: root.s.after; chosen(i) => { root.s.after = i; root.apply(); } }
                 SegmentRow { label: @tr("快轉秒數"); options: ["5", "10", "30"]; index: root.s.skip == 5 ? 0 : root.s.skip == 10 ? 1 : 2; chosen(i) => { root.s.skip = i == 0 ? 5 : i == 1 ? 10 : 30; root.apply(); } }
                 StepperRow { label: @tr("預設速度"); text: root.s.speed + "×"; stepped(by) => { root.s.speed = clamp(root.s.speed + by * 0.25, 0.25, 3); root.apply(); } reset => { root.s.speed = 1; root.apply(); } }
                 SegmentRow { label: @tr("按住快轉鍵加速"); options: [@tr("關"), "2×", "3×"]; index: max(0, root.s.hold - 1); chosen(i) => { root.s.hold = i == 0 ? 0 : i + 1; root.apply(); } }
             }
-            if root.tab == 1: VerticalLayout {
+            if root.tab == 2: VerticalLayout {
                 SegmentRow { label: @tr("畫質"); options: [@tr("省電"), @tr("標準"), @tr("高")]; index: root.s.quality; chosen(i) => { root.s.quality = i; root.apply(); } }
                 SwitchRow { label: @tr("去除色帶"); on: root.s.deband; toggled => { root.s.deband = !root.s.deband; root.apply(); } }
-                Line { }
                 StepperRow { label: @tr("亮度"); text: signed(root.s.brightness); stepped(by) => { root.s.brightness = clamp(root.s.brightness + by * 2, -100, 100); root.apply(); } reset => { root.s.brightness = 0; root.apply(); } }
                 StepperRow { label: @tr("對比"); text: signed(root.s.contrast); stepped(by) => { root.s.contrast = clamp(root.s.contrast + by * 2, -100, 100); root.apply(); } reset => { root.s.contrast = 0; root.apply(); } }
                 StepperRow { label: @tr("飽和度"); text: signed(root.s.saturation); stepped(by) => { root.s.saturation = clamp(root.s.saturation + by * 2, -100, 100); root.apply(); } reset => { root.s.saturation = 0; root.apply(); } }
-                Line { }
                 Rectangle {
-                    height: 38px; border-radius: 12px; background: Look.back(false, more.has-hover, more.pressed);
-                    animate background { duration: 120ms; }
+                    height: 40px; border-radius: 12px; background: Look.back(false, more.has-hover, more.pressed);
+                    animate background { duration: Look.quick; }
                     accessible-role: button; accessible-label: @tr("進階"); accessible-action-default => { root.advanced = !root.advanced; }
                     Text { x: 12px; text: @tr("進階"); font-size: 13px; color: Look.faint; vertical-alignment: center; }
                     Text { x: parent.width - 24px; text: root.advanced ? "\u{e70e}" : "\u{e70d}"; font-family: "Segoe MDL2 Assets"; font-size: 10px; color: Look.faint; vertical-alignment: center; }
@@ -257,18 +280,17 @@ export component SettingsPanel inherits DarkGlass {
                 if root.advanced: SwitchRow { label: @tr("硬體解碼"); on: root.s.hardware; toggled => { root.s.hardware = !root.s.hardware; root.apply(); } }
                 if root.advanced && root.s.hardware: SwitchRow { label: @tr("加快開始播放"); on: root.s.quick; toggled => { root.s.quick = !root.s.quick; root.apply(); } }
             }
-            if root.tab == 2: VerticalLayout {
+            if root.tab == 3: VerticalLayout {
+                SelectRow { label: @tr("優先語言"); options: root.languages; index: root.s.sound-language; chosen(i) => { root.s.sound-language = i; root.apply(); } }
                 SelectRow { label: @tr("輸出裝置"); options: root.devices; index: root.device-index; chosen(i) => { root.choose-device(i); } }
                 SwitchRow { label: @tr("夜間模式"); on: root.s.night; toggled => { root.s.night = !root.s.night; root.apply(); } }
                 SegmentRow { label: @tr("音量上限"); options: ["100%", "150%"]; index: root.s.boost ? 1 : 0; chosen(i) => { root.s.boost = i == 1; root.apply(); } }
-                SelectRow { label: @tr("優先語言"); options: root.languages; index: root.s.sound-language; chosen(i) => { root.s.sound-language = i; root.apply(); } }
                 SwitchRow { label: @tr("多聲道轉立體聲"); on: root.s.stereo; toggled => { root.s.stereo = !root.s.stereo; root.apply(); } }
                 StepperRow { label: @tr("聲音延遲"); text: tenths(root.s.sound-delay); stepped(by) => { root.s.sound-delay = clamp(round(root.s.sound-delay * 10 + by) / 10, -10, 10); root.apply(); } reset => { root.s.sound-delay = 0; root.apply(); } }
             }
-            if root.tab == 3: VerticalLayout {
+            if root.tab == 4: VerticalLayout {
                 SelectRow { label: @tr("優先語言"); options: root.languages; index: root.s.subtitle-language; chosen(i) => { root.s.subtitle-language = i; root.apply(); } }
                 SwitchRow { label: @tr("自動載入同名字幕"); on: root.s.load-beside; toggled => { root.s.load-beside = !root.s.load-beside; root.apply(); } }
-                Line { }
                 SelectRow { label: @tr("字型"); options: Platform.os == OperatingSystemType.windows ? [@tr("微軟正黑體"), @tr("新細明體"), @tr("標楷體"), "Segoe UI"] : [@tr("黑體"), @tr("明體"), @tr("楷體"), "Noto Sans"]; index: root.s.font; chosen(i) => { root.s.font = i; root.apply(); } }
                 Row {
                     label: @tr("顏色");
@@ -292,33 +314,23 @@ export component SettingsPanel inherits DarkGlass {
                 SwitchRow { label: @tr("半透明底色"); on: root.s.shade; toggled => { root.s.shade = !root.s.shade; root.apply(); } }
                 SwitchRow { label: @tr("也套用到 ASS 字幕"); on: root.s.restyle; toggled => { root.s.restyle = !root.s.restyle; root.apply(); } }
             }
-            if root.tab == 4: VerticalLayout {
+            if root.tab == 5: VerticalLayout {
                 for row[i] in root.keys: Row {
-                    height: 36px;
                     label: row.label;
                     Middle { Chip { label: row.label; lit: root.capturing == i; text: root.capturing == i ? @tr("按新的按鍵…") : row.key; clicked => { root.capturing = root.capturing == i ? -1 : i; } } }
                 }
-                Row { height: 36px; label: @tr("恢復預設按鍵"); Middle { Chip { label: @tr("恢復預設按鍵"); text: @tr("恢復"); clicked => { root.capturing = -1; root.reset-keys(); } } } }
-            }
-            if root.tab == 5: VerticalLayout {
-                SegmentRow { label: @tr("語言"); options: [@tr("自動"), "\u{4e2d}\u{6587}", "English"]; index: root.s.language; chosen(i) => { root.s.language = i; root.apply(); } }
-                if root.offer-default-app: Row { label: @tr("預設播放器"); Middle { Chip { label: @tr("預設播放器"); text: root.is-default-app ? @tr("已設為預設") : root.sets-default-app ? @tr("設為預設") : @tr("開啟 Windows 設定"); ink: root.is-default-app ? Look.text : Look.action; clicked => { if (!root.is-default-app) { root.open-default-apps(); } } } } }
-                SwitchRow { label: @tr("記住視窗大小和位置"); on: root.s.remember-window; toggled => { root.s.remember-window = !root.s.remember-window; root.apply(); } }
-                SwitchRow { label: @tr("新影片開在同一個視窗"); on: root.s.single-window; toggled => { root.s.single-window = !root.s.single-window; root.apply(); } }
-                StepperRow { label: @tr("全螢幕控制列收起"); text: tenths(root.s.idle); stepped(by) => { root.s.idle = clamp(round(root.s.idle * 10 + by * 2) / 10, 0.4, 10); root.apply(); } reset => { root.s.idle = 1.2; root.apply(); } }
-                Row { label: @tr("截圖存到"); Middle { Chip { label: @tr("截圖存到"); text: root.pictures-text; clicked => { root.choose-pictures(); } } } }
                 Row {
-                    label: @tr("播放紀錄");
+                    label: @tr("還原預設按鍵");
                     Middle {
                         Chip {
-                            label: @tr("播放紀錄"); text: root.asked ? @tr("確定清除？") : @tr("清除"); ink: root.asked ? #ff9a8f : Look.text;
-                            clicked => { if (root.asked) { root.forget-films(); } root.asked = !root.asked; }
+                            label: @tr("還原預設按鍵"); text: root.asked-keys ? @tr("確定還原？") : @tr("還原"); ink: root.asked-keys ? Look.danger : Look.text;
+                            clicked => { root.capturing = -1; if (root.asked-keys) { root.reset-keys(); } root.asked-keys = !root.asked-keys; }
                         }
                     }
                 }
-                SwitchRow { label: @tr("自動檢查更新"); on: root.s.updates; toggled => { root.s.updates = !root.s.updates; root.apply(); } }
-                Row { label: @tr("版本"); Text { text: root.version; font-size: 13px; color: Look.faint; vertical-alignment: center; } }
             }
         }
     }
+    ScrollBar { x: parent.width - 7px; top: scroll.y; room: scroll.height; content: scroll.content-height; offset: -scroll.content-y; }
+    if root.leaving: TouchArea { }
 }
