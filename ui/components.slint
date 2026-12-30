@@ -281,7 +281,7 @@ export component UpdateRow inherits Rectangle {
 export component Toast inherits DarkGlass {
     out property <string> message;
     out property <string> action;
-    // What the action is about: 0 the film, 1 an update.
+    // What the action is about: 0 the film, 1 an update, 2 a film taken off the start screen.
     out property <int> about;
     // How much of the update is there, or -1. The message stays until it is all there.
     in property <float> part: -1;

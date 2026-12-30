@@ -129,6 +129,19 @@ impl Test {
             self.ui.window().dispatch_event(event);
         }
     }
+    /// What the start screen lists, and how many films `films.txt` has.
+    fn unfinished(&self, name: &str) {
+        use slint::Model;
+        let films = self.ui.get_unfinished();
+        let names: Vec<_> = films
+            .iter()
+            .map(|film| format!("{} {}", film.name, film.at))
+            .collect();
+        self.note(name, names.join(","));
+        let file = crate::memory::folder().unwrap().join("films.txt");
+        let text = std::fs::read_to_string(file).unwrap_or_default();
+        self.note(&format!("{name}.kept"), text.lines().count());
+    }
     fn hover(&self, x: f32, y: f32) {
         let position = LogicalPosition::new(x, y);
         let event = WindowEvent::PointerMoved { position };
@@ -1612,10 +1625,7 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             600 => |_| ();
             // Counted from the first frame, which comes late on a busy computer.
             600 => |t| {
-                use slint::Model;
-                let films = t.ui.get_unfinished();
-                let names: Vec<_> = films.iter().map(|film| format!("{} {}", film.name, film.at)).collect();
-                t.note("films", names.join(","));
+                t.unfinished("films");
                 t.note_point("card", t.ui.get_start_x() + 20., t.ui.get_start_y() + 60.);
                 t.picture("start");
                 let size = t.ui.window().size().to_logical(t.ui.window().scale_factor());
@@ -1647,6 +1657,28 @@ pub fn start(ui: &AppWindow, player: &Rc<Player>, video: &Rc<RefCell<Option<Vide
             300 => |t| {
                 t.picture("start-settings");
                 t.ui.set_settings_open(false);
+                // The button at the end of the first film. Beside it a press would open the film.
+                t.hover(t.ui.get_start_x() + 346., t.ui.get_start_y() + t.ui.get_start_height() - 18. - 75.);
+            };
+            900 => |t| {
+                t.picture("aimed");
+                t.click(t.ui.get_start_x() + 346., t.ui.get_start_y() + t.ui.get_start_height() - 18. - 75.);
+            };
+            400 => |t| {
+                t.unfinished("taken.out");
+                t.picture("taken-out");
+                t.click(t.ui.get_message_right() - 30., t.ui.get_message_y() + 22.);
+            };
+            400 => |t| {
+                t.unfinished("put.back");
+                t.ui.window().dispatch_event(WindowEvent::PointerExited);
+                // The main button, the first film, then its button.
+                for _ in 0..3 { t.key("\t"); }
+            };
+            300 => |t| { t.picture("reached"); t.key("\n"); };
+            400 => |t| { t.unfinished("taken.out.again"); t.ui.invoke_put_back_unfinished(); };
+            400 => |t| {
+                t.unfinished("put.back.again");
                 // The first film, above the second.
                 t.click(t.ui.get_start_x() + 100., t.ui.get_start_y() + t.ui.get_start_height() - 18. - 75.);
             };

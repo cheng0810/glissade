@@ -32,6 +32,8 @@ pub struct Memory {
     pub languages: Vec<String>,
     /// The latest first.
     films: Vec<Film>,
+    /// The film that was taken out last, and its place.
+    taken_out: Option<(usize, Film)>,
     saved: (String, String),
 }
 
@@ -76,6 +78,7 @@ impl Memory {
             keys: Keys::default(),
             languages: Vec::new(),
             films: Vec::new(),
+            taken_out: None,
             saved: Default::default(),
         };
         for (key, value) in saved.0.lines().filter_map(|line| line.split_once('=')) {
@@ -160,6 +163,27 @@ impl Memory {
 
     pub fn forget_films(&mut self) {
         self.films.clear();
+        self.taken_out = None;
+    }
+
+    /// Forgets everything about one film, until `put_back`.
+    pub fn take_out(&mut self, path: &str) {
+        let mut films = self.films.iter();
+        if let Some(place) = films.position(|film| film.path.eq_ignore_ascii_case(path)) {
+            self.taken_out = Some((place, self.films.remove(place)));
+        }
+    }
+
+    /// Undoes the last `take_out`, unless the film was opened again since.
+    pub fn put_back(&mut self) {
+        let Some((place, film)) = self.taken_out.take() else {
+            return;
+        };
+        let mut films = self.films.iter();
+        if !films.any(|other| other.path.eq_ignore_ascii_case(&film.path)) {
+            self.films.insert(place.min(self.films.len()), film);
+            self.films.truncate(KEPT_FILMS);
+        }
     }
 
     /// Where a film stopped, and the delay of its subtitles.
@@ -340,6 +364,35 @@ mod tests {
             read.keep_film(name, 40., 0., 90., view, "", false);
             assert_eq!(read.progress(name), (40., 90., false));
         }
+    }
+
+    #[test]
+    fn a_film_can_be_taken_out_and_put_back() {
+        let mut memory = Memory::parse(None, Default::default());
+        for name in ["C:\\c.mkv", "C:\\b.mkv", "C:\\a.mkv"] {
+            memory.keep_film(name, 60., 0.5, 200., view::usual(), "", false);
+        }
+        let all = memory.films.clone();
+        memory.take_out("c:\\B.mkv");
+        assert_eq!(memory.film("C:\\b.mkv"), (0., 0.));
+        assert!(!memory.texts().1.contains("b.mkv"));
+        // One that is not there changes nothing, not even what can be put back.
+        memory.take_out("C:\\d.mkv");
+        memory.put_back();
+        assert_eq!(memory.films, all);
+        memory.put_back();
+        assert_eq!(memory.films, all);
+        // What was seen meanwhile counts.
+        memory.take_out("C:\\b.mkv");
+        memory.keep_film("C:\\B.mkv", 90., 0., 200., view::usual(), "", false);
+        memory.put_back();
+        assert_eq!(memory.films.len(), 3);
+        assert_eq!(memory.film("C:\\b.mkv"), (90., 0.));
+        // Clearing the history is for good.
+        memory.take_out("C:\\a.mkv");
+        memory.forget_films();
+        memory.put_back();
+        assert_eq!(memory.films, []);
     }
 
     #[test]

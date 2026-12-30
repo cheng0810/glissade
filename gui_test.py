@@ -681,6 +681,10 @@ def main():
     check(int(dialog['frames']) >= 20 and dialog['after.playing'] == 'true', f"the video goes on behind the file dialog, {dialog['frames']} frames in 1.5 s", failures)
     start = start.result()
     check(start['films'] == 'film.mkv 0:20,halves.mkv 0:15', f"the start screen lists what is unfinished and still there {start['films']}", failures)
+    kept = int(start['films.kept'])
+    for taken, back, how in (('taken.out', 'put.back', 'the button on a film'), ('taken.out.again', 'put.back.again', 'Tab and Enter')):
+        check((start[taken], int(start[f'{taken}.kept'])) == ('halves.mkv 0:15', kept - 1), f"{how} takes it out of the list and the history {start[taken]}", failures)
+        check((start[back], int(start[f'{back}.kept'])) == (start['films'], kept), f"and it comes back to its place {start[back]}", failures)
     sky, card = pixel(OUTPUT / 'start/start.ppm', .1, .3), pixel(OUTPUT / 'start/start.ppm', *point(start, 'card'))
     check(sky[2] > sky[1] + 40 and card != sky, f'dusk is painted, with a card of glass on it {sky, card}', failures)
     check(start['loaded'] == 'true' and 20 <= float(start['chosen.position']) < 24, f"a press goes on with the film {start['chosen.position']}", failures)

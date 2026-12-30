@@ -329,6 +329,9 @@ msgstr "Drop a video here · Ctrl+O"
 msgid "繼續看"
 msgstr "Continue watching"
 
+msgid "從「繼續看」移除"
+msgstr "Remove from Continue watching"
+
 msgid "章節"
 msgstr "Chapters"
 

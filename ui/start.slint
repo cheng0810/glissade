@@ -1,5 +1,5 @@
 import { DarkGlass, Look, MainButton } from "components.slint";
-import { Reach } from "look.slint";
+import { Reach, Tip } from "look.slint";
 
 // A film that was not seen to the end. `part` is negative when its length is unknown.
 export struct UnfinishedFilm { path: string, name: string, at: string, part: float }
@@ -7,6 +7,9 @@ export struct UnfinishedFilm { path: string, name: string, at: string, part: flo
 component FilmRow inherits Rectangle {
     in property <UnfinishedFilm> film;
     callback clicked;
+    callback take-out;
+    // The button to take it out is in place of the time.
+    property <bool> aimed: touch.has-hover || cross-reach.has-focus;
     height: 50px;
     border-radius: 14px;
     background: Look.back(false, touch.has-hover, touch.pressed);
@@ -15,16 +18,36 @@ component FilmRow inherits Rectangle {
     accessible-label: root.film.name + " " + root.film.at;
     accessible-action-default => { root.clicked(); }
     Text {
-        x: 14px; y: 8px; width: parent.width - 28px - (root.film.part < 0 ? 64px : 0px);
+        x: 14px; y: 8px; width: parent.width - 28px - (root.film.part < 0 ? 64px : root.aimed ? 32px : 0px);
         text: root.film.name; color: white; font-size: 13px; overflow: elide;
     }
     if root.film.part >= 0: Rectangle {
         x: 14px; y: 34px; width: parent.width - 28px - 64px; height: 3px; border-radius: 1.5px; background: #ffffff40;
         Rectangle { x: 0; width: parent.width * clamp(root.film.part, 0, 1); border-radius: 1.5px; background: @linear-gradient(90deg, #ff8a70 0%, #ffe59a 100%); }
     }
-    Text { x: parent.width - self.width - 14px; y: root.film.part < 0 ? 8px : 26px; text: root.film.at; color: #ffffffbf; font-size: 13px; }
+    Text { x: parent.width - self.width - 14px; y: root.film.part < 0 ? 8px : 26px; text: root.film.at; color: #ffffffbf; font-size: 13px; opacity: root.aimed ? 0 : 1; }
     Reach { round: 14px; pressed => { root.clicked(); } }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        taker := Rectangle {
+            x: parent.width - 42px; width: 32px; height: 32px; border-radius: 16px;
+            // Tab skips what is invisible.
+            opacity: root.aimed ? 1 : 0;
+            background: Look.back(false, cross.has-hover, cross.pressed);
+            animate background { duration: 120ms; }
+            property <string> label: @tr("從「繼續看」移除");
+            function press() { Tip.hide(self.label); root.take-out(); }
+            accessible-role: button; accessible-label: self.label + " " + root.film.name; accessible-action-default => { self.press(); }
+            Text { text: "\u{e8bb}"; font-family: "Segoe MDL2 Assets"; font-size: 11px; color: white; horizontal-alignment: center; vertical-alignment: center; }
+            cross-reach := Reach { pressed => { taker.press(); } }
+            cross := TouchArea {
+                mouse-cursor: pointer;
+                changed has-hover => { if (self.has-hover) { Tip.show(taker.label, "", taker.absolute-position, taker.width, taker.height); } else { Tip.hide(taker.label); } }
+                clicked => { taker.press(); }
+            }
+        }
+    }
 }
 
 // What Glissade shows before there is a video.
@@ -33,6 +56,7 @@ export component StartCard inherits DarkGlass {
     in property <[UnfinishedFilm]> films;
     callback open-video;
     callback open-film(string);
+    callback take-out(string);
     width: 400px;
     height: rows.preferred-height;
     border-radius: 26px;
@@ -53,7 +77,7 @@ export component StartCard inherits DarkGlass {
                 height: 36px;
                 Text { x: 14px; y: 14px; text: @tr("繼續看"); color: #ffffffbf; font-size: 12px; }
             }
-            for film in root.films: FilmRow { film: film; clicked => { root.open-film(film.path); } }
+            for film in root.films: FilmRow { film: film; clicked => { root.open-film(film.path); } take-out => { root.take-out(film.path); } }
         }
     }
 }

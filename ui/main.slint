@@ -213,6 +213,7 @@ export component AppWindow inherits Window {
     out property <bool> message-shown: toast.visible && !root.mini;
     out property <length> message-x: toast.x;
     out property <length> message-y: toast.y;
+    out property <length> message-right: toast.x + toast.width;
     out property <string> message-action: toast.action;
     out property <bool> tip-shown: tip.shown;
     out property <bool> tip-solid: tip.solid;
@@ -264,6 +265,8 @@ export component AppWindow inherits Window {
     callback preview-at(float);
     callback open-video;
     callback open-unfinished(string);
+    callback take-out-unfinished(string);
+    callback put-back-unfinished;
     callback open-subtitle;
     callback toggle-fullscreen;
     callback drag-window;
@@ -342,6 +345,7 @@ export component AppWindow inherits Window {
 
     public function announce(message: string, action: string) { toast.show(message, action, 0); }
     public function announce-update(message: string, action: string) { toast.show(message, action, 1); }
+    public function announce-taken-out(message: string, action: string) { toast.show(message, action, 2); }
     public function hide-update() { if (toast.about == 1) { toast.show("", "", 1); } }
     function open-context(x: length, y: length) {
         if (root.mini) { return; }
@@ -508,6 +512,7 @@ export component AppWindow inherits Window {
             y: max(40px, (root.height - self.height) / 2);
             open-video => { root.open-video(); }
             open-film(path) => { root.open-unfinished(path); }
+            take-out(path) => { root.take-out-unfinished(path); }
         }
 
         if root.docked: Rectangle {
@@ -734,7 +739,7 @@ export component AppWindow inherits Window {
             y: root.corner-top;
             covered: root.fullscreen || root.mini;
             part: self.about == 1 && root.update-state == 2 ? root.update-part : -1;
-            acted => { if (self.about == 1) { root.go-on-with-update(); } else { root.restart(); } }
+            acted => { if (self.about == 1) { root.go-on-with-update(); } else if (self.about == 2) { root.put-back-unfinished(); } else { root.restart(); } }
         } }
 
         // A press outside the menu only closes it.

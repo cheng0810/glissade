@@ -38,7 +38,7 @@ The media keys of a keyboard work too.
 
 ## Playing
 
-- **Continue watching:** a film goes on where it stopped, and **Start over** in the message goes back to the beginning. After less than 10 seconds, or within the last 5%, it starts anew the next time. While no film is open, the last two unfinished ones are listed.
+- **Continue watching:** a film goes on where it stopped, and **Start over** in the message goes back to the beginning. After less than 10 seconds, or within the last 5%, it starts anew the next time. While no film is open, the last two unfinished ones are listed. Point at one and press **✕** to take it out of the list, which also forgets where it stopped and how it was shown. **Undo** in the message brings it back.
 - **Timeline:** click or drag to go somewhere. Under the pointer it shows the picture, the time and the chapter.
 - **Way back:** `Backspace` returns to the place before the last jump, and pressing it again undoes that. Jumps are those on the timeline, to a chapter, with a digit, and **Start over**. Dragging counts as one. Another video begins without any.
 - **Time left:** click the total time in the control bar to switch between the two. The choice is remembered.

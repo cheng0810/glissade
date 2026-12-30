@@ -345,14 +345,22 @@ impl Player {
 
     /// Lists the films to go on with on the start screen.
     fn show_unfinished(&self, ui: &AppWindow) {
+        self.list_unfinished(ui, &self.unfinished());
+        self.check_unfinished();
+    }
+
+    fn unfinished(&self) -> Vec<Unfinished> {
         let memory = self.memory.borrow();
-        let films = if memory.settings.resume {
+        if memory.settings.resume {
             memory.unfinished()
         } else {
             Vec::new()
-        };
-        drop(memory);
-        self.list_unfinished(ui, &films);
+        }
+    }
+
+    /// Lists only those that are still there.
+    fn check_unfinished(&self) {
+        let films = self.unfinished();
         // A drive may be slow or gone, so looking for the files does not hold up the window.
         std::thread::spawn(move || {
             let there = films
@@ -360,16 +368,41 @@ impl Player {
                 .filter(|film| Path::new(&film.0).is_file())
                 .take(SHOWN_UNFINISHED);
             let there: Vec<_> = there.cloned().collect();
-            if !films.starts_with(&there) || there.len() < films.len().min(SHOWN_UNFINISHED) {
-                let _ = slint::invoke_from_event_loop(move || {
-                    with_player(|player| {
-                        if let Some(ui) = player.ui.upgrade() {
-                            player.list_unfinished(&ui, &there);
-                        }
-                    });
+            let _ = slint::invoke_from_event_loop(move || {
+                with_player(|player| {
+                    // One may have been taken out meanwhile, which looks again by itself.
+                    if player.unfinished() == films
+                        && let Some(ui) = player.ui.upgrade()
+                    {
+                        player.list_unfinished(&ui, &there);
+                    }
                 });
-            }
+            });
         });
+    }
+
+    fn take_out_unfinished(&self, ui: &AppWindow, path: &str) {
+        let mut memory = self.memory.borrow_mut();
+        memory.take_out(path);
+        memory.save();
+        drop(memory);
+        // It goes at once. The next one, if any, comes when its file was found.
+        let rows = ui.get_unfinished();
+        let rows = rows.iter().filter(|film| film.path != path);
+        ui.set_unfinished(ModelRc::new(VecModel::from(rows.collect::<Vec<_>>())));
+        self.check_unfinished();
+        ui.invoke_announce_taken_out(
+            tr("已從「繼續看」移除", "Removed from Continue watching").into(),
+            tr("復原", "Undo").into(),
+        );
+    }
+
+    fn put_back_unfinished(&self) {
+        let mut memory = self.memory.borrow_mut();
+        memory.put_back();
+        memory.save();
+        drop(memory);
+        self.check_unfinished();
     }
 
     fn list_unfinished(&self, ui: &AppWindow, films: &[Unfinished]) {
@@ -1176,6 +1209,10 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
     on!(on_step_file, |player, ui, by| player.step_file(by));
     on!(on_open_unfinished, |player, ui, path| player
         .open(Path::new(path.as_str())));
+    on!(on_take_out_unfinished, |player, ui, path| player
+        .take_out_unfinished(&ui, &path));
+    on!(on_put_back_unfinished, |player, ui| player
+        .put_back_unfinished());
     on!(on_want_chapter_pictures, |player, ui, wanted| player
         .want_chapter_pictures(wanted));
     on!(on_go_to_chapter, |player, ui, index| player
