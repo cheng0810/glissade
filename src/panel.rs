@@ -25,21 +25,17 @@ unsafe extern "system" {
     fn SystemParametersInfoW(action: u32, given: u32, value: *mut c_void, change: u32) -> i32;
 }
 
-/// Whether animations are on in the settings of Windows.
+/// Shows animations only while they are on in the settings of Windows.
 #[cfg(windows)]
-pub fn system_moves() -> bool {
+pub fn follow_moves(ui: &AppWindow) {
     const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
     let mut on = 1_i32;
     // SAFETY: this action writes a BOOL to `value`, and nothing when it fails.
     unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
-    on != 0
+    ui.global::<Look>().set_moves(on != 0);
 }
-
-/// Linux desktops are not asked yet.
-#[cfg(not(windows))]
-pub fn system_moves() -> bool {
-    true
-}
+#[cfg(target_os = "linux")]
+pub use crate::motion::follow as follow_moves;
 
 impl Player {
     /// Shows what was saved. mpv has got the same choices as options already.

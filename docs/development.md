@@ -20,7 +20,7 @@ The wrappers use the installed Rust toolchain. A portable one in `.tools/rust` i
 
 ## Linux
 
-The Linux edition is being ported and has no packages yet. It is an X11 program, which Wayland desktops run through Xwayland. It needs Rust, a C compiler, and Docker with BuildKit for libmpv, because the one in Ubuntu 24.04 is too old for some options.
+The Linux edition is being ported and has no packages yet. [Linux](linux.md) has its own rules, what it does differently and what is missing. It is an X11 program, which Wayland desktops run through Xwayland. It needs Rust, a C compiler, and Docker with BuildKit for libmpv, because the one in Ubuntu 24.04 is too old for some options.
 
 ```sh
 ./fetch-mpv.sh
@@ -30,17 +30,15 @@ cargo build --release --locked
 
 `packaging/linux/install.sh` puts the release build into `~/.local` and the menu, and `packaging/linux/install.sh --remove` takes it out again.
 
-`fetch-mpv.sh` builds the same mpv and FFmpeg commits as the Windows library, in `packaging/linux/mpv.Dockerfile`. `JOBS` sets how many compilers run in each of its parallel stages. `cargo test --locked` runs the unit tests, and `python3 drag_test.py` checks clicks after the window was dragged, full screen, the proportions of the small window, and restoring the window. `python3 desktop_test.py` checks the media keys, that the screen stays on, opening maximized, the news of a version, and becoming the default player, on a message bus and in a home of its own. The other scripts here are for Windows. [Review findings](reviews/pending.md) lists known defects.
+`fetch-mpv.sh` builds the same mpv and FFmpeg commits as the Windows library, in `packaging/linux/mpv.Dockerfile`. `JOBS` sets how many compilers run in each of its parallel stages. `cargo test --locked` runs the unit tests, and `python3 drag_test.py` checks clicks after the window was dragged, full screen, the proportions of the small window, and restoring the window. `python3 desktop_test.py` checks the media keys, that the screen stays on, opening maximized, the menu of the window, a file held over it, the setting for animations, the news of a version, and becoming the default player, on a message bus and in a home of its own. The other scripts here are for Windows. [Review findings](reviews/pending.md) lists known defects.
 
 The icons come from `assets/linux/glissade-icons.ttf`, registered under the name of the Windows font. A test fails when `ui/` uses an icon that it lacks; add it to `assets/linux/icons.py`.
 
-The letters are Inter 4.1, from `assets/linux/inter`, where `assets/linux/inter.py` gave all digits one width, because the interface leaves a time the room of another. The build puts them into `fonts` beside the program. The interface knows it by the name of the Windows font, and mpv gets the folder for subtitles. Fontconfig is told to prefer the Taiwanese shapes of Chinese characters.
+The letters are Inter 4.1, from `assets/linux/inter`, where `assets/linux/inter.py` gave all digits one width, because the interface leaves a time the room of another, and took away what draws `->` as an arrow. The build puts them into `fonts` beside the program. The interface knows it by the name of the Windows font, and mpv gets the folder for subtitles. Fontconfig is told to prefer the Taiwanese shapes of Chinese characters.
 
 A module that differs as a whole is in `src/linux/`, and `src/main.rs` chooses it. Smaller differences are beside each other in one file. Saved files are in `~/.config/glissade`.
 
 A new version is found with curl or wget, and its page opens in the browser: nothing installs itself. The button for the default player uses `xdg-mime`, and only shows when Glissade is in the menu.
-
-Not done yet: the window that shows a picture before OpenGL is ready.
 
 ## Commands
 

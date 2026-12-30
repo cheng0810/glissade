@@ -10,7 +10,6 @@ use slint::{
     winit_030::{
         WinitWindowAccessor,
         winit::{
-            dpi::LogicalPosition,
             error::ExternalError,
             raw_window_handle::{HasWindowHandle, RawWindowHandle},
             window::{ResizeDirection, Window},
@@ -235,11 +234,17 @@ pub fn install(ui: &AppWindow) {
         }
     });
     let weak = ui.as_weak();
-    ui.on_window_menu(move |x, y| {
+    ui.on_window_menu(move |_x, _y| {
         if let Some(ui) = weak.upgrade() {
+            #[cfg(windows)]
             ui.window().with_winit_window(|window| {
-                window.show_window_menu(LogicalPosition::new(x, y));
+                window.show_window_menu(slint::winit_030::winit::dpi::LogicalPosition::new(_x, _y));
             });
+            // winit does nothing here.
+            #[cfg(target_os = "linux")]
+            if let Some(window) = handle(&ui) {
+                crate::desktop::show_window_menu(window as usize as u32);
+            }
         }
     });
     let weak = ui.as_weak();

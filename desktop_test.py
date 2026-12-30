@@ -1,7 +1,8 @@
 """What the Linux desktop learns from Glissade: python3 desktop_test.py [glissade]
 
 Checks the media keys, that the screen stays on only while a film plays, that the window opens
-maximized, the news of a version, and becoming the default player, on a screen, a message bus and in
+maximized, the menu of the window, a file held over it, the setting for animations, the news of a
+version, and becoming the default player, on a screen, a message bus and in
 a home of its own. Needs Xvfb, FFmpeg, python-xlib, dbus-python and xdg-utils, and takes 20 seconds.
 """
 import os
@@ -24,6 +25,7 @@ OUTPUT = ROOT / 'test-output/desktop'
 SCREEN = ':88'
 SAVER = 'org.freedesktop.ScreenSaver'
 PLAYER = 'org.mpris.MediaPlayer2'
+PORTAL = 'org.freedesktop.portal.Desktop'
 BUS = """<busconfig>
   <type>session</type>
   <listen>unix:tmpdir=/tmp</listen>
@@ -50,6 +52,16 @@ class Saver(dbus.service.Object):
     @dbus.service.method(SAVER, in_signature='u')
     def UnInhibit(self, wish):
         self.held.remove(int(wish))
+
+
+class Portal(dbus.service.Object):
+    """Stands in for the settings of the desktop."""
+    asked = set()
+
+    @dbus.service.method('org.freedesktop.portal.Settings', in_signature='ss', out_signature='v')
+    def Read(self, area, key):
+        self.asked.add((str(area), str(key)))
+        return dbus.Boolean(False, variant_level=1)
 
 
 def within(seconds, true):
@@ -106,6 +118,8 @@ def main():
     serving = dbus.SessionBus(private=True)
     name = dbus.service.BusName(SAVER, serving)
     Saver(serving, '/org/freedesktop/ScreenSaver')
+    portal = dbus.service.BusName(PORTAL, serving)
+    Portal(serving, '/org/freedesktop/portal/desktop')
     threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
     bus = dbus.SessionBus(private=True, mainloop=dbus.mainloop.NULL_MAIN_LOOP)
     server = subprocess.Popen(['Xvfb', SCREEN, '-screen', '0', '1280x800x24'], stderr=subprocess.DEVNULL)
@@ -165,6 +179,80 @@ def main():
         state = window.get_full_property(screen.intern_atom('_NET_WM_STATE'), X.AnyPropertyType)
         sides = {screen.intern_atom(f'_NET_WM_STATE_MAXIMIZED_{side}') for side in ('HORZ', 'VERT')}
         check('the window opened maximized', state is not None and sides <= set(state.value))
+
+        check('the desktop is asked about animations', within(2, lambda: (
+            'org.gnome.desktop.interface', 'enable-animations') in Portal.asked))
+
+        # A window manager would hear this.
+        root, atom, place = screen.screen().root, screen.intern_atom, window.get_geometry()
+        root.change_attributes(event_mask=X.SubstructureNotifyMask)
+        xtest.fake_input(screen, X.MotionNotify, x=place.x + 400, y=place.y + 16)
+        for kind in (X.ButtonPress, X.ButtonRelease):
+            xtest.fake_input(screen, kind, 3)
+        screen.sync()
+
+        def menu_wanted():
+            while screen.pending_events():
+                event = screen.next_event()
+                if event.type == X.ClientMessage and event.client_type == atom('_GTK_SHOW_WINDOW_MENU'):
+                    return event.window == window and list(event.data[1][1:3]) == [place.x + 400, place.y + 16]
+            return False
+
+        check('a right-click on the title bar asks for the menu of the window', within(2, menu_wanted))
+        root.change_attributes(event_mask=0)
+
+        # A file from another program, which may tell its name late.
+        source = root.create_window(0, 0, 1, 1, 0, X.CopyFromParent)
+        files, selection = atom('text/uri-list'), atom('XdndSelection')
+        source.set_selection_owner(selection, X.CurrentTime)
+
+        def tell(kind, *data):
+            window.send_event(protocol.event.ClientMessage(window=window, client_type=atom(kind), data=(
+                32, [source.id, *data, *[0] * (4 - len(data))])))
+            screen.sync()
+
+        def asked_for_name():
+            while screen.pending_events():
+                event = screen.next_event()
+                if event.type == X.SelectionRequest:
+                    return event
+
+        def answer(request):
+            request.requestor.change_property(request.property, files, 8, (OUTPUT / 'film 2.mkv').as_uri().encode())
+            request.requestor.send_event(protocol.event.SelectionNotify(
+                time=request.time, requestor=request.requestor, selection=selection, target=files, property=request.property))
+            screen.sync()
+
+        def framed():
+            edge = window.get_image(9, place.height // 2, 1, 1, X.ZPixmap, 0xffffffff).data
+            return bytes(edge[:3]) == b'\xe8\x9b\xb7'
+
+        def hold():
+            tell('XdndEnter', 5 << 24, files)
+            tell('XdndPosition', 0, place.x + 400 << 16 | place.y + 300, 0, atom('XdndActionCopy'))
+            end = time.monotonic() + 2
+            while time.monotonic() < end:
+                if request := asked_for_name():
+                    return request
+                time.sleep(0.02)
+
+        answer(hold())
+        check('a frame shows while a file is held over the window', within(2, framed))
+        tell('XdndLeave')
+        check('and goes with the file', within(2, lambda: not framed()))
+        late = hold()
+        tell('XdndLeave')
+        answer(late)
+        check('a name that comes too late shows none', not within(1, framed))
+        # winit keeps that name until a drag leaves: LINUX-13 in docs/reviews/pending.md.
+        tell('XdndEnter', 5 << 24, files)
+        tell('XdndLeave')
+        time.sleep(0.5)
+        answer(hold())
+        check('the next file has one again', within(2, framed))
+        xtest.fake_input(screen, X.MotionNotify, x=place.x + 420, y=place.y + 300)
+        screen.sync()
+        check('and none is left once the pointer is back', within(2, lambda: not framed()))
 
         def press_keys(*names):
             codes = [screen.keysym_to_keycode(XK.string_to_keysym(name)) for name in names]
@@ -226,7 +314,7 @@ def main():
             if process:
                 process.terminate()
                 process.wait()
-        del name
+        del name, portal
         sys.exit(1 if failed else 0)
 
 

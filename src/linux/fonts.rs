@@ -90,6 +90,29 @@ mod tests {
     }
 
     #[test]
+    fn letters_stay_as_they_are_written() {
+        for file in std::fs::read_dir("assets/linux/inter").unwrap() {
+            let data = std::fs::read(file.unwrap().path()).unwrap();
+            let short = |at: usize| u16::from_be_bytes([data[at], data[at + 1]]);
+            let entry = data[12..]
+                .chunks(16)
+                .find(|entry| entry.starts_with(b"GSUB"));
+            let place = entry.unwrap()[8..12].try_into().unwrap();
+            let table = u32::from_be_bytes(place) as usize;
+            let features = table + usize::from(short(table + 6));
+            let mut seen = 0;
+            for at in (0..usize::from(short(features))).map(|index| features + 2 + 6 * index) {
+                if data[at..].starts_with(b"calt") {
+                    seen += 1;
+                    let feature = features + usize::from(short(at + 4));
+                    assert_eq!(short(feature + 2), 0, "-> would be an arrow");
+                }
+            }
+            assert!(seen > 0);
+        }
+    }
+
+    #[test]
     fn every_digit_is_as_wide_so_that_a_time_keeps_its_room() {
         let mut fonts = Collection::new(CollectionOptions {
             shared: false,

@@ -93,3 +93,18 @@ Findings that were put off, and what became of them. Pending does not mean accep
 - **Impact:** Chinese characters in that dialog have the Taiwanese shapes.
 - **Remedy:** none without a change in `rfd`.
 - **Why later:** the dialog works, and most desktops have a portal.
+
+## LINUX-13: A dropped file may open the one before it (P2, pre-existing, pending)
+
+- **Where:** winit 0.30.13, `platform_impl/linux/x11/event_processor.rs`, found on `eafe5e5`, `feat/linux-port`.
+- **When:** a file leaves the window before the program it came from has told its name. The late name stays in `dnd.result`, which `XdndEnter` does not clear, and `XdndPosition` then asks for no other. That no other is asked for was seen with the drag of `desktop_test.py`; that the earlier file opens is from reading.
+- **Impact:** the next file that is dropped shows no frame, and the earlier one opens in its place.
+- **Remedy:** clear the result when a drag enters. That needs a patched winit, or a fixed release, so it waits for a decision.
+
+## LINUX-14: A file that comes back at once shows no frame (P3, pending)
+
+- **Where:** `WindowEvent::HoveredFile` in `src/main.rs`. Base `eafe5e5`, branch `feat/linux-port`.
+- **When:** a dragged file leaves the window and is over it again within 0.3 s. It is taken for a name that came too late. From reading the code.
+- **Impact:** 放開以開啟 does not show until the file leaves once more. Dropping it works.
+- **Remedy:** ask where the pointer is as well, within that time.
+- **Why later:** it is rare, only the hint is missing, and clearing the name in winit for LINUX-13 may settle both.

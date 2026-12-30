@@ -5,7 +5,7 @@ use x11rb::{
     properties::{AspectRatio, WmSizeHints},
     protocol::{
         randr::ConnectionExt as _,
-        xproto::{AtomEnum, ConnectionExt as _, PropMode},
+        xproto::{AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask, PropMode},
     },
     rust_connection::RustConnection,
     wrapper::ConnectionExt as _,
@@ -142,6 +142,21 @@ pub fn keep_proportions(window: u32, size: Option<(i32, i32)>) {
         });
         let set = hints.set(connection, window, name).ok()?;
         set.check().ok()
+    });
+}
+
+/// Asks the window manager for its menu of this window, below the pointer.
+pub fn show_window_menu(window: u32) {
+    let _ = ask(|connection, root| {
+        let pointer = connection.query_pointer(root).ok()?.reply().ok()?;
+        let name = b"_GTK_SHOW_WINDOW_MENU";
+        let kind = connection.intern_atom(false, name).ok()?.reply().ok()?.atom;
+        // Every X server gives its first pointer the number 2.
+        let place = [2, pointer.root_x as u32, pointer.root_y as u32, 0, 0];
+        let message = ClientMessageEvent::new(32, window, kind, place);
+        let listeners = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
+        let sent = connection.send_event(false, root, listeners, message);
+        sent.ok()?.check().ok()
     });
 }
 
