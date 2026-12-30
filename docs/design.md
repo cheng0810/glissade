@@ -83,6 +83,10 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 
 **Switch:** a trail of light, `90deg, #a25cf0 0%, #ff8a70 50%, #ffcf86 100%`, that widens towards the bead, `#ffe59a` with a `#ffb46ecc` glow. This is the existing switch.
 
+### Fonts
+
+Latin letters and digits are in Segoe UI, Chinese is in Microsoft JhengHei UI. Windows chooses for what neither has, and for Chinese where JhengHei is not installed. Icons are from Segoe MDL2 Assets.
+
 ### Sizes
 
 Buttons in the control bar are 44 px high. Menu rows are 36 px high, and lower where the window has no room.

@@ -5,6 +5,7 @@ mod curtain;
 mod decoder;
 mod default_app;
 mod folder;
+mod fonts;
 mod gl;
 mod glass;
 mod jump;
@@ -1429,6 +1430,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             attributes.with_undecorated_shadow(true)
         })
         .select()?;
+    fonts::prefer(&mut slint::fontique_011::shared_collection());
     let ui = AppWindow::new()?;
     lang::choose(memory.settings.language);
     ui.global::<Look>().set_moves(panel::windows_moves());

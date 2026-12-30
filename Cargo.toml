@@ -11,7 +11,7 @@ self-test = []
 
 [dependencies]
 libloading = "0.8"
-slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2", "unstable-winit-030"] }
+slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2", "unstable-winit-030", "unstable-fontique-011"] }
 rfd = "0.15"
 # The version that Slint uses too.
 windows = { version = "0.62.2", default-features = false, features = ["std", "Foundation", "Media", "Win32_Foundation", "Win32_System_WinRT"] }

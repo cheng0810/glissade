@@ -1524,6 +1524,13 @@ fn button_steps() -> VecDeque<Step> {
         };
         400 => |t| { long(t); t.ui.set_left_text("\u{2212}0:25:28".into()); note(t, "narrow-en"); t.ui.invoke_repeat_part(); t.ui.set_framing(true); };
         400 => |t| { long(t); note(t, "frames"); };
+        100 => |t| {
+            let rooms = ["1:11:11", "1:44:44"].map(|time| {
+                t.ui.set_position_text(time.into());
+                t.ui.get_tools_room().to_string()
+            });
+            t.note("steady", rooms.join(" "));
+        };
     }
 }
 
