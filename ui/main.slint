@@ -450,7 +450,7 @@ export component AppWindow inherits Window {
             // In a menu the arrows go from row to row.
             if ((event.text == Key.UpArrow || event.text == Key.DownArrow) && !event.modifiers.control && !event.modifiers.alt) {
                 if (root.context-open && root.menu == 0) { context.step(event.text == Key.DownArrow, self.has-focus); return accept; }
-                if (root.menu != 0 && root.loaded) { if (self.has-focus) { Keyboard.asked += 1; } else { root.walk(event.text == Key.DownArrow); } return accept; }
+                if (root.menu != 0 && root.loaded) { if (self.has-focus) { Keyboard.asked += 1; } else if (!event.modifiers.shift) { root.walk(event.text == Key.DownArrow); } return accept; }
             }
             // Into what lies on top, before all else.
             if (event.text == Key.Tab && self.has-focus && !event.modifiers.shift && !Keyboard.walking) {
@@ -796,7 +796,7 @@ export component AppWindow inherits Window {
         if root.menu == 5 && root.loaded: Listing {
             PictureMenu {
                 x: root.menu-x; y: root.menu-y; solid: root.menu-solid;
-                view: root.view;
+                view: root.view; film: root.title;
                 adjust(view) => { root.adjust-view(view); }
             }
         }

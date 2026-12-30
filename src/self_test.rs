@@ -762,6 +762,13 @@ fn keyboard_steps() -> VecDeque<Step> {
             ring(t, "list.first");
             t.key("\u{f701}");
             t.key("\u{f701}");
+            // With Shift they do nothing here, where it would turn Tab round.
+            let shift = SharedString::from("\u{10}");
+            let held = WindowEvent::KeyPressed { text: shift.clone() };
+            t.ui.window().dispatch_event(held);
+            t.key("\u{f700}");
+            let released = WindowEvent::KeyReleased { text: shift };
+            t.ui.window().dispatch_event(released);
             t.key(TAB);
         };
         200 => |t| t.key(ENTER);

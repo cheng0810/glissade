@@ -183,6 +183,9 @@ export component FilmList inherits DarkGlass {
     property <int> landing;
     // The next press takes the order back, for a moment.
     property <bool> asked;
+    property <int> count: root.films.length;
+    changed count => { root.asked = false; }
+    changed now => { root.asked = false; }
     Timer { interval: 5s; running: root.asked; triggered => { root.asked = false; } }
     // A long list goes on while a film is held at its edge.
     Timer {
