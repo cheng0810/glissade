@@ -796,6 +796,8 @@ impl Player {
                     && self.memory.borrow().settings.hardware
                 {
                     let path = PathBuf::from(&*self.path.borrow());
+                    // It has not been played yet, so its place stays as it was kept.
+                    self.ready.set(false);
                     self.reconnect(&path);
                 }
                 let tracks = |kind: &str| -> Vec<&Value> {
