@@ -1401,7 +1401,7 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
                     handler.open(path);
                 }
             }
-            // The default player may have been chosen in Windows meanwhile.
+            // The default player may have been chosen elsewhere meanwhile.
             WindowEvent::Focused(true) => {
                 if let Some(ui) = handler.ui.upgrade()
                     && ui.get_settings_open()

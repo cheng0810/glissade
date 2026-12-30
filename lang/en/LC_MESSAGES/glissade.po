@@ -425,5 +425,11 @@ msgstr "End"
 msgid "預設播放器"
 msgstr "Default player"
 
+msgid "設為預設"
+msgstr "Make default"
+
+msgid "已設為預設"
+msgstr "Is the default"
+
 msgid "開啟 Windows 設定"
 msgstr "Open Windows settings"

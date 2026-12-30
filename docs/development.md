@@ -30,13 +30,15 @@ cargo build --release --locked
 
 `packaging/linux/install.sh` puts the release build into `~/.local` and the menu, and `packaging/linux/install.sh --remove` takes it out again.
 
-`fetch-mpv.sh` builds the same mpv and FFmpeg commits as the Windows library, in `packaging/linux/mpv.Dockerfile`. `JOBS` sets how many compilers run in each of its parallel stages. `cargo test --locked` runs the unit tests, and `python3 drag_test.py` checks clicks after the window was dragged, full screen, the proportions of the small window, and restoring the window. `python3 desktop_test.py` checks the media keys, that the screen stays on, and opening maximized, on a message bus of its own. The other scripts here are for Windows. [Review findings](reviews/pending.md) lists known defects.
+`fetch-mpv.sh` builds the same mpv and FFmpeg commits as the Windows library, in `packaging/linux/mpv.Dockerfile`. `JOBS` sets how many compilers run in each of its parallel stages. `cargo test --locked` runs the unit tests, and `python3 drag_test.py` checks clicks after the window was dragged, full screen, the proportions of the small window, and restoring the window. `python3 desktop_test.py` checks the media keys, that the screen stays on, opening maximized, the news of a version, and becoming the default player, on a message bus and in a home of its own. The other scripts here are for Windows. [Review findings](reviews/pending.md) lists known defects.
 
 The icons come from `assets/linux/glissade-icons.ttf`, registered under the name of the Windows font. A test fails when `ui/` uses an icon that it lacks; add it to `assets/linux/icons.py`.
 
 A module that differs as a whole is in `src/linux/`, and `src/main.rs` chooses it. Smaller differences are beside each other in one file. Saved files are in `~/.config/glissade`.
 
-Not done yet: media keys, keeping the screen on, looking for updates, being the default player, the proportions of the mini window while an edge is dragged, and the window that shows a picture before OpenGL is ready.
+A new version is found with curl or wget, and its page opens in the browser: nothing installs itself. The button for the default player uses `xdg-mime`, and only shows when Glissade is in the menu.
+
+Not done yet: the window that shows a picture before OpenGL is ready.
 
 ## Commands
 
@@ -70,7 +72,7 @@ Run them from the root of the repository.
 | `src/glass.rs`, `src/gl.rs` | The blurred video behind panels and in the bars |
 | `src/preview.rs` | Timeline pictures, from a second mpv on its own thread |
 | `src/subtitles.rs` | What subtitles are called, their order in the menu, and the place of a second one |
-| `src/default_app.rs` | Whether Glissade is the default player, read when the settings open or the window becomes active with them open. Glissade never changes it |
+| `src/default_app.rs` | Whether Glissade is the default player, read when the settings open or the window becomes active with them open. Glissade never changes it in Windows, and in Linux only when its button is pressed |
 | `ui/tools.slint` | What the bar shows for repeating a part and for single frames |
 | `src/jump.rs` | Jumps by digit and on the timeline, and the way back from them |
 | `src/repeat.rs` | The part of a film that repeats, and its marks |

@@ -177,6 +177,8 @@ export component SettingsPanel inherits DarkGlass {
     callback forget-films;
     callback reset-keys;
     in property <bool> offer-default-app;
+    in property <bool> sets-default-app;
+    in property <bool> is-default-app;
     callback open-default-apps;
     property <bool> advanced;
     property <bool> asked;
@@ -300,7 +302,7 @@ export component SettingsPanel inherits DarkGlass {
             }
             if root.tab == 5: VerticalLayout {
                 SegmentRow { label: @tr("語言"); options: [@tr("自動"), "\u{4e2d}\u{6587}", "English"]; index: root.s.language; chosen(i) => { root.s.language = i; root.apply(); } }
-                if root.offer-default-app: Row { label: @tr("預設播放器"); Middle { Chip { label: @tr("預設播放器"); text: @tr("開啟 Windows 設定"); ink: Look.action; clicked => { root.open-default-apps(); } } } }
+                if root.offer-default-app: Row { label: @tr("預設播放器"); Middle { Chip { label: @tr("預設播放器"); text: root.is-default-app ? @tr("已設為預設") : root.sets-default-app ? @tr("設為預設") : @tr("開啟 Windows 設定"); ink: root.is-default-app ? Look.text : Look.action; clicked => { if (!root.is-default-app) { root.open-default-apps(); } } } } }
                 SwitchRow { label: @tr("記住視窗大小和位置"); on: root.s.remember-window; toggled => { root.s.remember-window = !root.s.remember-window; root.apply(); } }
                 SwitchRow { label: @tr("新影片開在同一個視窗"); on: root.s.single-window; toggled => { root.s.single-window = !root.s.single-window; root.apply(); } }
                 StepperRow { label: @tr("全螢幕控制列收起"); text: tenths(root.s.idle); stepped(by) => { root.s.idle = clamp(round(root.s.idle * 10 + by * 2) / 10, 0.4, 10); root.apply(); } reset => { root.s.idle = 1.2; root.apply(); } }

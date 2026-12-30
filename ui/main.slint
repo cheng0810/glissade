@@ -81,6 +81,10 @@ export component AppWindow inherits Window {
     Timer { interval: 300ms; running: root.framing && root.playing; triggered => { root.framing = false; } }
     // Whether another program opens films, so that the settings say where to change it.
     in property <bool> offer-default-app;
+    // Whether the button makes the choice itself, instead of leading to where it is made.
+    in property <bool> sets-default-app;
+    // It was made just now.
+    in property <bool> is-default-app;
     callback check-default-app();
     callback open-default-apps();
     in property <float> volume: 100;
@@ -700,7 +704,7 @@ export component AppWindow inherits Window {
             pictures-text: root.pictures-text; version: root.version;
             update: root.update-words; update-hint: root.update-hint;
             go-on-with-update => { root.go-on-with-update(); }
-            offer-default-app: root.offer-default-app;
+            offer-default-app: root.offer-default-app; sets-default-app: root.sets-default-app; is-default-app: root.is-default-app;
             open-default-apps => { root.open-default-apps(); }
             apply => { root.apply-settings(); }
             close => { root.settings-open = false; }
