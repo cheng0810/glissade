@@ -24,6 +24,8 @@ windows = { version = "0.62.2", default-features = false, features = ["std", "Fo
 slint = { version = "=1.18.1", default-features = false, features = ["backend-winit-x11", "unstable-fontique-011"] }
 # The version that winit uses too.
 x11rb = { version = "0.13", default-features = false, features = ["randr"] }
+# The version that Slint uses too.
+zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 
 [build-dependencies]
 slint-build = "=1.18.1"

@@ -39,11 +39,26 @@ Findings that were put off, and what became of them. Pending does not mean accep
 - **Remedy:** let the sky reach a little further below the hill. The pale edge at the sides would then get a little longer.
 - **Why later:** it cannot be seen.
 
-## LINUX-6: A maximized window opens restored the next time (P3, pre-existing, pending)
+## LINUX-6: A maximized window opens restored the next time (P3, pre-existing, fixed)
 
+- **Fixed:** the window is marked as maximized before it is shown. Checked by `desktop_test.py`.
 - **Where:** `restore` and `put` in `src/window_state.rs`. Base `24997b7`, branch `feat/linux-port`.
 - **When:** Glissade is closed while maximized, on GNOME under X11. Four of four times when started with such a `window.txt`, also in the build before.
-- **Cause:** not looked into. `window.txt` says maximized, the window opens at its size, and closing it then forgets the choice.
+- **Cause:** winit asks the window manager, which does not listen before it knows the window. Closing the window at its size then forgets the choice.
 - **Impact:** the window has to be maximized again after every start. It shows more since LINUX-4 was fixed. Before, the maximized size was often noted as the usual one, and GNOME maximizes a window that large.
-- **Remedy:** find out where the request is lost.
-- **Why later:** outside the change that was reviewed.
+
+## LINUX-7: The screen may go off when the desktop's service starts again during a film (P3, pending)
+
+- **Where:** `pass_on` in `src/linux/awake.rs`. Base `53b8145`, branch `feat/linux-port`.
+- **When:** the owner of `org.freedesktop.ScreenSaver` starts again while a film plays. Seen on a bus of its own: no new wish came within 3 seconds. From reading the code, the same goes for a service that is not there yet when the film starts.
+- **Impact:** the screen can go off or lock until the film is paused and played again.
+- **Remedy:** watch who owns the name, and ask a new owner again while a film plays.
+- **Why later:** the service rarely starts again during a film.
+
+## LINUX-8: Films whose names are not valid UTF-8 do not open (P3, pre-existing, pending)
+
+- **Where:** paths go through `to_string_lossy`, for example in `Player::open` in `src/main.rs`. Base `53b8145`, branch `feat/linux-port`.
+- **When:** a Linux file name has bytes that are not UTF-8, as from an old archive. One such film never got as far as offering a player to the desktop. The cause is from reading the code.
+- **Impact:** the film has to be renamed first.
+- **Remedy:** keep paths as the system gives them, also in the saved files.
+- **Why later:** rare, and it changes much shared code.

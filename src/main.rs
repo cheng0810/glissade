@@ -1620,6 +1620,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             RenderingState::RenderingSetup => match Video::new(mpv.clone(), graphics) {
                 Ok(video) => {
                     if let Some(ui) = weak.upgrade() {
+                        // The window is there by now, and not shown yet.
+                        #[cfg(target_os = "linux")]
+                        if placement.is_some_and(|placement| placement.maximized)
+                            && let Some(window) = title_bar::handle(&ui)
+                        {
+                            desktop::open_maximized(window as usize as u32);
+                        }
                         ui.global::<Look>().set_able(video.has_glass());
                     }
                     *slot.borrow_mut() = Some(video);

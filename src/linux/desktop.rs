@@ -4,9 +4,10 @@ use x11rb::{
     connection::Connection,
     protocol::{
         randr::ConnectionExt as _,
-        xproto::{AtomEnum, ConnectionExt as _},
+        xproto::{AtomEnum, ConnectionExt as _, PropMode},
     },
     rust_connection::RustConnection,
+    wrapper::ConnectionExt as _,
 };
 
 thread_local! {
@@ -108,6 +109,24 @@ fn common(first: Rect, second: Rect) -> Rect {
     } else {
         first
     }
+}
+
+/// Lets a window that is not on the screen yet open maximized. What winit asks for then is lost,
+/// because window managers only listen to that once they know the window.
+pub fn open_maximized(window: u32) {
+    let _ = ask(|connection, _| {
+        let atom = |name: &[u8]| Some(connection.intern_atom(false, name).ok()?.reply().ok()?.atom);
+        let sides = [
+            atom(b"_NET_WM_STATE_MAXIMIZED_HORZ")?,
+            atom(b"_NET_WM_STATE_MAXIMIZED_VERT")?,
+        ];
+        let state = atom(b"_NET_WM_STATE")?;
+        connection
+            .change_property32(PropMode::APPEND, window, state, AtomEnum::ATOM, &sides)
+            .ok()?
+            .check()
+            .ok()
+    });
 }
 
 #[cfg(test)]
