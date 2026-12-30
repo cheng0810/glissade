@@ -21,8 +21,8 @@
   #define Packing "lzma2"
 #endif
 #define ProgId RegistryName + ".Video"
-; Not .ts and .mts: most files with those names are TypeScript, and Windows might offer Glissade for them.
-#dim Extensions[17] {"mkv", "mp4", "m4v", "webm", "mov", "avi", "wmv", "flv", "m2ts", "mpg", "mpeg", "asf", "rmvb", "rm", "3gp", "ogv", "vob"}
+; All that Glissade plays. TypeScript also uses .ts and .mts, but this only offers Glissade for them.
+#dim Extensions[19] {"mkv", "mp4", "m4v", "webm", "mov", "avi", "wmv", "flv", "ts", "m2ts", "mpg", "mpeg", "mts", "asf", "rmvb", "rm", "3gp", "ogv", "vob"}
 #define Capabilities "Software\" + RegistryName + "\Capabilities"
 
 [Setup]

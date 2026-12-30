@@ -9,7 +9,7 @@
 | Portable ZIP | Extract the whole archive and run `glissade.exe`. Keep the `mpv` folder beside it | Close Glissade and extract the new ZIP into a new folder | Delete the folder, and `%LOCALAPPDATA%\Glissade` |
 | Setup EXE | Run the installer, then open Glissade from the Start menu | Choose **Update** in Glissade, or close it and run the newer installer | Windows Settings → Apps → Glissade → Uninstall |
 
-The installer is for the current user and needs no administrator. Its usual folder is `%LOCALAPPDATA%\Programs\Glissade`. It adds Glissade to **Open with** and Default apps for the videos it plays, and never changes a default. `.ts` and `.mts` are left out, because those files are mostly TypeScript. Uninstalling also deletes the settings and the positions of films.
+The installer is for the current user and needs no administrator. Its usual folder is `%LOCALAPPDATA%\Programs\Glissade`. It adds Glissade to **Open with** and Default apps for the videos it plays, and never changes a default. That includes `.ts` and `.mts`, which TypeScript uses as well. Uninstalling also deletes the settings and the positions of films.
 
 The packages are unsigned, so Windows may show a warning.
 

@@ -87,10 +87,10 @@ def registry_value(key, name=''):
 
 
 def supported_extensions():
-    """All that Glissade plays but .ts and .mts, which are TypeScript more often."""
+    """All that Glissade plays."""
     source = (ROOT / 'src/main.rs').read_text(encoding='utf-8')
     videos = re.search(r'const VIDEOS: [^=]*= \[(.*?)\];', source, re.S)[1]
-    return sorted(set(re.findall(r'"([a-z0-9]+)"', videos)) - {'ts', 'mts'})
+    return sorted(set(re.findall(r'"([a-z0-9]+)"', videos)))
 
 
 def default_handlers():
@@ -277,7 +277,7 @@ def main():
     real_settings = Path(os.environ['LOCALAPPDATA']) / 'Glissade/window.txt'
     had_settings = real_settings.exists()
     keys_before = extension_keys()
-    assert len(handlers_before) == 17, 'Update the installer when supported formats change'
+    assert len(handlers_before) == 19, 'Update the installer when supported formats change'
     try:
         for iteration in range(2):
             run([str(setup), *common, f'/DIR={install_dir}', f'/LOG={scratch / ("install-"+str(iteration)+".log")}'],
