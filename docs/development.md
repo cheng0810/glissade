@@ -30,7 +30,7 @@ cargo build --release --locked
 
 `packaging/linux/install.sh` puts the release build into `~/.local` and the menu, and `packaging/linux/install.sh --remove` takes it out again.
 
-`fetch-mpv.sh` builds the same mpv and FFmpeg commits as the Windows library, in `packaging/linux/mpv.Dockerfile`. `JOBS` sets how many compilers run in each of its parallel stages. `cargo test --locked` runs the unit tests, and `python3 drag_test.py` checks clicks after the window was dragged, and full screen. The other scripts here are for Windows. [Review findings](reviews/pending.md) lists known defects.
+`fetch-mpv.sh` builds the same mpv and FFmpeg commits as the Windows library, in `packaging/linux/mpv.Dockerfile`. `JOBS` sets how many compilers run in each of its parallel stages. `cargo test --locked` runs the unit tests, and `python3 drag_test.py` checks clicks after the window was dragged, full screen, and restoring the window. The other scripts here are for Windows. [Review findings](reviews/pending.md) lists known defects.
 
 The icons come from `assets/linux/glissade-icons.ttf`, registered under the name of the Windows font. A test fails when `ui/` uses an icon that it lacks; add it to `assets/linux/icons.py`.
 

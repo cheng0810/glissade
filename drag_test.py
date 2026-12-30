@@ -1,7 +1,8 @@
-"""The window under X11, after a drag and in full screen: python3 drag_test.py [glissade]
+"""The window under X11, after a drag, in full screen and restored: python3 drag_test.py [glissade]
 
 Under X11 the window manager takes the pointer for a drag and keeps the release of the button. This
-plays that part on a screen of its own. No frame of the system may show around full screen either. Needs Xvfb, FFmpeg and python-xlib, and takes 20 seconds.
+plays that part on a screen of its own. No frame of the system may show
+around full screen, and a restored window must not count as maximized. Needs Xvfb, FFmpeg and python-xlib, and takes 20 seconds.
 """
 import os
 from pathlib import Path
@@ -11,7 +12,7 @@ import sys
 import threading
 import time
 
-from Xlib import X, display
+from Xlib import X, display, protocol
 from Xlib.ext import xtest
 
 ROOT = Path(__file__).resolve().parent
@@ -129,6 +130,26 @@ def main():
             user.sync()
             time.sleep(0.6)
             check(f'no system frame after {name} full screen', not framed(user.screen().root))
+
+        window = next(child for child in user.screen().root.query_tree().children
+                      if 'glissade' in (child.get_wm_class() or ()))
+        state, atom = user.intern_atom('_NET_WM_STATE'), user.intern_atom('ATOM')
+        maximized = [user.intern_atom(f'_NET_WM_STATE_MAXIMIZED_{side}') for side in ('HORZ', 'VERT')]
+        # The size comes first, as with GNOME.
+        for width, states in ((1400, maximized), (1152, [])):
+            window.configure(width=width)
+            user.sync()
+            time.sleep(0.04)
+            window.change_property(state, atom, 32, states)
+            user.sync()
+            time.sleep(0.6)
+        window.send_event(protocol.event.ClientMessage(
+            window=window, client_type=user.intern_atom('WM_PROTOCOLS'),
+            data=(32, [user.intern_atom('WM_DELETE_WINDOW'), X.CurrentTime, 0, 0, 0])))
+        user.sync()
+        glissade.wait(5)
+        place = (OUTPUT / 'data/window.txt').read_text().split()
+        check(f'a restored window is remembered as such: {" ".join(place)}', place[2:] == ['1152', '756', '0'])
     finally:
         for process in (glissade, server):
             if process:

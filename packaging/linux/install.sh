@@ -7,10 +7,10 @@ data=${XDG_DATA_HOME:-$HOME/.local/share}
 program=$HOME/.local/lib/glissade
 command=$HOME/.local/bin/glissade
 entry=$data/applications/glissade.desktop
-icon=$data/icons/hicolor/scalable/apps/glissade.svg
+icons=$data/icons/hicolor/scalable/apps
 case ${1:-} in
 --remove)
-    rm -f "$command" "$entry" "$icon" "$program/glissade" "$program/mpv/libmpv.so.2"
+    rm -f "$command" "$entry" "$icons"/glissade.svg "$icons"/glissade-[0-9]*.svg "$program/glissade" "$program/mpv/libmpv.so.2"
     rmdir "$program/mpv" "$program" 2> /dev/null || true
     echo 'Glissade was removed. Its settings are still in ~/.config/glissade.'
     ;;
@@ -36,6 +36,9 @@ case ${1:-} in
     mv "$program/mpv/libmpv.so.2.new" "$program/mpv/libmpv.so.2"
     mkdir -p "$(dirname "$command")" "$(dirname "$entry")"
     ln -sfn "$program/glissade" "$command"
+    # A running desktop goes on showing the old picture of a name, so another picture gets another.
+    icon=$icons/glissade-$(cksum < "$picture" | cut -d ' ' -f 1).svg
+    rm -f "$icons"/glissade.svg "$icons"/glissade-[0-9]*.svg
     install -Dm644 "$picture" "$icon"
     # Desktops may not look for programs in ~/.local/bin.
     # A running desktop does not look for new icons by their name.

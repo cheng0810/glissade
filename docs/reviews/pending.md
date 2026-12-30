@@ -23,14 +23,13 @@ Findings that were put off, and what became of them. Pending does not mean accep
 - **When:** the build script runs again on Linux while that Glissade is open. It writes into the library in use, and copies it every time because the copy has another date.
 - **Impact:** development only. The installer replaces files instead.
 
-## LINUX-4: Leaving the mini window sometimes maximizes (P3, pre-existing, pending)
+## LINUX-4: Leaving the mini window sometimes maximizes (P3, pre-existing, fixed)
 
+- **Fixed:** outside Windows the state of the window is read 100 ms after its last move or change of size, when it is settled. Checked by `drag_test.py`.
 - **Where:** `Tracker::update` in `src/window_state.rs`. Base `b9b3fa7`, branch `feat/linux-port`.
 - **When:** on GNOME under X11 a maximized window enters and leaves full screen, is restored, enters full screen again, then the mini window, and leaves that. Seen in two of four runs, in one of them five of five times.
-- **Cause, not confirmed:** the size arrives before the window counts as restored, so the tracker notes it as still maximized.
+- **Cause:** the size arrives before the window counts as restored, so the tracker notes it as still maximized.
 - **Impact:** the window opens maximized instead of at its size. Restoring it again helps.
-- **Remedy:** read the state again a moment after the size changed.
-- **Why later:** intermittent, and outside the change that was reviewed.
 
 ## LINUX-5: The smallest icons are not quite opaque where sky and hill meet (P3, pending)
 
@@ -39,3 +38,12 @@ Findings that were put off, and what became of them. Pending does not mean accep
 - **Impact:** some pixels are slightly lighter or darker. No line shows, even enlarged.
 - **Remedy:** let the sky reach a little further below the hill. The pale edge at the sides would then get a little longer.
 - **Why later:** it cannot be seen.
+
+## LINUX-6: A maximized window opens restored the next time (P3, pre-existing, pending)
+
+- **Where:** `restore` and `put` in `src/window_state.rs`. Base `24997b7`, branch `feat/linux-port`.
+- **When:** Glissade is closed while maximized, on GNOME under X11. Four of four times when started with such a `window.txt`, also in the build before.
+- **Cause:** not looked into. `window.txt` says maximized, the window opens at its size, and closing it then forgets the choice.
+- **Impact:** the window has to be maximized again after every start. It shows more since LINUX-4 was fixed. Before, the maximized size was often noted as the usual one, and GNOME maximizes a window that large.
+- **Remedy:** find out where the request is lost.
+- **Why later:** outside the change that was reviewed.

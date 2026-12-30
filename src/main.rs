@@ -87,6 +87,9 @@ const KEPT_PREVIEWS: usize = 128;
 const CHAPTER_ROOM: (f64, f64) = (84., 47.);
 /// How many films the start screen offers to go on with.
 const SHOWN_UNFINISHED: usize = 2;
+/// How long after the last move or change of size the window is what it will be.
+#[cfg(target_os = "linux")]
+const SETTLED: Duration = Duration::from_millis(100);
 /// How often the state is kept while playing, in case Glissade does not end properly.
 const SAVE: Duration = Duration::from_secs(30);
 const LIBRARY: &str = if cfg!(windows) {
@@ -1309,10 +1312,27 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
     });
 
     let handler = player.clone();
-    ui.window().on_winit_window_event(move |window, event| {
+    #[cfg(target_os = "linux")]
+    let settled = slint::Timer::default();
+    ui.window().on_winit_window_event(move |_, event| {
         #[cfg(target_os = "linux")]
-        if matches!(event, WindowEvent::MouseInput { .. }) {
-            title_bar::button_used();
+        match event {
+            WindowEvent::MouseInput { .. } => title_bar::button_used(),
+            // Under X11 a window has its new size before it counts as maximized or restored.
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+                let handler = handler.clone();
+                settled.start(slint::TimerMode::SingleShot, SETTLED, move || {
+                    if let Some(ui) = handler.ui.upgrade() {
+                        handler.note_place(&ui);
+                        note_maximized(&ui);
+                        // Slint read it too early as well, and would not maximize or restore.
+                        if !ui.window().is_minimized() {
+                            ui.window().set_maximized(ui.get_window_maximized());
+                        }
+                    }
+                });
+            }
+            _ => {}
         }
         match event {
             // Windows also reports a pointer that did not move.
@@ -1380,22 +1400,29 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
                     ui.invoke_stop_hurry();
                 }
             }
+            #[cfg(windows)]
             WindowEvent::Moved(_) => {
                 if let Some(ui) = handler.ui.upgrade() {
                     handler.note_place(&ui);
                 }
             }
+            #[cfg(windows)]
             WindowEvent::Resized(_) => {
                 if let Some(ui) = handler.ui.upgrade() {
                     handler.note_place(&ui);
-                    let maximized = window.with_winit_window(|window| window.is_maximized());
-                    ui.set_window_maximized(maximized.unwrap_or(false));
+                    note_maximized(&ui);
                 }
             }
             _ => {}
         }
         EventResult::Propagate
     });
+}
+
+fn note_maximized(ui: &AppWindow) {
+    let window = ui.window();
+    let maximized = window.with_winit_window(|window| window.is_maximized());
+    ui.set_window_maximized(maximized.unwrap_or(false));
 }
 
 /// Shows other rows. As many as before keep their places, and one of them the keyboard.
