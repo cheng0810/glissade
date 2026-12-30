@@ -193,7 +193,13 @@ fn decode(
     if shared.closed() || Instant::now() >= until {
         return None;
     }
-    engine.mpv.observe("track-list");
+    // Asking mpv would hold up both sides: it may be waiting for its next picture to be taken, and
+    // gives up only after 0.2 seconds. So it tells these by itself.
+    for name in ["track-list", "video-params", "time-pos"] {
+        engine.mpv.observe(name);
+    }
+    let (mut params, mut position) = (Value::None, None);
+    let (mut taken, mut shown) = (false, false);
     engine.mpv.command(&["loadfile", &film.path]);
     while !shared.closed() && Instant::now() < until {
         while let Some(event) = engine.mpv.next_event() {
@@ -207,25 +213,31 @@ fn decode(
                         return None;
                     }
                 }
+                Event::Changed(name, value) if name == "video-params" => params = value,
+                Event::Changed(name, value) if name == "time-pos" => position = value.number(),
+                Event::Restarted => shown = true,
                 _ => {}
             }
         }
         if engine.update() & UPDATE_FRAME != 0 {
-            // mpv answers nothing until its picture is taken. It can be drawn again.
+            // mpv goes on only once its picture is taken. It can be drawn again.
             engine.draw(2, 2)?;
-            let number = |name: &str| engine.mpv.read(name).parse::<f64>().unwrap_or(0.);
+            taken = true;
+        }
+        // The place where the player goes on may be told a little later than the picture.
+        let there = film.position <= 0.
+            || position.is_some_and(|at: f64| (at - film.position).abs() <= 0.15);
+        let size = params.get("dw").number().zip(params.get("dh").number());
+        if let Some(size) = size
+            && taken
+            && shown
+            && there
+        {
             // This would show other colors than the player does, or lie on its side.
-            let gamma = engine.mpv.read("video-params/gamma");
-            if ["pq", "hlg"].contains(&gamma.as_str()) || number("video-params/rotate") != 0. {
+            let gamma = params.get("gamma").text().unwrap_or("");
+            if ["pq", "hlg"].contains(&gamma) || params.get("rotate").number().unwrap_or(0.) != 0. {
                 return None;
             }
-            if film.position > 0. {
-                let at = number("time-pos");
-                if !at.is_finite() || (at - film.position).abs() > 0.15 {
-                    return None;
-                }
-            }
-            let size = (number("dwidth"), number("dheight"));
             let room = (ROOM.0.min(size.0), ROOM.1.min(size.1));
             if let Some((width, height)) = fit(size, room) {
                 let picture = engine.draw(width, height)?;
