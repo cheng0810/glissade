@@ -1,5 +1,5 @@
 //! What Glissade keeps between launches: `settings.txt`, and where each film stopped in `films.txt`.
-use crate::{Settings, View, keys::Keys, settings, view};
+use crate::{Settings, View, folder::same, keys::Keys, settings, view};
 use std::{fmt::Write, path::PathBuf};
 
 const KEPT_FILMS: usize = 300;
@@ -181,7 +181,7 @@ impl Memory {
     /// Forgets everything about one film, until `put_back`.
     pub fn take_out(&mut self, path: &str) {
         let mut films = self.films.iter();
-        if let Some(place) = films.position(|film| film.path.eq_ignore_ascii_case(path)) {
+        if let Some(place) = films.position(|film| same(&film.path, path)) {
             self.taken_out = Some((place, self.films.remove(place)));
         }
     }
@@ -192,7 +192,7 @@ impl Memory {
             return;
         };
         let mut films = self.films.iter();
-        if !films.any(|other| other.path.eq_ignore_ascii_case(&film.path)) {
+        if !films.any(|other| same(&other.path, &film.path)) {
             self.films.insert(place.min(self.films.len()), film);
             self.films.truncate(KEPT_FILMS);
         }
@@ -202,7 +202,7 @@ impl Memory {
     pub fn film(&self, path: &str) -> (f64, f64) {
         self.films
             .iter()
-            .find(|film| film.path.eq_ignore_ascii_case(path))
+            .find(|film| same(&film.path, path))
             .map_or((0., 0.), |film| (film.position, film.delay))
     }
 
@@ -210,7 +210,7 @@ impl Memory {
     pub fn view(&self, path: &str) -> View {
         let mut films = self.films.iter();
         films
-            .find(|film| film.path.eq_ignore_ascii_case(path))
+            .find(|film| same(&film.path, path))
             .map_or_else(view::usual, |film| film.view.clone())
     }
 
@@ -218,7 +218,7 @@ impl Memory {
     pub fn subtitles(&self, path: &str) -> String {
         let mut films = self.films.iter();
         films
-            .find(|film| film.path.eq_ignore_ascii_case(path))
+            .find(|film| same(&film.path, path))
             .map_or_else(String::new, |film| film.subtitles.clone())
     }
 
@@ -233,7 +233,7 @@ impl Memory {
     pub fn progress(&self, path: &str) -> (f64, f64, bool) {
         let mut films = self.films.iter();
         films
-            .find(|film| film.path.eq_ignore_ascii_case(path))
+            .find(|film| same(&film.path, path))
             .map_or((0., 0., false), |film| {
                 (film.position, film.duration, film.seen)
             })
@@ -259,8 +259,7 @@ impl Memory {
         ended: bool,
     ) {
         let seen = ended || position == 0. && self.progress(path).2;
-        self.films
-            .retain(|film| !film.path.eq_ignore_ascii_case(path));
+        self.films.retain(|film| !same(&film.path, path));
         if position > 0. || delay != 0. || view != view::usual() || seen || !subtitles.is_empty() {
             let path = path.to_owned();
             self.films.insert(
@@ -308,6 +307,28 @@ impl Memory {
 mod tests {
     use super::*;
 
+    /// The same file on Windows, where the case of letters makes no difference.
+    fn other_case(path: &str) -> String {
+        if cfg!(windows) {
+            path.to_uppercase()
+        } else {
+            path.to_owned()
+        }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn films_whose_names_differ_in_case_are_kept_apart() {
+        let mut memory = Memory::parse(None, Default::default());
+        memory.keep_film("/v/A/1.mkv", 60., 0., 200., view::usual(), "#2", false);
+        memory.keep_film("/v/a/1.mkv", 90., 0., 200., view::usual(), "", false);
+        assert_eq!(memory.film("/v/A/1.mkv"), (60., 0.));
+        assert_eq!(memory.film("/v/a/1.mkv"), (90., 0.));
+        assert_eq!(memory.subtitles("/v/A/1.mkv"), "#2");
+        memory.take_out("/v/a/1.mkv");
+        assert_eq!(memory.film("/v/A/1.mkv"), (60., 0.));
+    }
+
     #[test]
     fn films_and_choices_survive_saving() {
         let mut memory = Memory::parse(None, Default::default());
@@ -347,9 +368,9 @@ mod tests {
         assert_eq!(read.films, memory.films);
         assert_eq!(read.settings, memory.settings);
         assert_eq!(read.keys, memory.keys);
-        assert_eq!(read.film("c:\\A.mkv"), (61.5, -0.5));
+        assert_eq!(read.film(&other_case("C:\\a.mkv")), (61.5, -0.5));
         assert_eq!(read.film("C:\\b.mkv"), (0., 0.));
-        assert_eq!(read.subtitles("c:\\a.mkv"), "#2|a.srt");
+        assert_eq!(read.subtitles(&other_case("C:\\a.mkv")), "#2|a.srt");
         assert_eq!(read.languages, ["English", "日本語"]);
         // Seen to the end, with subtitles in time: nothing to keep.
         memory.keep_film("C:\\a.mkv", 0., 0., 200., view::usual(), "", false);
@@ -385,7 +406,7 @@ mod tests {
             memory.keep_film(name, 60., 0.5, 200., view::usual(), "", false);
         }
         let all = memory.films.clone();
-        memory.take_out("c:\\B.mkv");
+        memory.take_out(&other_case("C:\\b.mkv"));
         assert_eq!(memory.film("C:\\b.mkv"), (0., 0.));
         assert!(!memory.texts().1.contains("b.mkv"));
         // One that is not there changes nothing, not even what can be put back.
@@ -396,7 +417,15 @@ mod tests {
         assert_eq!(memory.films, all);
         // What was seen meanwhile counts.
         memory.take_out("C:\\b.mkv");
-        memory.keep_film("C:\\B.mkv", 90., 0., 200., view::usual(), "", false);
+        memory.keep_film(
+            &other_case("C:\\b.mkv"),
+            90.,
+            0.,
+            200.,
+            view::usual(),
+            "",
+            false,
+        );
         memory.put_back();
         assert_eq!(memory.films.len(), 3);
         assert_eq!(memory.film("C:\\b.mkv"), (90., 0.));

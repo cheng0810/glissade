@@ -176,9 +176,7 @@ impl Player {
             return;
         };
         // The mark in the list follows a little later.
-        let current = path
-            .to_string_lossy()
-            .eq_ignore_ascii_case(&self.path.borrow());
+        let current = folder::same(&path.to_string_lossy(), &self.path.borrow());
         let (row, length) = self.film_row(path, current);
         ui.get_list_rows().set_row_data(index, row);
         let mut lengths = self.list_lengths.borrow_mut();

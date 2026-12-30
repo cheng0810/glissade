@@ -1,6 +1,7 @@
 //! Hands a video to the window that is already open, through a socket that only this user can reach.
 use crate::memory;
 use std::{
+    fs::File,
     hash::{DefaultHasher, Hash, Hasher},
     io::{Read, Write},
     os::unix::net::{UnixListener, UnixStream},
@@ -34,25 +35,27 @@ fn send(address: &Path, video: &str) -> bool {
     UnixStream::connect(address).is_ok_and(|mut window| window.write_all(video.as_bytes()).is_ok())
 }
 
-/// `None` while another window listens there.
-fn bind(address: &Path) -> Option<UnixListener> {
-    if UnixStream::connect(address).is_ok() {
-        return None;
-    }
-    // Left by a window that did not end properly.
-    let _ = std::fs::remove_file(address);
+/// Waits until no other window listens there. The system gives the lock on when that one ends,
+/// however it ends. It lasts as long as the file that is returned.
+fn bind(address: &Path) -> Option<(UnixListener, File)> {
     if let Some(folder) = address.parent() {
         let _ = std::fs::create_dir_all(folder);
     }
-    UnixListener::bind(address).ok()
+    let lock = File::create(address.with_extension("lock")).ok()?;
+    lock.lock().ok()?;
+    // Left by the window before.
+    let _ = std::fs::remove_file(address);
+    Some((UnixListener::bind(address).ok()?, lock))
 }
 
 /// Waits on a thread for videos from later launches.
 pub fn listen(received: impl Fn(String) + Send + 'static) {
-    let Some(listener) = address().and_then(|address| bind(&address)) else {
-        return;
-    };
-    std::thread::spawn(move || serve(&listener, received));
+    let Some(address) = address() else { return };
+    std::thread::spawn(move || {
+        if let Some((listener, _lock)) = bind(&address) {
+            serve(&listener, received);
+        }
+    });
 }
 
 fn serve(listener: &UnixListener, received: impl Fn(String)) {
@@ -78,14 +81,33 @@ mod tests {
         assert!(!send(&address, "/a.mkv"));
         // What a crash leaves behind is replaced.
         drop(UnixListener::bind(&address).unwrap());
-        let listener = bind(&address).unwrap();
+        let (first, lock) = bind(&address).unwrap();
+        // A second window waits, and leaves the first one alone.
         let (sender, receiver) = std::sync::mpsc::channel();
-        std::thread::spawn(move || serve(&listener, |video| sender.send(video).unwrap()));
-        // The window that listens is left alone.
-        assert!(bind(&address).is_none());
+        let theirs = address.clone();
+        std::thread::spawn(move || {
+            let (listener, _lock) = bind(&theirs).unwrap();
+            sender.send(String::new()).unwrap();
+            serve(&listener, |video| sender.send(video).unwrap());
+        });
+        assert!(receiver.recv_timeout(Duration::from_millis(200)).is_err());
+        assert!(send(&address, "/first.mkv"));
+        let mut video = String::new();
+        first
+            .accept()
+            .unwrap()
+            .0
+            .read_to_string(&mut video)
+            .unwrap();
+        assert_eq!(video, "/first.mkv");
+        // The first one closes, and the second takes its place.
+        drop((first, lock));
+        let next = || receiver.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(next(), "");
         assert!(send(&address, "/山谷 清晨.mkv"));
-        let video = receiver.recv_timeout(Duration::from_secs(5)).unwrap();
-        std::fs::remove_file(&address).unwrap();
-        assert_eq!(video, "/山谷 清晨.mkv");
+        assert_eq!(next(), "/山谷 清晨.mkv");
+        for file in [address.with_extension("lock"), address] {
+            std::fs::remove_file(file).unwrap();
+        }
     }
 }

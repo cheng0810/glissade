@@ -1,5 +1,24 @@
 use std::path::{Path, PathBuf};
 
+#[cfg(windows)]
+fn replace(library: &Path, copy: &Path) -> std::io::Result<()> {
+    std::fs::copy(library, copy).map(|_| ())
+}
+
+/// Elsewhere a Glissade that is running does not protect the file, and would crash if it changed.
+/// So it keeps the old one. The date tells later that both are the same.
+#[cfg(not(windows))]
+fn replace(library: &Path, copy: &Path) -> std::io::Result<()> {
+    let part = copy.with_extension("part");
+    std::fs::copy(library, &part)?;
+    let date = library.metadata()?.modified()?;
+    std::fs::File::options()
+        .write(true)
+        .open(&part)?
+        .set_modified(date)?;
+    std::fs::rename(part, copy)
+}
+
 fn main() {
     // libmpv is loaded at run time from a folder beside the executable.
     let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
@@ -25,7 +44,7 @@ fn main() {
             Some((data.len(), data.modified().ok()?))
         };
         if state(library) != state(&copy) {
-            std::fs::copy(library, copy).expect("Unable to copy libmpv");
+            replace(library, &copy).expect("Unable to copy libmpv");
         }
     } else {
         println!("cargo:warning=libmpv is missing. Run {script}, then build again.");

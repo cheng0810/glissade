@@ -98,11 +98,20 @@ pub fn other_subtitles(video: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// The place of a file in the list, however its letters are written.
+/// Whether two paths are of one file. Only Windows does not care about the case of letters.
+pub fn same(first: &str, second: &str) -> bool {
+    if cfg!(windows) {
+        first.eq_ignore_ascii_case(second)
+    } else {
+        first == second
+    }
+}
+
+/// The place of a file in the list.
 pub fn place(files: &[PathBuf], file: &str) -> Option<usize> {
     files
         .iter()
-        .position(|other| other.to_string_lossy().eq_ignore_ascii_case(file))
+        .position(|other| same(&other.to_string_lossy(), file))
 }
 
 #[cfg(test)]
@@ -120,9 +129,8 @@ mod tests {
         std::fs::remove_dir_all(&folder).unwrap();
         let names: Vec<_> = files.iter().map(|f| f.file_name().unwrap()).collect();
         assert_eq!(names, ["第 1 話.mkv", "第 2 話.MP4", "第 10 話.mkv"]);
-        assert_eq!(
-            place(&files, &files[1].to_string_lossy().to_lowercase()),
-            Some(1)
-        );
+        let lower = files[1].to_string_lossy().to_lowercase();
+        assert_eq!(place(&files, &lower), cfg!(windows).then_some(1));
+        assert_eq!(place(&files, &files[1].to_string_lossy()), Some(1));
     }
 }
