@@ -327,6 +327,11 @@ impl Player {
             for (name, value) in self.view_options(&view) {
                 options += &format!(",{name}={value}");
             }
+            #[cfg(not(windows))]
+            {
+                let folders = folder::subtitle_paths(&whole);
+                options += &format!(",sub-file-paths={folders}");
+            }
             self.mpv
                 .command(&["loadfile", &text, "replace", "-1", &options]);
             if position > 0.

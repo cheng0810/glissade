@@ -77,3 +77,11 @@ Findings that were put off, and what became of them. Pending does not mean accep
 - **When:** on GNOME under X11 the usual window reaches beyond the edge of the screen, then P is pressed twice.
 - **Cause:** probably GNOME, which seems to keep a window that was wholly on the screen there when a program moves it.
 - **Impact:** 1152x756 at 1616,729 comes back at 768,324. The size is right, and full screen alone returns it to its place.
+
+## LINUX-11: Opening a film waits for its drive to look for subtitle folders (P3, pending)
+
+- **Where:** `Player::open` in `src/main.rs`, through `subtitle_folders` in `src/folder.rs`. Base `3ad60e0`, branch `feat/linux-port`.
+- **When:** the film is on a slow or lost network drive, or one that sleeps. Up to 12 folder names are tried before mpv gets the film. From reading the code.
+- **Impact:** the window stands still meanwhile, about 0.24 s at 20 ms each, and until a lost drive is back.
+- **Remedy:** look on another thread, then load the film if it is still the one wanted.
+- **Why later:** local drives answer at once, and opening would have to wait for another thread.

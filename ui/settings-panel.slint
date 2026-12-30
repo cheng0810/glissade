@@ -269,7 +269,7 @@ export component SettingsPanel inherits DarkGlass {
                 SelectRow { label: @tr("優先語言"); options: root.languages; index: root.s.subtitle-language; chosen(i) => { root.s.subtitle-language = i; root.apply(); } }
                 SwitchRow { label: @tr("自動載入同名字幕"); on: root.s.load-beside; toggled => { root.s.load-beside = !root.s.load-beside; root.apply(); } }
                 Line { }
-                SelectRow { label: @tr("字型"); options: [@tr("微軟正黑體"), @tr("新細明體"), @tr("標楷體"), "Segoe UI"]; index: root.s.font; chosen(i) => { root.s.font = i; root.apply(); } }
+                SelectRow { label: @tr("字型"); options: Platform.os == OperatingSystemType.windows ? [@tr("微軟正黑體"), @tr("新細明體"), @tr("標楷體"), "Segoe UI"] : [@tr("黑體"), @tr("明體"), @tr("楷體"), "Noto Sans"]; index: root.s.font; chosen(i) => { root.s.font = i; root.apply(); } }
                 Row {
                     label: @tr("顏色");
                     for shade[i] in [#ffffff, #ffe59a, #9fe0ff]: Middle {

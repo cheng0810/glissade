@@ -21,10 +21,18 @@ RUN cd /src && meson setup b --prefix=/out --libdir=lib --buildtype=release \
     -Ddefault_library=static -Db_staticpic=true -Denable_tools=false -Denable_tests=false \
     && nice ninja -C b -j$JOBS install
 
+# Without it, long lines in Chinese and Japanese, which have no spaces, are not broken.
 FROM tools AS libass
+RUN source-of https://github.com/adah1972/libunibreak 304585d8e2d63187507368d612c3d5fff1486368 /unibreak
+RUN cd /unibreak/src && cc -O2 -fPIC -c unibreakbase.c unibreakdef.c linebreak.c linebreakdata.c \
+    linebreakdef.c eastasianwidthdef.c emojidef.c graphemebreak.c wordbreak.c \
+    && mkdir -p /out/lib/pkgconfig /out/include && ar rcs /out/lib/libunibreak.a *.o \
+    && cp *.h /out/include && printf '%s\n' 'Name: libunibreak' 'Description: Line breaking' \
+    'Version: 6.1' 'Libs: -L/out/lib -lunibreak' 'Cflags: -I/out/include' \
+    > /out/lib/pkgconfig/libunibreak.pc
 RUN source-of https://github.com/libass/libass 4a05d8127f525943ebf45fdc6497c9e665947f0d /src
 RUN cd /src && meson setup b --prefix=/out --libdir=lib --buildtype=release \
-    -Ddefault_library=static -Db_staticpic=true \
+    -Ddefault_library=static -Db_staticpic=true -Dlibunibreak=enabled \
     && nice ninja -C b -j$JOBS install
 
 FROM tools AS uchardet

@@ -116,7 +116,16 @@ const LANGUAGES: [&str; 6] = [
     "en,eng",
     "ko,kor",
 ];
+#[cfg(windows)]
 const FONTS: [&str; 4] = ["Microsoft JhengHei UI", "PMingLiU", "DFKai-SB", "Segoe UI"];
+/// Of the same kinds, from what distributions install for Chinese.
+#[cfg(not(windows))]
+const FONTS: [&str; 4] = [
+    "Noto Sans CJK TC",
+    "Noto Serif CJK TC",
+    "AR PL UKai TW",
+    "Noto Sans",
+];
 pub fn font(index: i32) -> &'static str {
     FONTS[index as usize % FONTS.len()]
 }
@@ -165,6 +174,7 @@ pub fn options(settings: &Settings) -> Vec<(&'static str, String)> {
             "sub-auto",
             if settings.load_beside { "fuzzy" } else { "no" },
         ),
+        #[cfg(windows)]
         ("sub-file-paths", crate::folder::SUBTITLE_FOLDERS),
         ("sub-font", pick(&FONTS, settings.font)),
         ("sub-color", pick(&COLORS, settings.color)),

@@ -53,8 +53,35 @@ fn number<'a>(text: &mut &'a str) -> &'a str {
     digits.trim_start_matches('0')
 }
 
-/// Where subtitles often are, beside the film. mpv takes the list as it is.
+/// Where subtitles often are, beside the film. mpv for Windows takes the list as it is.
 pub const SUBTITLE_FOLDERS: &str = "Subs;Sub;Subtitles;字幕";
+
+/// Those that this film has, as they are spelled there.
+fn subtitle_folders(video: &Path) -> Vec<String> {
+    let known = SUBTITLE_FOLDERS.split(';').map(str::to_owned);
+    if cfg!(windows) {
+        return known.collect();
+    }
+    let Some(folder) = video.parent() else {
+        return Vec::new();
+    };
+    // Some drives do not care about case, so only one spelling of each counts.
+    known
+        .filter_map(|name| {
+            let spelled = [name.to_lowercase(), name.to_uppercase()];
+            [name]
+                .into_iter()
+                .chain(spelled)
+                .find(|name| folder.join(name).is_dir())
+        })
+        .collect()
+}
+
+/// The same for mpv, which separates them as the system does.
+#[cfg(not(windows))]
+pub fn subtitle_paths(video: &Path) -> String {
+    subtitle_folders(video).join(":")
+}
 
 /// Includes the video itself, whatever its extension. May wait for a slow drive.
 pub fn videos_beside(video: &Path) -> Vec<PathBuf> {
@@ -85,8 +112,8 @@ pub fn other_subtitles(video: &Path) -> Vec<PathBuf> {
     let (Some(folder), Some(film)) = (video.parent(), lower(video)) else {
         return Vec::new();
     };
-    let mut files: Vec<_> = SUBTITLE_FOLDERS
-        .split(';')
+    let mut files: Vec<_> = subtitle_folders(video)
+        .into_iter()
         .filter_map(|name| folder.join(name).read_dir().ok())
         .flat_map(|entries| entries.flatten().map(|entry| entry.path()))
         .filter(|file| has_extension(file, &SUBTITLES))
@@ -132,5 +159,21 @@ mod tests {
         let lower = files[1].to_string_lossy().to_lowercase();
         assert_eq!(place(&files, &lower), cfg!(windows).then_some(1));
         assert_eq!(place(&files, &files[1].to_string_lossy()), Some(1));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn folders_of_subtitles_count_in_any_case() {
+        let folder = std::env::temp_dir().join(format!("glissade-subs-{}", std::process::id()));
+        for name in ["subs", "SUB", "Subtitles", "subtitles", "字幕", "other"] {
+            std::fs::create_dir_all(folder.join(name)).unwrap();
+        }
+        std::fs::write(folder.join("subs/2_English.srt"), "").unwrap();
+        let film = folder.join("film.mkv");
+        let (paths, files) = (subtitle_paths(&film), other_subtitles(&film));
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(paths, "subs:SUB:Subtitles:字幕");
+        assert_eq!(files, [folder.join("subs/2_English.srt")]);
+        assert_eq!(subtitle_paths(&film), "");
     }
 }
