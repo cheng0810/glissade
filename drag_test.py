@@ -1,7 +1,7 @@
-"""Clicks after the title bar or an edge was pressed, on Linux: python3 drag_test.py [glissade]
+"""The window under X11, after a drag and in full screen: python3 drag_test.py [glissade]
 
 Under X11 the window manager takes the pointer for a drag and keeps the release of the button. This
-plays that part on a screen of its own. Needs Xvfb, FFmpeg and python-xlib, and takes 15 seconds.
+plays that part on a screen of its own. No frame of the system may show around full screen either. Needs Xvfb, FFmpeg and python-xlib, and takes 20 seconds.
 """
 import os
 from pathlib import Path
@@ -116,6 +116,19 @@ def main():
             time.sleep(0.6)
             check('nothing stays lit once the pointer has left', lit != picture(860, 620))
             click(PLAY)
+        motif = user.intern_atom('_MOTIF_WM_HINTS')
+
+        def framed(window):
+            hints = window.get_full_property(motif, X.AnyPropertyType)
+            return bool(hints and hints.value[2]) or any(framed(child) for child in window.query_tree().children)
+
+        key = user.keysym_to_keycode(ord('f'))
+        for name in ('entering', 'leaving'):
+            for kind in (X.KeyPress, X.KeyRelease):
+                xtest.fake_input(user, kind, key)
+            user.sync()
+            time.sleep(0.6)
+            check(f'no system frame after {name} full screen', not framed(user.screen().root))
     finally:
         for process in (glissade, server):
             if process:

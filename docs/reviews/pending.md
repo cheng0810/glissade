@@ -22,3 +22,12 @@ Findings that were put off, and what became of them. Pending does not mean accep
 - **Where:** the copy of libmpv in `build.rs`. Base `d541564`, branch `feat/linux-port`.
 - **When:** the build script runs again on Linux while that Glissade is open. It writes into the library in use, and copies it every time because the copy has another date.
 - **Impact:** development only. The installer replaces files instead.
+
+## LINUX-4: Leaving the mini window sometimes maximizes (P3, pre-existing, pending)
+
+- **Where:** `Tracker::update` in `src/window_state.rs`. Base `b9b3fa7`, branch `feat/linux-port`.
+- **When:** on GNOME under X11 a maximized window enters and leaves full screen, is restored, enters full screen again, then the mini window, and leaves that. Seen in two of four runs, in one of them five of five times.
+- **Cause, not confirmed:** the size arrives before the window counts as restored, so the tracker notes it as still maximized.
+- **Impact:** the window opens maximized instead of at its size. Restoring it again helps.
+- **Remedy:** read the state again a moment after the size changed.
+- **Why later:** intermittent, and outside the change that was reviewed.

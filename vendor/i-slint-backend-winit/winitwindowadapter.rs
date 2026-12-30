@@ -1903,7 +1903,9 @@ impl WindowAdapter for WinitWindowAdapter {
         }
         winit_window_or_none.set_title(&properties.title());
         winit_window_or_none.set_decorations(
-            !window_item.no_frame() || winit_window_or_none.fullscreen().is_some(),
+            // Under X11 the frame would show while the window enters and leaves full screen, and stay.
+            !window_item.no_frame()
+                || cfg!(windows) && winit_window_or_none.fullscreen().is_some(),
         );
 
         // Follow a background brush that changes while the window is up. The renderer has to

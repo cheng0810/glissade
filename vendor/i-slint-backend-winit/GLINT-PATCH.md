@@ -28,6 +28,8 @@ Modified files:
   Windows discards it, but Glissade would count it as the first frame and
   initialize mpv's GPU renderer before revealing the actual first frame.
   Keep the cloak until the first draw after mapping the window.
+- winitwindowadapter.rs, in Glissade only: outside Windows a window without a frame gets none in
+  full screen either, on 2026-12-30. GNOME showed its title bar instead of the full screen.
 
 This changes the timing of unsupported-driver failure. It is appropriate for
 this single-renderer application; review the patch before adding other renderer
