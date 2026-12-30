@@ -111,8 +111,13 @@ pub(crate) fn now(ui: &AppWindow) -> Option<Placement> {
 
 pub(crate) fn put(ui: &AppWindow, placement: Placement) {
     let window = ui.window();
+    let size = PhysicalSize::new(placement.width, placement.height);
+    // Window managers under X11 keep a window on the screen, so a large one would not get to a corner.
+    #[cfg(target_os = "linux")]
+    window.set_size(size);
     window.set_position(PhysicalPosition::new(placement.x, placement.y));
-    window.set_size(PhysicalSize::new(placement.width, placement.height));
+    #[cfg(windows)]
+    window.set_size(size);
     window.set_maximized(placement.maximized);
 }
 

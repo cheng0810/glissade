@@ -1,8 +1,6 @@
 //! The small window that stays in a corner of the screen, above all others.
-#[cfg(windows)]
-use crate::title_bar;
 use crate::{
-    AppWindow, Player, memory,
+    AppWindow, Player, memory, title_bar,
     window_state::{self, Placement},
 };
 use slint::{
@@ -181,6 +179,16 @@ fn put(corner: (i32, i32), size: (i32, i32), work: Rect) -> (i32, i32) {
     )
 }
 
+/// The same proportions, inside the screen.
+#[cfg(any(target_os = "linux", test))]
+fn fit((width, height): (i32, i32), work: Rect) -> (i32, i32) {
+    let factor = (f64::from(work.right - work.left) / f64::from(width))
+        .min(f64::from(work.bottom - work.top) / f64::from(height))
+        .min(1.);
+    let shorter = |side: i32| (f64::from(side) * factor).floor() as i32;
+    (shorter(width), shorter(height))
+}
+
 fn set_least(ui: &AppWindow, (width, height): (f64, f64)) {
     // Slint does the same, but only with the next frame.
     ui.window().with_winit_window(|window| {
@@ -196,6 +204,15 @@ fn set_level(ui: &AppWindow, above: bool) {
     };
     ui.window()
         .with_winit_window(|window| window.set_window_level(level));
+}
+
+#[cfg(target_os = "linux")]
+fn keep_proportions(ui: &AppWindow, size: Option<(i32, i32)>) {
+    // Its answer shows that what winit has set before, in the same place, has arrived.
+    let _ = window_state::now(ui);
+    if let Some(window) = title_bar::handle(ui) {
+        crate::desktop::keep_proportions(window as usize as u32, size);
+    }
 }
 
 impl Player {
@@ -285,9 +302,20 @@ impl Player {
         #[cfg(windows)]
         // SAFETY: a valid place.
         let work = work_area(unsafe { MonitorFromRect(&wanted, MONITOR_DEFAULTTONEAREST) });
+        #[cfg(target_os = "linux")]
+        let size = work.map_or(size, |work| fit(size, work));
         let (x, y) = work.map_or((wanted.left, wanted.top), |work| put(corner, size, work));
         #[cfg(windows)]
         RATIO.store((size.0 as f32 / size.1 as f32).to_bits(), Ordering::Relaxed);
+        #[cfg(target_os = "linux")]
+        {
+            // Window managers would rather keep to the least size than to the proportions.
+            let least = self::size(film, 0., LEAST);
+            ui.set_mini_least_width(least.0 as f32);
+            ui.set_mini_least_height(least.1 as f32);
+            set_least(ui, least);
+            keep_proportions(ui, Some(size));
+        }
         #[cfg(target_os = "linux")]
         window_state::put(
             ui,
@@ -335,6 +363,8 @@ impl Player {
         self.save_mini();
         let place = self.window.get();
         set_least(ui, LEAST_IN_WINDOW);
+        #[cfg(target_os = "linux")]
+        keep_proportions(ui, None);
         ui.set_mini(false);
         if let Some(place) = place {
             window_state::put(ui, place);
@@ -376,6 +406,18 @@ mod tests {
         // Never too small for its buttons.
         assert_eq!(size((2400., 1000.), 200., LEAST), (240., 100.));
         assert_eq!(size((0., 0.), 320., LEAST), (320., 180.));
+    }
+
+    #[test]
+    fn a_large_window_fits_the_screen_in_its_proportions() {
+        let work = Rect {
+            left: 66,
+            top: 32,
+            right: 1920,
+            bottom: 1080,
+        };
+        assert_eq!(fit((675, 1200), work), (589, 1048));
+        assert_eq!(fit((400, 225), work), (400, 225));
     }
 
     #[cfg(windows)]

@@ -62,3 +62,18 @@ Findings that were put off, and what became of them. Pending does not mean accep
 - **Impact:** the film has to be renamed first.
 - **Remedy:** keep paths as the system gives them, also in the saved files.
 - **Why later:** rare, and it changes much shared code.
+
+## LINUX-9: The mini window loses its proportions beyond the size of the screen (P3, pending)
+
+- **Where:** `keep_proportions` in `src/linux/desktop.rs`. Base `6856be0`, branch `feat/linux-port`.
+- **When:** on GNOME under X11 a corner of the mini window is dragged into the top panel, or on after the window nearly fills the screen.
+- **Cause:** GNOME's own limits win over the proportions. A bare X11 window with the same hints ends at the same sizes.
+- **Impact:** 1896x1028 instead of 16:9, and with further drags a strip such as 178x1078, partly off the screen. Opening a film gives it the right shape again.
+- **Remedy:** perhaps a largest size with the film's proportions inside the work area. Not tried.
+
+## LINUX-10: A window partly off the screen comes back moved after the mini window (P3, pre-existing, pending)
+
+- **Where:** `leave_mini` in `src/mini.rs` and `put` in `src/window_state.rs`. Seen on base `6856be0` too.
+- **When:** on GNOME under X11 the usual window reaches beyond the edge of the screen, then P is pressed twice.
+- **Cause:** probably GNOME, which seems to keep a window that was wholly on the screen there when a program moves it.
+- **Impact:** 1152x756 at 1616,729 comes back at 768,324. The size is right, and full screen alone returns it to its place.

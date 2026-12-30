@@ -271,7 +271,12 @@ impl WinitWindowOrNone {
 
     fn set_decorations(&self, decorations: bool) {
         match self {
-            Self::HasWindow { window, .. } => window.set_decorations(decorations),
+            // Under X11 every wish makes the window manager place the window again, even the same.
+            Self::HasWindow { window, .. } => {
+                if cfg!(windows) || window.is_decorated() != decorations {
+                    window.set_decorations(decorations);
+                }
+            }
             Self::None(attributes) => attributes.borrow_mut().decorations = decorations,
         }
     }

@@ -26,8 +26,8 @@ export component AppWindow inherits Window {
     preferred-width: 1152px;
     preferred-height: 756px;
     // The same as in `src/mini.rs`.
-    min-width: root.mini ? 130px : 840px;
-    min-height: root.mini ? 100px : 430px;
+    min-width: root.mini ? root.mini-least-width : 840px;
+    min-height: root.mini ? root.mini-least-height : 430px;
     no-frame: true;
     background: black;
     default-font-family: "Microsoft JhengHei UI";
@@ -98,6 +98,8 @@ export component AppWindow inherits Window {
     in property <bool> window-maximized;
     // Small, in a corner of the screen and above all other windows.
     in property <bool> mini;
+    in property <length> mini-least-width: 130px;
+    in property <length> mini-least-height: 100px;
     callback toggle-mini;
     callback move-window;
     in property <View> view: { zoom: 1 };

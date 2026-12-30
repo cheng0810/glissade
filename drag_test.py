@@ -1,4 +1,4 @@
-"""The window under X11, after a drag, in full screen and restored: python3 drag_test.py [glissade]
+"""The window under X11, after a drag, in full screen, small and restored: python3 drag_test.py [glissade]
 
 Under X11 the window manager takes the pointer for a drag and keeps the release of the button. This
 plays that part on a screen of its own. No frame of the system may show
@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 
-from Xlib import X, display, protocol
+from Xlib import X, Xutil, display, protocol
 from Xlib.ext import xtest
 
 ROOT = Path(__file__).resolve().parent
@@ -133,6 +133,22 @@ def main():
 
         window = next(child for child in user.screen().root.query_tree().children
                       if 'glissade' in (child.get_wm_class() or ()))
+
+        def proportions():
+            hints = window.get_wm_normal_hints()
+            return hints.min_aspect.num / hints.min_aspect.denum if hints.flags & Xutil.PAspect else None
+
+        mini = user.keysym_to_keycode(ord('p'))
+        for name, wanted in (('the small window keeps to the film', 16 / 9), ('the usual window does not', None)):
+            for kind in (X.KeyPress, X.KeyRelease):
+                xtest.fake_input(user, kind, mini)
+            user.sync()
+            time.sleep(0.6)
+            got = proportions()
+            check(name, got == wanted or bool(got and wanted) and abs(got - wanted) < 0.01)
+            if wanted:
+                least = window.get_wm_normal_hints()
+                check('also at its least size', abs(least.min_width / least.min_height - wanted) < 0.01)
         state, atom = user.intern_atom('_NET_WM_STATE'), user.intern_atom('ATOM')
         maximized = [user.intern_atom(f'_NET_WM_STATE_MAXIMIZED_{side}') for side in ('HORZ', 'VERT')]
         # The size comes first, as with GNOME.

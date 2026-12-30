@@ -235,6 +235,9 @@ pub struct Player {
     view: RefCell<View>,
     /// Where the small window is, or was.
     mini: Cell<Option<window_state::Placement>>,
+    /// Whether full screen began there.
+    #[cfg(target_os = "linux")]
+    full_from_mini: Cell<bool>,
     previews: RefCell<Option<Previews>>,
     kept_previews: RefCell<HashMap<i32, Image>>,
     chapter_pictures: RefCell<HashMap<usize, Image>>,
@@ -1304,10 +1307,22 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
         |window| window.drag_window()
     ));
     on!(on_toggle_fullscreen, |player, ui| {
+        #[cfg(target_os = "linux")]
+        let from_mini = player.full_from_mini.replace(ui.get_mini());
         player.leave_mini(&ui);
         let full = !ui.window().is_fullscreen();
         ui.window().set_fullscreen(full);
         ui.set_fullscreen(full);
+        // winit goes back to where the small window was.
+        #[cfg(target_os = "linux")]
+        if !full
+            && from_mini
+            && let Some(place) = player.window.get()
+            && !place.maximized
+        {
+            ui.window()
+                .set_position(slint::PhysicalPosition::new(place.x, place.y));
+        }
         player.wake();
     });
 
@@ -1572,6 +1587,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         turned: Cell::default(),
         view: RefCell::new(view::usual()),
         mini: Cell::default(),
+        #[cfg(target_os = "linux")]
+        full_from_mini: Cell::default(),
         previews: RefCell::new(Some(Previews::new(library, |key, picture, length| {
             let _ = slint::invoke_from_event_loop(move || {
                 with_player(|player| player.preview_ready(key, picture, length));

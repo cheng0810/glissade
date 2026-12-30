@@ -30,6 +30,9 @@ Modified files:
   Keep the cloak until the first draw after mapping the window.
 - winitwindowadapter.rs, in Glissade only: outside Windows a window without a frame gets none in
   full screen either, on 2026-12-30. GNOME showed its title bar instead of the full screen.
+- winitwindowadapter.rs, in Glissade only: outside Windows ask for a frame, or none, only when that
+  changes, on 2026-12-30. It was asked for with every size, and GNOME moved the small window away
+  while a corner of it was dragged.
 
 This changes the timing of unsupported-driver failure. It is appropriate for
 this single-renderer application; review the patch before adding other renderer

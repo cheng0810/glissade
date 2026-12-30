@@ -2,6 +2,7 @@
 use crate::mini::Rect;
 use x11rb::{
     connection::Connection,
+    properties::{AspectRatio, WmSizeHints},
     protocol::{
         randr::ConnectionExt as _,
         xproto::{AtomEnum, ConnectionExt as _, PropMode},
@@ -126,6 +127,21 @@ pub fn open_maximized(window: u32) {
             .ok()?
             .check()
             .ok()
+    });
+}
+
+/// Window managers keep a window to these proportions while an edge is dragged.
+pub fn keep_proportions(window: u32, size: Option<(i32, i32)>) {
+    let _ = ask(|connection, _| {
+        let name = AtomEnum::WM_NORMAL_HINTS;
+        let known = WmSizeHints::get(connection, window, name).ok()?.reply();
+        let mut hints = known.ok()?.unwrap_or_default();
+        hints.aspect = size.map(|(width, height)| {
+            let ratio = AspectRatio::new(width, height);
+            (ratio, ratio)
+        });
+        let set = hints.set(connection, window, name).ok()?;
+        set.check().ok()
     });
 }
 
