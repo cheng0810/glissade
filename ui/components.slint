@@ -296,7 +296,7 @@ export component Toast inherits DarkGlass {
     public function show(message: string, action: string, about: int) { root.message = message; root.action = action; root.about = about; root.ticks = 0; }
     Timer {
         interval: 100ms; running: root.visible && root.part < 0;
-        triggered => { root.ticks += 1; if (root.ticks >= (root.news ? 100 : 40) && !hover.has-hover && !act.has-hover && !shut.has-hover) { root.message = ""; } }
+        triggered => { root.ticks += 1; if (root.ticks >= (root.news ? 100 : root.action != "" ? 70 : 50) && !hover.has-hover && !act.has-hover && !shut.has-hover) { root.message = ""; } }
     }
     visible: root.message != "" && !(root.news && root.covered);
     width: words.preferred-width + 20px + root.after + (root.action != "" ? offer.preferred-width + 26px : 0px);

@@ -160,6 +160,8 @@ export component SettingsPanel inherits DarkGlass {
     // The action that waits for its new key.
     in-out property <int> capturing: -1;
     in property <length> room;
+    // On its way out it takes no more clicks.
+    in property <bool> leaving;
     in property <[KeyRow]> keys;
     in property <[string]> devices;
     in property <int> device-index;
@@ -216,7 +218,7 @@ export component SettingsPanel inherits DarkGlass {
         x: 12px; y: 54px + root.above; width: parent.width - 24px; height: 32px; border-radius: 16px; background: Look.track;
         HorizontalLayout {
             padding: 3px;
-            for name[i] in [@tr("播放"), @tr("畫面"), @tr("聲音"), @tr("字幕"), @tr("按鍵"), @tr("一般")]: Segment {
+            for name[i] in [@tr("一般"), @tr("播放"), @tr("畫面"), @tr("聲音"), @tr("字幕"), @tr("按鍵")]: Segment {
                 text: name; on: i == root.tab; room: 8px; clicked => { root.tab = i; }
             }
         }
@@ -228,13 +230,32 @@ export component SettingsPanel inherits DarkGlass {
         rows := VerticalLayout {
             alignment: start;
             if root.tab == 0: VerticalLayout {
+                SegmentRow { label: @tr("語言"); options: [@tr("自動"), "\u{4e2d}\u{6587}", "English"]; index: root.s.language; chosen(i) => { root.s.language = i; root.apply(); } }
+                SwitchRow { label: @tr("記住視窗大小和位置"); on: root.s.remember-window; toggled => { root.s.remember-window = !root.s.remember-window; root.apply(); } }
+                SwitchRow { label: @tr("新影片開在同一個視窗"); on: root.s.single-window; toggled => { root.s.single-window = !root.s.single-window; root.apply(); } }
+                StepperRow { label: @tr("全螢幕控制列收起"); text: tenths(root.s.idle); stepped(by) => { root.s.idle = clamp(round(root.s.idle * 10 + by * 2) / 10, 0.4, 10); root.apply(); } reset => { root.s.idle = 1.2; root.apply(); } }
+                Row { label: @tr("截圖存到"); Middle { Chip { label: @tr("截圖存到"); text: root.pictures-text; clicked => { root.choose-pictures(); } } } }
+                if root.offer-default-app: Row { label: @tr("預設播放器"); Middle { Chip { label: @tr("預設播放器"); text: @tr("開啟 Windows 設定"); ink: Look.action; clicked => { root.open-default-apps(); } } } }
+                SwitchRow { label: @tr("自動檢查更新"); on: root.s.updates; toggled => { root.s.updates = !root.s.updates; root.apply(); } }
+                Row { label: @tr("版本"); Text { text: root.version; font-size: 13px; color: Look.faint; vertical-alignment: center; } }
+                Row {
+                    label: @tr("播放紀錄");
+                    Middle {
+                        Chip {
+                            label: @tr("播放紀錄"); text: root.asked ? @tr("確定清除？") : @tr("清除"); ink: root.asked ? #ff9a8f : Look.text;
+                            clicked => { if (root.asked) { root.forget-films(); } root.asked = !root.asked; }
+                        }
+                    }
+                }
+            }
+            if root.tab == 1: VerticalLayout {
                 SwitchRow { label: @tr("從上次的地方繼續"); on: root.s.resume; toggled => { root.s.resume = !root.s.resume; root.apply(); } }
                 SelectRow { label: @tr("播完之後"); options: [@tr("播放下一部"), @tr("停在最後"), @tr("重播這一部")]; index: root.s.after; chosen(i) => { root.s.after = i; root.apply(); } }
                 SegmentRow { label: @tr("快轉秒數"); options: ["5", "10", "30"]; index: root.s.skip == 5 ? 0 : root.s.skip == 10 ? 1 : 2; chosen(i) => { root.s.skip = i == 0 ? 5 : i == 1 ? 10 : 30; root.apply(); } }
                 StepperRow { label: @tr("預設速度"); text: root.s.speed + "×"; stepped(by) => { root.s.speed = clamp(root.s.speed + by * 0.25, 0.25, 3); root.apply(); } reset => { root.s.speed = 1; root.apply(); } }
                 SegmentRow { label: @tr("按住快轉鍵加速"); options: [@tr("關"), "2×", "3×"]; index: max(0, root.s.hold - 1); chosen(i) => { root.s.hold = i == 0 ? 0 : i + 1; root.apply(); } }
             }
-            if root.tab == 1: VerticalLayout {
+            if root.tab == 2: VerticalLayout {
                 SegmentRow { label: @tr("畫質"); options: [@tr("省電"), @tr("標準"), @tr("高")]; index: root.s.quality; chosen(i) => { root.s.quality = i; root.apply(); } }
                 SwitchRow { label: @tr("去除色帶"); on: root.s.deband; toggled => { root.s.deband = !root.s.deband; root.apply(); } }
                 Line { }
@@ -255,7 +276,7 @@ export component SettingsPanel inherits DarkGlass {
                 if root.advanced: SwitchRow { label: @tr("硬體解碼"); on: root.s.hardware; toggled => { root.s.hardware = !root.s.hardware; root.apply(); } }
                 if root.advanced && root.s.hardware: SwitchRow { label: @tr("加快開始播放"); on: root.s.quick; toggled => { root.s.quick = !root.s.quick; root.apply(); } }
             }
-            if root.tab == 2: VerticalLayout {
+            if root.tab == 3: VerticalLayout {
                 SelectRow { label: @tr("輸出裝置"); options: root.devices; index: root.device-index; chosen(i) => { root.choose-device(i); } }
                 SwitchRow { label: @tr("夜間模式"); on: root.s.night; toggled => { root.s.night = !root.s.night; root.apply(); } }
                 SegmentRow { label: @tr("音量上限"); options: ["100%", "150%"]; index: root.s.boost ? 1 : 0; chosen(i) => { root.s.boost = i == 1; root.apply(); } }
@@ -263,7 +284,7 @@ export component SettingsPanel inherits DarkGlass {
                 SwitchRow { label: @tr("多聲道轉立體聲"); on: root.s.stereo; toggled => { root.s.stereo = !root.s.stereo; root.apply(); } }
                 StepperRow { label: @tr("聲音延遲"); text: tenths(root.s.sound-delay); stepped(by) => { root.s.sound-delay = clamp(round(root.s.sound-delay * 10 + by) / 10, -10, 10); root.apply(); } reset => { root.s.sound-delay = 0; root.apply(); } }
             }
-            if root.tab == 3: VerticalLayout {
+            if root.tab == 4: VerticalLayout {
                 SelectRow { label: @tr("優先語言"); options: root.languages; index: root.s.subtitle-language; chosen(i) => { root.s.subtitle-language = i; root.apply(); } }
                 SwitchRow { label: @tr("自動載入同名字幕"); on: root.s.load-beside; toggled => { root.s.load-beside = !root.s.load-beside; root.apply(); } }
                 Line { }
@@ -290,7 +311,7 @@ export component SettingsPanel inherits DarkGlass {
                 SwitchRow { label: @tr("半透明底色"); on: root.s.shade; toggled => { root.s.shade = !root.s.shade; root.apply(); } }
                 SwitchRow { label: @tr("也套用到 ASS 字幕"); on: root.s.restyle; toggled => { root.s.restyle = !root.s.restyle; root.apply(); } }
             }
-            if root.tab == 4: VerticalLayout {
+            if root.tab == 5: VerticalLayout {
                 for row[i] in root.keys: Row {
                     height: 36px;
                     label: row.label;
@@ -298,25 +319,7 @@ export component SettingsPanel inherits DarkGlass {
                 }
                 Row { height: 36px; label: @tr("恢復預設按鍵"); Middle { Chip { label: @tr("恢復預設按鍵"); text: @tr("恢復"); clicked => { root.capturing = -1; root.reset-keys(); } } } }
             }
-            if root.tab == 5: VerticalLayout {
-                SegmentRow { label: @tr("語言"); options: [@tr("自動"), "\u{4e2d}\u{6587}", "English"]; index: root.s.language; chosen(i) => { root.s.language = i; root.apply(); } }
-                if root.offer-default-app: Row { label: @tr("預設播放器"); Middle { Chip { label: @tr("預設播放器"); text: @tr("開啟 Windows 設定"); ink: Look.action; clicked => { root.open-default-apps(); } } } }
-                SwitchRow { label: @tr("記住視窗大小和位置"); on: root.s.remember-window; toggled => { root.s.remember-window = !root.s.remember-window; root.apply(); } }
-                SwitchRow { label: @tr("新影片開在同一個視窗"); on: root.s.single-window; toggled => { root.s.single-window = !root.s.single-window; root.apply(); } }
-                StepperRow { label: @tr("全螢幕控制列收起"); text: tenths(root.s.idle); stepped(by) => { root.s.idle = clamp(round(root.s.idle * 10 + by * 2) / 10, 0.4, 10); root.apply(); } reset => { root.s.idle = 1.2; root.apply(); } }
-                Row { label: @tr("截圖存到"); Middle { Chip { label: @tr("截圖存到"); text: root.pictures-text; clicked => { root.choose-pictures(); } } } }
-                Row {
-                    label: @tr("播放紀錄");
-                    Middle {
-                        Chip {
-                            label: @tr("播放紀錄"); text: root.asked ? @tr("確定清除？") : @tr("清除"); ink: root.asked ? #ff9a8f : Look.text;
-                            clicked => { if (root.asked) { root.forget-films(); } root.asked = !root.asked; }
-                        }
-                    }
-                }
-                SwitchRow { label: @tr("自動檢查更新"); on: root.s.updates; toggled => { root.s.updates = !root.s.updates; root.apply(); } }
-                Row { label: @tr("版本"); Text { text: root.version; font-size: 13px; color: Look.faint; vertical-alignment: center; } }
-            }
         }
     }
+    if root.leaving: TouchArea { }
 }

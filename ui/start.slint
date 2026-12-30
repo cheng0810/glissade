@@ -1,4 +1,4 @@
-import { DarkGlass, Look, MainButton } from "components.slint";
+import { DarkGlass, GlassButton, Look, MainButton } from "components.slint";
 import { Reach, Tip } from "look.slint";
 
 // A film that was not seen to the end. `part` is negative when its length is unknown.
@@ -54,7 +54,10 @@ component FilmRow inherits Rectangle {
 export component StartCard inherits DarkGlass {
     in property <string> notice;
     in property <[UnfinishedFilm]> films;
+    // On its way out it takes no more clicks.
+    in property <bool> leaving;
     callback open-video;
+    callback open-settings;
     callback open-film(string);
     callback take-out(string);
     width: 400px;
@@ -62,11 +65,12 @@ export component StartCard inherits DarkGlass {
     border-radius: 26px;
     rows := VerticalLayout {
         padding: 28px; padding-top: 32px; padding-bottom: root.films.length > 0 ? 18px : 32px;
-        if root.notice != "": Text { text: root.notice; color: white; font-size: 20px; horizontal-alignment: center; wrap: word-wrap; }
+        if root.notice != "": Text { text: root.notice; color: white; font-size: 16px; horizontal-alignment: center; wrap: word-wrap; }
         if root.notice != "": Rectangle { height: 18px; }
-        HorizontalLayout {
-            alignment: center;
-            MainButton { text: @tr("開啟影片"); clicked => { root.open-video(); } }
+        Rectangle {
+            height: 44px;
+            main := MainButton { x: (parent.width - self.width) / 2; text: @tr("開啟影片"); clicked => { root.open-video(); } }
+            GlassButton { x: main.x + main.width + 6px; label: @tr("設定"); hint: "Ctrl+,"; glyph: "\u{e713}"; clicked => { root.open-settings(); } }
         }
         Rectangle { height: 12px; }
         Text { text: @tr("拖曳影片至此 · Ctrl+O"); color: #ffffffbf; font-size: 13px; horizontal-alignment: center; }
@@ -80,4 +84,5 @@ export component StartCard inherits DarkGlass {
             for film in root.films: FilmRow { film: film; clicked => { root.open-film(film.path); } take-out => { root.take-out(film.path); } }
         }
     }
+    if root.leaving: TouchArea { }
 }

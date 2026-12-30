@@ -43,7 +43,16 @@ export component AppWindow inherits Window {
     property <bool> filled: root.loaded || root.covered;
     in property <[UnfinishedFilm]> unfinished;
     out property <bool> dusk: !root.loaded && Look.able && (!root.opening || root.notice != "");
-    property <bool> start-shown: !root.loaded && (!root.opening || root.notice != "") && !(root.settings-open && settings.x < welcome.x + welcome.width);
+    // There is no film.
+    property <bool> at-start: !root.loaded && (!root.opening || root.notice != "");
+    // Settings that need the room of the card take its place.
+    property <bool> start-shown: root.at-start && !(root.settings-open && settings.x < welcome.x + welcome.width);
+    // Over a film the settings are there at once.
+    property <bool> settings-animated;
+    property <float> start-strength: root.start-shown ? 1 : 0;
+    animate start-strength { duration: root.at-start && root.settings-animated ? 150ms : 0ms; }
+    property <float> settings-strength: root.settings-open ? 1 : 0;
+    animate settings-strength { duration: root.at-start && root.settings-animated ? 150ms : 0ms; }
     out property <length> start-x: welcome.x;
     out property <length> start-y: welcome.y;
     out property <length> start-height: welcome.height;
@@ -319,7 +328,7 @@ export component AppWindow inherits Window {
 
     property <bool> context-on-panel: context.y + context.height > panel.y && root.visible-controls;
     out property <[Place]> panes: !Look.glass || !(root.filled || root.dusk) ? [] : [
-        { x: welcome.x, y: welcome.y, width: welcome.width, height: welcome.height, radius: welcome.border-radius, strength: root.start-shown ? 1 : 0, kind: 0 },
+        { x: welcome.x, y: welcome.y, width: welcome.width, height: welcome.height, radius: welcome.border-radius, strength: root.start-strength, kind: 0 },
         { x: 0px, y: panel.y, width: panel.width, height: panel.height, radius: 0px, strength: root.docked && root.filled ? 1 : 0, kind: 1 },
         { x: 0px, y: 0px, width: root.width, height: 32px, radius: 0px, strength: root.docked && root.filled ? 1 : 0, kind: 2 },
         { x: 0px, y: panel.y - 8px, width: panel.width, height: panel.height + 8px, radius: 0px, strength: root.docked || root.mini || !root.loaded ? 0 : root.fade, kind: 3 },
@@ -327,7 +336,7 @@ export component AppWindow inherits Window {
         { x: corner.x, y: corner.y, width: corner.width, height: corner.height, radius: corner.border-radius, strength: corner.opacity, kind: 0 },
         { x: toast.x, y: toast.y, width: toast.width, height: toast.height, radius: toast.border-radius, strength: toast.visible && !root.mini ? 1 : 0, kind: 0 },
         { x: root.menu-x, y: root.menu-y, width: root.menu-width, height: root.menu-height, radius: 22px, strength: root.menu != 0 && !root.menu-solid ? 1 : 0, kind: 0 },
-        { x: settings.x, y: settings.y, width: settings.width, height: settings.height, radius: settings.border-radius, strength: root.settings-open ? 1 : 0, kind: 0 },
+        { x: settings.x, y: settings.y, width: settings.width, height: settings.height, radius: settings.border-radius, strength: root.settings-strength, kind: 0 },
         { x: root.list-x, y: root.list-y, width: 360px, height: root.list-height, radius: 24px, strength: root.list-open && root.loaded ? 1 : 0, kind: 0 },
         { x: context.x, y: context.y, width: context.width, height: context.height, radius: 22px, strength: root.context-open && !context.solid ? 1 : 0, kind: 0 },
         { x: tip.x, y: tip.y, width: tip.width, height: tip.height, radius: tip.border-radius, strength: tip.solid ? 0 : tip.opacity, kind: 0 },
@@ -357,6 +366,7 @@ export component AppWindow inherits Window {
     function show-settings(open: bool) {
         if (root.mini) { root.toggle-mini(); }
         root.menu = 0; root.context-open = false;
+        root.settings-animated = root.at-start && Look.moves;
         root.settings-open = open;
         if (open) { root.list-open = false; }
         if (open) { root.find-devices(); root.check-default-app(); }
@@ -506,12 +516,13 @@ export component AppWindow inherits Window {
             background: root.dusk ? transparent : @linear-gradient(160deg, #2a1f49 0%, #0e1222 100%);
         }
         welcome := StartCard {
-            // Settings that need its room take its place.
-            visible: root.start-shown;
+            visible: root.start-shown || root.start-strength > 0;
+            opacity: root.start-strength; leaving: !root.start-shown;
             notice: root.notice; films: root.unfinished;
             x: (root.width - self.width) / 2;
             y: max(40px, (root.height - self.height) / 2);
             open-video => { root.open-video(); }
+            open-settings => { root.show-settings(true); }
             open-film(path) => { root.open-unfinished(path); }
             take-out(path) => { root.take-out-unfinished(path); }
         }
@@ -521,7 +532,7 @@ export component AppWindow inherits Window {
             background: root.loaded && !Look.glass ? #141c2b : transparent;
             TitleBar {
                 width: parent.width;
-                title: root.title;
+                title: root.title; can-open: !root.at-start;
                 icon: root.icon;
                 open-video => { root.open-video(); }
                 maximized: root.window-maximized;
@@ -696,7 +707,8 @@ export component AppWindow inherits Window {
 
         // On the right, so that the subtitles stay in view while their look is chosen.
         settings := SettingsPanel {
-            visible: root.settings-open;
+            visible: root.settings-open || root.settings-strength > 0;
+            opacity: root.settings-strength; leaving: !root.settings-open;
             x: root.width - self.width - 12px;
             y: (root.docked ? 32px : 0px) + 12px;
             room: (root.loaded ? panel.y : root.height) - self.y - 12px;

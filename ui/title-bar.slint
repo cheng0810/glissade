@@ -56,6 +56,8 @@ export component TitleBar inherits Rectangle {
     in property <string> title;
     in property <image> icon;
     callback open-video;
+    // The start screen has the button on its card.
+    in property <bool> can-open: true;
     in property <bool> maximized;
     callback drag-window;
     callback window-menu(length, length);
@@ -76,6 +78,7 @@ export component TitleBar inherits Rectangle {
     Image { x: 12px; y: 8px; width: 16px; height: 16px; source: root.icon; }
     // Before the title, so that it stays in place whatever the title is.
     folder := Rectangle {
+        visible: root.can-open;
         x: 38px; width: 34px; height: 26px; border-radius: 13px;
         background: Look.back(false, open.has-hover, open.pressed);
         animate background { duration: 120ms; }
@@ -90,7 +93,7 @@ export component TitleBar inherits Rectangle {
         }
     }
     Text {
-        x: 80px;
+        x: root.can-open ? 80px : 38px;
         width: root.width - self.x - 3 * root.button - 8px;
         height: root.height;
         text: root.title;

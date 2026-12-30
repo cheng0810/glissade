@@ -696,7 +696,8 @@ def main():
     apart = [max(abs(a - b) for a, b in zip(button[0], other)) for other in button[1:]]
     check(apart[0] > 20 and apart[1] < 4, f'the main button flows once under the pointer and ends as it began {button}', failures)
     high, noticed, alone = (float(start[key]) for key in ('height', 'height.notice', 'height.alone'))
-    check(alone < 160 < high < noticed - 60, f"the card is as high as what it shows {alone, high, noticed}", failures)
+    check(start['gear'] == 'true', 'the gear on the card opens the settings', failures)
+    check(alone < 160 < high < noticed - 45, f"the card is as high as what it shows {alone, high, noticed}", failures)
     check_dual(dual.result(), failures)
     check_repeat(repeat.result(), failures)
     check_button(offered.result(), failures)
@@ -750,7 +751,7 @@ def main():
     check([wheel[f'awake.{key}'] for key in ('playing', 'paused', 'resumed')] == ['true', 'false', 'true'], 'the screen stays on only while a film plays', failures)
     chosen = chosen.result()
     number = lambda key: float(chosen[key])
-    check(chosen['opened'] == 'true' and chosen['tab'] == '1' and chosen['closed'] == 'true', 'the gear opens the settings and Escape closes them', failures)
+    check(chosen['opened'] == 'true' and chosen['tab'] == '2' and chosen['closed'] == 'true', 'the gear opens the settings and Escape closes them', failures)
     check(chosen['skip'] == '30' and 29 < number('after-skip') - number('before-skip') < 32, 'going forward follows the chosen seconds', failures)
     check(number('brightness') == 2 and 'dynaudnorm' in chosen['night'], 'picture and sound choices reach mpv', failures)
     look = [chosen[key] for key in ('sub-color', 'sub-outline-size', 'sub-font')]

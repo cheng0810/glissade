@@ -77,12 +77,12 @@ It stays above other windows, keeps the proportions of the film, and remembers i
 
 | Page | Content |
 | --- | --- |
+| **General** | Language, remembering the window, one window for all videos, when the controls of full screen leave, the folder for screenshots, default player, updates and play history |
 | **Play** | Whether to go on where a film stopped, what follows at its end, seconds to skip, usual speed, and the speed while the forward key is held |
 | **Picture** | Quality, debanding, brightness, contrast and saturation, with deinterlacing and hardware decoding under **Advanced** |
 | **Sound** | Output device, night mode, volume limit, preferred language, stereo from more channels, and delay |
 | **Subtitles** | Preferred language, loading by themselves, font, color, outline, a shaded background, and whether ASS files get this look too |
 | **Keys** | Click one and press the new key, or `Esc` to cancel. **Restore** returns all of them to the defaults |
-| **General** | Language, default player, remembering the window, one window for all videos, when the controls of full screen leave, the folder for screenshots, play history and updates |
 
 - **Night mode** makes quiet speech louder and loud noise softer.
 - With **Quality** at **Low power**, the controls and menus do without glass.
