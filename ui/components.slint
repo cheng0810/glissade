@@ -205,6 +205,8 @@ export component ScrollBar inherits Rectangle {
 export component FoldRow inherits Rectangle {
     in property <string> label;
     in-out property <bool> open;
+    // The chosen entry is folded away in it.
+    in property <bool> first;
     height: 38px; border-radius: 12px;
     background: Look.back(false, touch.has-hover, touch.pressed);
     animate background { duration: Look.quick; }
@@ -215,7 +217,7 @@ export component FoldRow inherits Rectangle {
     accessible-action-default => { root.open = !root.open; }
     Text { x: 12px; text: root.label; color: Look.action; font-size: 13px; vertical-alignment: center; }
     Text { x: parent.width - 27px; text: root.open ? "\u{e70e}" : "\u{e70d}"; font-family: "Segoe MDL2 Assets"; font-size: 11px; color: Look.action; vertical-alignment: center; }
-    Reach { round: 12px; pressed => { root.open = !root.open; } }
+    Reach { round: 12px; first: root.first; pressed => { root.open = !root.open; } }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.open = !root.open; } }
 }
 

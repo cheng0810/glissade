@@ -181,8 +181,11 @@ export component SettingsPanel inherits DarkGlass {
     in property <bool> offer-default-app;
     callback open-default-apps;
     property <bool> advanced;
+    // The next press does it, for a moment.
     property <bool> asked;
     property <bool> asked-keys;
+    Timer { interval: 5s; running: root.asked; triggered => { root.asked = false; } }
+    Timer { interval: 5s; running: root.asked-keys; triggered => { root.asked-keys = false; } }
     property <[string]> languages: [@tr("不指定"), @tr("繁體中文"), @tr("簡體中文"), @tr("日文"), @tr("英文"), @tr("韓文")];
 
     pure function tenths(value: float) -> string {
@@ -192,6 +195,7 @@ export component SettingsPanel inherits DarkGlass {
 
     public function take-focus() { shut-reach.focus(); }
     changed tab => { root.capturing = -1; root.asked = false; root.asked-keys = false; scroll.content-y = 0px; }
+    changed capturing => { if (root.capturing >= 0) { root.asked-keys = false; } }
     changed visible => { root.capturing = -1; root.asked = false; root.asked-keys = false; }
 
     width: 360px;

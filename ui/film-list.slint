@@ -177,10 +177,13 @@ export component FilmList inherits DarkGlass {
         // First at rest, so that nothing slides back.
         root.landing = root.target;
         root.held = -1;
+        root.asked = false;
         if (root.landing != from) { root.moved(from, root.landing); }
     }
     property <int> landing;
+    // The next press takes the order back, for a moment.
     property <bool> asked;
+    Timer { interval: 5s; running: root.asked; triggered => { root.asked = false; } }
     // A long list goes on while a film is held at its edge.
     Timer {
         interval: 16ms; running: root.held >= 0;

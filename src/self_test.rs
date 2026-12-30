@@ -752,6 +752,16 @@ fn keyboard_steps() -> VecDeque<Step> {
             t.note("speeds", t.ui.get_menu());
             ring(t, "list");
             t.picture("ring-list");
+            // From 1x over the first to the last, and round to the first again.
+            for _ in 0..3 {
+                t.key("\u{f700}");
+            }
+        };
+        200 => move |t| { ring(t, "list.last"); t.key("\u{f701}"); };
+        200 => move |t| {
+            ring(t, "list.first");
+            t.key("\u{f701}");
+            t.key("\u{f701}");
             t.key(TAB);
         };
         200 => |t| t.key(ENTER);

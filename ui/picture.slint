@@ -10,7 +10,10 @@ export component PictureMenu inherits DarkGlass {
     in property <View> view;
     callback adjust(View);
     property <View> next;
+    // The next press takes everything back, for a moment, and only for this film.
     property <bool> asked;
+    Timer { interval: 5s; running: root.asked; triggered => { root.asked = false; } }
+    changed view => { root.asked = false; }
     width: 308px;
     height: 227px;
     border-radius: 22px;

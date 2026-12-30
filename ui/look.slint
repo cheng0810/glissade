@@ -54,6 +54,21 @@ export global Keyboard {
     in-out property <bool> heard;
     // Changes when the chosen entry of an open list should take the focus.
     in-out property <int> asked;
+    // Goes from entry to entry of an open list, and past its ends for a moment.
+    in-out property <bool> walking;
+    // The focus is in that list. Set by `Listing` when it hears `probe`.
+    in-out property <bool> listed;
+    out property <string> probe: "\u{f8ff}";
+}
+
+// Around a list, to tell whether the focus is in it. It takes nothing for itself.
+export component Listing inherits FocusScope {
+    focus-on-click: false; focus-on-tab-navigation: false;
+    key-pressed(event) => {
+        if (event.text != Keyboard.probe) { return reject; }
+        Keyboard.listed = true;
+        return accept;
+    }
 }
 
 struct Spot { at: Point, width: length, height: length, round: length }

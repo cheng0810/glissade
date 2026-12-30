@@ -1,7 +1,7 @@
 import { DarkGlass, Look, GlassButton, Track as Bar, Choice, FoldRow, Stepper, Toast, NewsDot, ScrollBar } from "components.slint";
 import { ContextMenu } from "context-menu.slint";
 import { PlayHint, CornerHint, Tooltip } from "hints.slint";
-import { Tip, Keyboard, Reach } from "look.slint";
+import { Tip, Keyboard, Reach, Listing } from "look.slint";
 import { StartCard, UnfinishedFilm } from "start.slint";
 import { FrameTools, RepeatTools } from "tools.slint";
 import { ChapterList, ChapterRow } from "chapters.slint";
@@ -102,6 +102,10 @@ export component AppWindow inherits Window {
     in-out property <bool> unfolded;
     in property <[Track]> sounds;
     in property <bool> subtitled;
+    // The chosen one is among those that are folded away.
+    in property <bool> folded-subtitle;
+    in property <bool> no-sound;
+    property <bool> speed-listed: root.speed == 0.5 || root.speed == 0.75 || root.speed == 1 || root.speed == 1.25 || root.speed == 1.5 || root.speed == 2;
     in property <image> preview;
     in property <bool> previewed;
     in property <bool> fullscreen;
@@ -433,6 +437,7 @@ export component AppWindow inherits Window {
         focus-gained(reason) => { Keyboard.on = false; Keyboard.heard = true; }
         key-pressed(event) => {
             Keyboard.heard = true;
+            if (event.text == Keyboard.probe) { return accept; }
             root.wake();
             if (settings.capturing >= 0) {
                 if (event.text == Key.Escape || root.assign-key(settings.capturing, event.text)) { settings.capturing = -1; }
@@ -448,7 +453,7 @@ export component AppWindow inherits Window {
                 if (root.menu != 0 && root.loaded) { if (self.has-focus) { Keyboard.asked += 1; } else { root.walk(event.text == Key.DownArrow); } return accept; }
             }
             // Into what lies on top, before all else.
-            if (event.text == Key.Tab && self.has-focus && !event.modifiers.shift) {
+            if (event.text == Key.Tab && self.has-focus && !event.modifiers.shift && !Keyboard.walking) {
                 if (root.menu != 0 && root.loaded && (root.menu != 2 || root.sounds.length > 0)) { Keyboard.asked += 1; return accept; }
                 if (root.context-open) { context.take-focus(); return accept; }
                 if (root.settings-open) { settings.take-focus(); return accept; }
@@ -780,84 +785,91 @@ export component AppWindow inherits Window {
             }
         }
         // Above the button that opens it, or beside the right-click menu.
-        if root.menu == 4 && root.loaded: ChapterList {
-            x: root.menu-x; y: root.menu-y; width: root.menu-width; height: root.menu-height;
-            chapters: root.chapter-rows; now: root.chapter-now;
-            solid: root.menu-solid;
-            chosen(index) => { root.close-menus(); root.go-to-chapter(index); }
+        if root.menu == 4 && root.loaded: Listing {
+            ChapterList {
+                x: root.menu-x; y: root.menu-y; width: root.menu-width; height: root.menu-height;
+                chapters: root.chapter-rows; now: root.chapter-now;
+                solid: root.menu-solid;
+                chosen(index) => { root.close-menus(); root.go-to-chapter(index); }
+            }
         }
-        if root.menu == 5 && root.loaded: PictureMenu {
-            x: root.menu-x; y: root.menu-y; solid: root.menu-solid;
-            view: root.view;
-            adjust(view) => { root.adjust-view(view); }
+        if root.menu == 5 && root.loaded: Listing {
+            PictureMenu {
+                x: root.menu-x; y: root.menu-y; solid: root.menu-solid;
+                view: root.view;
+                adjust(view) => { root.adjust-view(view); }
+            }
         }
-        if root.menu != 0 && root.menu < 4 && root.loaded: list := DarkGlass {
-            property <[Track]> tracks: root.menu == 1 ? root.subtitles : root.sounds;
-            x: root.menu-x; y: root.menu-y; width: 276px; height: root.menu-height;
-            border-radius: 22px; solid: root.menu-solid;
-            property <int> kind: root.menu;
-            changed kind => { scroll.content-y = 0; }
-            property <bool> unfolded: root.unfolded;
-            // Some of what was folded away comes into view.
-            changed unfolded => { scroll.content-y = root.unfolded ? -clamp((tracks.length + 5) * 42px - root.menu-room, 0px, min(tracks.length * 42px, root.menu-wanted - root.menu-room)) : 0px; }
-            // Presses between the choices do not reach the video.
-            TouchArea { }
-            choices := VerticalLayout {
-                padding: 12px; spacing: 4px;
-                scroll := Flickable {
-                    height: root.menu-room;
-                    content-height: root.menu-wanted;
-                    changed content-y => { root.menu-scrolled = -self.content-y; }
-                    VerticalLayout {
-                        alignment: start; spacing: 4px;
-                        if root.menu != 3: VerticalLayout {
-                            spacing: 4px;
-                            for track in tracks: Choice {
-                                label: track.label; start: track.start; end: track.end; detail: track.detail;
-                                selected: track.selected; second: track.second; addable: track.addable;
-                                add => { root.choose-second(track.id); }
-                                remove => { root.choose-second(0); }
-                                clicked => { if (root.menu == 1) { root.choose-subtitle(track.id); } else { root.choose-sound(track.id); } if (root.context-open) { root.close-menus(); } }
-                            }
-                            if root.menu == 1 && root.more-subtitles.length > 0: FoldRow { label: @tr("其他 {} 種字幕", root.more-subtitles.length); open <=> root.unfolded; }
-                            if root.menu == 1 && root.unfolded: VerticalLayout {
+        if root.menu != 0 && root.menu < 4 && root.loaded: Listing {
+            list := DarkGlass {
+                property <[Track]> tracks: root.menu == 1 ? root.subtitles : root.sounds;
+                x: root.menu-x; y: root.menu-y; width: 276px; height: root.menu-height;
+                border-radius: 22px; solid: root.menu-solid;
+                property <int> kind: root.menu;
+                changed kind => { scroll.content-y = 0; }
+                property <bool> unfolded: root.unfolded;
+                // Some of what was folded away comes into view.
+                changed unfolded => { scroll.content-y = root.unfolded ? -clamp((tracks.length + 5) * 42px - root.menu-room, 0px, min(tracks.length * 42px, root.menu-wanted - root.menu-room)) : 0px; }
+                // Presses between the choices do not reach the video.
+                TouchArea { }
+                choices := VerticalLayout {
+                    padding: 12px; spacing: 4px;
+                    scroll := Flickable {
+                        height: root.menu-room;
+                        content-height: root.menu-wanted;
+                        changed content-y => { root.menu-scrolled = -self.content-y; }
+                        VerticalLayout {
+                            alignment: start; spacing: 4px;
+                            if root.menu != 3: VerticalLayout {
                                 spacing: 4px;
-                                for track in root.more-subtitles: Choice {
+                                for track[index] in tracks: Choice {
+                                    first: track.selected || (index == 0 && root.menu == 2 && root.no-sound);
                                     label: track.label; start: track.start; end: track.end; detail: track.detail;
                                     selected: track.selected; second: track.second; addable: track.addable;
                                     add => { root.choose-second(track.id); }
                                     remove => { root.choose-second(0); }
-                                    clicked => { root.choose-subtitle(track.id); if (root.context-open) { root.close-menus(); } }
+                                    clicked => { if (root.menu == 1) { root.choose-subtitle(track.id); } else { root.choose-sound(track.id); } if (root.context-open) { root.close-menus(); } }
                                 }
+                                if root.menu == 1 && root.more-subtitles.length > 0: FoldRow { label: @tr("其他 {} 種字幕", root.more-subtitles.length); open <=> root.unfolded; first: root.folded-subtitle && !root.unfolded; }
+                                if root.menu == 1 && root.unfolded: VerticalLayout {
+                                    spacing: 4px;
+                                    for track in root.more-subtitles: Choice {
+                                        label: track.label; start: track.start; end: track.end; detail: track.detail;
+                                        selected: track.selected; second: track.second; addable: track.addable;
+                                        add => { root.choose-second(track.id); }
+                                        remove => { root.choose-second(0); }
+                                        clicked => { root.choose-subtitle(track.id); if (root.context-open) { root.close-menus(); } }
+                                    }
+                                }
+                                if tracks.length == 0: Text { height: 38px; text: root.menu == 1 ? @tr("沒有字幕") : @tr("沒有聲音"); color: Look.faint; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                             }
-                            if tracks.length == 0: Text { height: 38px; text: root.menu == 1 ? @tr("沒有字幕") : @tr("沒有聲音"); color: Look.faint; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
-                        }
-                        if root.menu == 3: VerticalLayout {
-                            spacing: 4px;
-                            for speed in [0.5, 0.75, 1, 1.25, 1.5, 2]: Choice { label: speed + "×"; selected: root.speed == speed; clicked => { root.choose-speed(speed); root.close-menus(); } }
+                            if root.menu == 3: VerticalLayout {
+                                spacing: 4px;
+                                for speed[index] in [0.5, 0.75, 1, 1.25, 1.5, 2]: Choice { label: speed + "×"; selected: root.speed == speed; first: self.selected || (index == 0 && !root.speed-listed); clicked => { root.choose-speed(speed); root.close-menus(); } }
+                            }
                         }
                     }
-                }
-                if root.menu == 1: Rectangle { height: 9px; Rectangle { x: 12px; width: parent.width - 24px; height: 1px; background: #ffffff1f; } }
-                if root.menu == 1: Choice { label: @tr("關閉字幕"); selected: !root.subtitled; clicked => { root.choose-subtitle(0); if (root.context-open) { root.close-menus(); } } }
-                if root.menu == 1: Choice { label: @tr("載入字幕檔…"); clicked => { root.close-menus(); root.open-subtitle(); } }
-                if root.menu == 1: Rectangle { height: 9px; Rectangle { x: 12px; width: parent.width - 24px; height: 1px; background: #ffffff1f; } }
-                if root.menu == 1: HorizontalLayout {
-                    height: 38px; padding: 4px; padding-left: 12px; alignment: space-between;
-                    Text { text: @tr("大小"); color: Look.text; font-size: 13px; vertical-alignment: center; }
-                    Stepper {
-                        label: @tr("字幕大小"); text: round(root.subtitle-scale * 100) + "%";
-                        stepped(by) => { root.scale-subtitles(root.subtitle-scale + by * 0.1); }
-                        reset => { root.scale-subtitles(1); }
+                    if root.menu == 1: Rectangle { height: 9px; Rectangle { x: 12px; width: parent.width - 24px; height: 1px; background: #ffffff1f; } }
+                    if root.menu == 1: Choice { label: @tr("關閉字幕"); selected: !root.subtitled; clicked => { root.choose-subtitle(0); if (root.context-open) { root.close-menus(); } } }
+                    if root.menu == 1: Choice { label: @tr("載入字幕檔…"); clicked => { root.close-menus(); root.open-subtitle(); } }
+                    if root.menu == 1: Rectangle { height: 9px; Rectangle { x: 12px; width: parent.width - 24px; height: 1px; background: #ffffff1f; } }
+                    if root.menu == 1: HorizontalLayout {
+                        height: 38px; padding: 4px; padding-left: 12px; alignment: space-between;
+                        Text { text: @tr("大小"); color: Look.text; font-size: 13px; vertical-alignment: center; }
+                        Stepper {
+                            label: @tr("字幕大小"); text: round(root.subtitle-scale * 100) + "%";
+                            stepped(by) => { root.scale-subtitles(root.subtitle-scale + by * 0.1); }
+                            reset => { root.scale-subtitles(1); }
+                        }
                     }
-                }
-                if root.menu == 1: HorizontalLayout {
-                    height: 38px; padding: 4px; padding-left: 12px; alignment: space-between;
-                    Text { text: @tr("延遲"); color: Look.text; font-size: 13px; vertical-alignment: center; }
-                    Stepper {
-                        label: @tr("字幕延遲"); text: root.subtitle-delay-text;
-                        stepped(by) => { root.delay-subtitles(root.subtitle-delay + by * 0.1); }
-                        reset => { root.delay-subtitles(0); }
+                    if root.menu == 1: HorizontalLayout {
+                        height: 38px; padding: 4px; padding-left: 12px; alignment: space-between;
+                        Text { text: @tr("延遲"); color: Look.text; font-size: 13px; vertical-alignment: center; }
+                        Stepper {
+                            label: @tr("字幕延遲"); text: root.subtitle-delay-text;
+                            stepped(by) => { root.delay-subtitles(root.subtitle-delay + by * 0.1); }
+                            reset => { root.delay-subtitles(0); }
+                        }
                     }
                 }
             }

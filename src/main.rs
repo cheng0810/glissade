@@ -846,7 +846,9 @@ impl Player {
                         ..Track::default()
                     }
                 });
-                ui.set_sounds(refill(ui.get_sounds(), sounds.collect()));
+                let sounds: Vec<Track> = sounds.collect();
+                ui.set_no_sound(!sounds.iter().any(|sound| sound.selected));
+                ui.set_sounds(refill(ui.get_sounds(), sounds));
             }
             _ => {}
         }
@@ -1228,16 +1230,7 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
         let window = window.clone();
         Timer::single_shot(Duration::ZERO, move || {
             if let Some(ui) = window.upgrade() {
-                let key = if down {
-                    slint::platform::Key::Tab
-                } else {
-                    slint::platform::Key::Backtab
-                };
-                let text = SharedString::from(key);
-                let press = slint::platform::WindowEvent::KeyPressed { text: text.clone() };
-                ui.window().dispatch_event(press);
-                let release = slint::platform::WindowEvent::KeyReleased { text };
-                ui.window().dispatch_event(release);
+                walk(&ui, down);
             }
         });
     });
@@ -1412,6 +1405,40 @@ fn install(ui: &AppWindow, player: &Rc<Player>) {
         }
         EventResult::Propagate
     });
+}
+
+/// To the next entry of the open list or the one before, and round at its ends.
+fn walk(ui: &AppWindow, down: bool) {
+    let press = |text: SharedString| {
+        use slint::platform::WindowEvent;
+        let press = WindowEvent::KeyPressed { text: text.clone() };
+        ui.window().dispatch_event(press);
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+    };
+    // Whether that led to another entry.
+    let step = |down: bool| {
+        let key = if down {
+            slint::platform::Key::Tab
+        } else {
+            slint::platform::Key::Backtab
+        };
+        press(key.into());
+        let keyboard = ui.global::<Keyboard>();
+        keyboard.set_listed(false);
+        press(keyboard.get_probe());
+        ui.global::<Keyboard>().get_listed()
+    };
+    ui.global::<Keyboard>().set_walking(true);
+    if !step(down) {
+        // Back in, and on to the other end. No list is nearly this long.
+        let mut left = 10_000;
+        while left > 0 && step(!down) {
+            left -= 1;
+        }
+        step(down);
+    }
+    ui.global::<Keyboard>().set_walking(false);
 }
 
 /// What Windows says when this file cannot be written.

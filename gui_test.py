@@ -732,6 +732,8 @@ def main():
           f"a button says what it does after a moment, on glass {keyboard['tip'], keyboard['tip.key']}", failures)
     check(keyboard['before'].startswith('false') and keyboard['play'].startswith('true 14 ') and keyboard['released'].startswith('false'), 'the ring shows only for the keyboard', failures)
     check((keyboard['entered'], keyboard['space'], keyboard['pressed']) == ('false', 'true', 'false'), 'Enter presses the button with the ring, and Space still pauses', failures)
+    top = lambda key: float(keyboard[key].split()[2])
+    check(top('list.last') - top('list.first') == 210, f"the arrows go round inside a list {keyboard['list.last'], keyboard['list.first']}", failures)
     check(float(keyboard['slid']) == 90 and (keyboard['speeds'], keyboard['speed'], keyboard['closed']) == ('3', '1.250000', '0'), 'volume and speed can be set without the pointer', failures)
     check(all(keyboard[key].startswith('true') for key in ('list', 'returned', 'kept', 'settings.ring', 'gear')) and keyboard['subtitles'] == '1 true', 'the ring goes into lists and back, and stays after a choice', failures)
     check((keyboard['settings'], keyboard['resume.before'], keyboard['resume.after']) == ('true', 'true', 'false'), 'so can the settings', failures)
